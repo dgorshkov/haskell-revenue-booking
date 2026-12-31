@@ -20,8 +20,8 @@ spec :: RuleBook -> Spec
 spec book = do
   describe "a sample year" $ do
     it "is the same for the same seed, and different for another" $ do
-      sample plan `shouldBe` sample plan
-      sample plan `shouldNotBe` sample plan {seed = 2}
+      invent plan `shouldBe` invent plan
+      invent plan `shouldNotBe` invent plan {seed = 2}
 
     it "never asks for anything the rules refuse, whatever the plan" $
       forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used ->
@@ -40,15 +40,15 @@ spec book = do
 
     it "adds up to roughly the sales that were asked for" $
       forAll genPlan $ \p -> p.invoices >= 20 ==>
-        let total = either (error . show) (foldMap firstPrice) (sample p)
-         in counterexample (show (total, p.sales)) $
-              total >= share (8 / 10) p.sales && total <= share (12 / 10) p.sales
+        let priced = either (error . show) (foldMap firstPrice) (invent p)
+         in counterexample (show (priced, p.sales)) $
+              priced >= share (8 / 10) p.sales && priced <= share (12 / 10) p.sales
 
     it "refuses a year that has not started, a year before the company, and silly sizes" $ do
-      sample plan {year = 2027} `shouldBe` Left (YearNotOpen 2019 2026)
-      sample plan {year = 2018} `shouldBe` Left (YearNotOpen 2019 2026)
-      map (\n -> sample plan {invoices = n}) [0, 501] `shouldBe` replicate 2 (Left (TooManyOrFew 500))
-      sample plan {sales = Money 0} `shouldBe` Left SalesNotPositive
+      invent (planFor 2027 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
+      invent (planFor 2018 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
+      map (\n -> invent plan {invoices = n}) [0, 501] `shouldBe` replicate 2 (Left (TooManyOrFew 500))
+      invent (planFor 2024 mempty) `shouldBe` Left SalesNotPositive
 
   describe "the demo companies" $ do
     it "show every kind of event, and customers who pay late, in part or not at all" $ do
@@ -77,7 +77,7 @@ spec book = do
           r = report company' years 2025
       abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
  where
-  sample = sampleYear book company today 0
+  invent = sampleYear book company today 0
   demo = [(c, [either (error . show) id (sampleYear book c today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
   methodsOf c = case lookup' c of
     years -> [(report c years y).decision.method | y <- [2019 .. 2026]]
@@ -97,7 +97,10 @@ today :: Day
 today = day 2026 12 31
 
 plan :: SampleYear
-plan = SampleYear {year = 2024, business = Projects, sales = dollars 200000, invoices = 30, seed = 1}
+plan = planFor 2024 (dollars 200000)
+
+planFor :: Integer -> Money -> SampleYear
+planFor year sales = SampleYear {year, business = Projects, sales, invoices = 30, seed = 1}
 
 genPlan :: Gen SampleYear
 genPlan = do
