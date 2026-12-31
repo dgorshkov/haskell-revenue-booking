@@ -3,15 +3,12 @@ name:               revenue-booking
 version:            0.1.0.0
 synopsis:           Event-sourced invoices, and revenue reports that follow each year's rules
 build-type:         Simple
-extra-source-files:
-  migrations/*.sql
-  rules/US/*.json
 
 common shared
   default-language:   GHC2021
   default-extensions:
+    DataKinds
     DerivingStrategies
-    DeriveAnyClass
     DuplicateRecordFields
     LambdaCase
     NoFieldSelectors
@@ -22,81 +19,24 @@ common shared
     -Wincomplete-uni-patterns -Wpartial-fields -Wredundant-constraints
     -Wunused-packages
   build-depends:
-    , aeson       >=2.2
-    , base        >=4.18 && <5
-    , containers
-    , text
-    , time
+    , aeson  >=2.2
+    , base   >=4.18 && <5
 
 library
   import:          shared
   hs-source-dirs:  src
   exposed-modules:
-    Booking.Api
-    Booking.Books
-    Booking.Company
-    Booking.Demo
-    Booking.Generator
-    Booking.Invoice
-    Booking.Json
     Booking.Money
-    Booking.Recognition
-    Booking.Report
-    Booking.Rules
-    Booking.Server
-    Booking.Store
-    Booking.TypeScript
-  build-depends:
-    , aeson-typescript
-    , bytestring
-    , directory
-    , filepath
-    , http-types
-    , postgresql-simple
-    , random
-    , resource-pool
-    , servant
-    , servant-server
-    , uuid-types
-    , wai
-
-executable revenue-booking
-  import:         shared
-  hs-source-dirs: app
-  main-is:        Main.hs
-  ghc-options:    -threaded -rtsopts -with-rtsopts=-N
-  build-depends:
-    , revenue-booking
-    , wai-extra
-    , warp
-
-executable generate-types
-  import:         shared
-  hs-source-dirs: app
-  main-is:        GenerateTypes.hs
-  build-depends:
-    , revenue-booking
 
 test-suite spec
-  import:             shared
-  type:               exitcode-stdio-1.0
-  hs-source-dirs:     test
-  main-is:            Spec.hs
+  import:         shared
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Spec.hs
   other-modules:
-    ApiSpec
-    BooksSpec
-    DemoSpec
     Gen
-    InvoiceSpec
-    RecognitionSpec
-    RulesSpec
+    MoneySpec
   build-depends:
-    , bytestring
     , hspec
-    , http-types
     , QuickCheck
     , revenue-booking
-    , uuid-types
-    , wai
-    , wai-extra
-  ghc-options:        -threaded

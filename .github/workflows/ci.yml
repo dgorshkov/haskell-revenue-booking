@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: haskell-actions/setup@v2
+        id: haskell
+        with:
+          ghc-version: "9.10.3"
+          cabal-version: "3.16.1.0"
+      - name: Treat warnings in this package as errors
+        run: printf 'package revenue-booking\n  ghc-options: -Werror\n' > cabal.project.local
+      - name: Plan the build
+        run: cabal build all --dry-run
+      - name: Restore dependencies
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.haskell.outputs.cabal-store }}
+          key: cabal-9.10.3-${{ hashFiles('backend/dist-newstyle/cache/plan.json') }}
+          restore-keys: cabal-9.10.3-
+      - name: Build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: cabal build all --only-dependencies
+      # Saved before our own code is built, so a failing test does not throw the cache away.
+      - name: Save dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.haskell.outputs.cabal-store }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Build
+        run: cabal build all
+      - name: Test
+        run: cabal test all --test-show-details=direct
