@@ -1,16 +1,31 @@
 import { vi } from "vitest";
-import type { Problem } from "../api/types";
+import type { Problem, Reason } from "../api/types";
 
-/** Answers requests from a fixed set of paths, and remembers what was asked. */
+/** An answer that says no. */
+export class Refusal {
+  constructor(
+    readonly status: number,
+    readonly problem: Problem,
+  ) {}
+}
+
+export const refusal = (status: number, reason: Reason, message: string) => new Refusal(status, { reason, message });
+
+/**
+ * Answers requests from a fixed set, and remembers what was sent. Reading is
+ * named by its path alone, anything else as "POST /path".
+ */
 export function fakeApi(answers: Record<string, unknown>) {
-  const asked: string[] = [];
-  vi.stubGlobal("fetch", (input: Request) => {
+  const sent: { to: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", async (input: Request) => {
     const url = new URL(input.url);
     const path = url.pathname.replace(/^\/api/, "") + url.search;
-    asked.push(path);
-    const missing: Problem = { reason: "NotFound", message: `Nothing at ${path}` };
-    const found = path in answers;
-    return Promise.resolve(Response.json(found ? answers[path] : missing, { status: found ? 200 : 404 }));
+    const name = input.method === "GET" ? path : `${input.method} ${path}`;
+    if (input.method !== "GET") sent.push({ to: name, body: await input.json() });
+    const answer = name in answers ? answers[name] : refusal(404, "NotFound", `Nothing at ${name}`);
+    return answer instanceof Refusal
+      ? Response.json(answer.problem, { status: answer.status })
+      : Response.json(answer);
   });
-  return { asked, answers };
+  return { sent, answers };
 }

@@ -1,31 +1,99 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import type { CompanyEntry, CompanyId, Day, InvoiceDetail, InvoiceId, Report, RuleSet, YearInShort } from "./types";
+import type {
+  Added,
+  CompanyEntry,
+  CompanyId,
+  Day,
+  DraftChange,
+  InvoiceDetail,
+  InvoiceEntry,
+  InvoiceId,
+  Issuing,
+  NewCredit,
+  NewInvoice,
+  NewPayment,
+  Report,
+  RuleSet,
+  SampleYear,
+  Voiding,
+  YearInShort,
+} from "./types";
 
-type Method = "cash" | "accrual";
+interface To<Body> {
+  id: InvoiceId;
+  body: Body;
+}
+
+interface For<Body> {
+  company: CompanyId;
+  body: Body;
+}
 
 export const api = createApi({
   baseQuery: fetchBaseQuery({ baseUrl: `${window.location.origin}/api` }),
+  // Any change to an invoice can move money between years, so it refreshes
+  // everything that comes from the books. So does a refusal, because it may mean
+  // that somebody else has changed the invoice.
   tagTypes: ["Books"],
-  endpoints: (build) => ({
-    // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- how the library spells "no argument"
-    companies: build.query<CompanyEntry[], void>({ query: () => "companies" }),
-    report: build.query<Report, { company: CompanyId; year: number; asOf: Day | undefined }>({
-      query: ({ company, year, asOf }) => ({
-        url: `companies/${company}/reports/${year}`,
-        params: asOf ? { asOf: `${asOf}T23:59:59Z` } : {},
+  endpoints: (build) => {
+    const change = <Body>(what: string, method = "POST") =>
+      build.mutation<InvoiceDetail, To<Body>>({
+        query: ({ id, body }) => ({ url: `invoices/${id}/${what}`, method, body }),
+        invalidatesTags: ["Books"],
+      });
+
+    return {
+      // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- how the library spells "no argument"
+      companies: build.query<CompanyEntry[], void>({ query: () => "companies" }),
+      rules: build.query<RuleSet[], string>({ query: (jurisdiction) => `rules/${jurisdiction}` }),
+      report: build.query<Report, { company: CompanyId; year: number; asOf: Day | undefined }>({
+        query: ({ company, year, asOf }) => ({
+          url: `companies/${company}/reports/${year}`,
+          params: asOf ? { asOf: `${asOf}T23:59:59Z` } : {},
+        }),
+        providesTags: ["Books"],
       }),
-      providesTags: ["Books"],
-    }),
-    overview: build.query<YearInShort[], { company: CompanyId; asIfAlways?: Method }>({
-      query: ({ company, asIfAlways }) => ({
-        url: `companies/${company}/overview`,
-        params: asIfAlways ? { asIfAlways } : {},
+      overview: build.query<YearInShort[], { company: CompanyId; asIfAlways?: "cash" | "accrual" }>({
+        query: ({ company, asIfAlways }) => ({
+          url: `companies/${company}/overview`,
+          params: asIfAlways ? { asIfAlways } : {},
+        }),
+        providesTags: ["Books"],
       }),
-      providesTags: ["Books"],
-    }),
-    invoice: build.query<InvoiceDetail, InvoiceId>({ query: (id) => `invoices/${id}`, providesTags: ["Books"] }),
-    rules: build.query<RuleSet[], string>({ query: (jurisdiction) => `rules/${jurisdiction}` }),
-  }),
+      invoices: build.query<InvoiceEntry[], CompanyId>({
+        query: (company) => `companies/${company}/invoices`,
+        providesTags: ["Books"],
+      }),
+      invoice: build.query<InvoiceDetail, InvoiceId>({ query: (id) => `invoices/${id}`, providesTags: ["Books"] }),
+      createInvoice: build.mutation<InvoiceDetail, For<NewInvoice>>({
+        query: ({ company, body }) => ({ url: `companies/${company}/invoices`, method: "POST", body }),
+        invalidatesTags: ["Books"],
+      }),
+      addSampleYear: build.mutation<Added, For<SampleYear>>({
+        query: ({ company, body }) => ({ url: `companies/${company}/sample-years`, method: "POST", body }),
+        invalidatesTags: ["Books"],
+      }),
+      saveDraft: change<DraftChange>("draft", "PUT"),
+      issue: change<Issuing>("issue"),
+      pay: change<NewPayment>("payments"),
+      credit: change<NewCredit>("credits"),
+      voidInvoice: change<Voiding>("void"),
+    };
+  },
 });
 
-export const { useCompaniesQuery, useReportQuery, useOverviewQuery, useInvoiceQuery, useRulesQuery } = api;
+export const {
+  useCompaniesQuery,
+  useRulesQuery,
+  useReportQuery,
+  useOverviewQuery,
+  useInvoicesQuery,
+  useInvoiceQuery,
+  useCreateInvoiceMutation,
+  useAddSampleYearMutation,
+  useSaveDraftMutation,
+  useIssueMutation,
+  usePayMutation,
+  useCreditMutation,
+  useVoidInvoiceMutation,
+} = api;

@@ -19,6 +19,7 @@ import Booking.Report
 import Booking.Rules
 import Booking.Samples (Business, SampleYear)
 import Booking.Summary
+import Booking.Years
 import Data.Aeson.TypeScript.Recursive (getTypeScriptDeclarationsRecursively)
 import Data.Aeson.TypeScript.TH
 import Data.List (nub, sort)
@@ -117,6 +118,10 @@ concat
     , ''SampleYear
     , ''Added
     , ''InvoiceEntry
+    , ''Action
+    , ''YearAmount
+    , ''Spread
+    , ''ByMethod
     , ''InvoiceDetail
     , ''Cause
     , ''TestResult

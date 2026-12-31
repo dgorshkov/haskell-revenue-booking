@@ -5,6 +5,7 @@ import Booking.Json ()
 import Booking.Money
 import Booking.Rules
 import Data.Aeson (eitherDecode, encode)
+import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty (..))
 import Gen
 import Test.Hspec
@@ -73,6 +74,28 @@ spec = do
       history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 1), voided]
         `shouldBe` Left AlreadySettledInPart
 
+  describe "possible actions" $ do
+    it "are changing and sending a draft" $
+      possibleActions (Draft basic) `shouldBe` [ChangeTerms, SendInvoice]
+
+    it "offer to send again only when there is a change" $ do
+      (possibleActions <$> history [saveDraft basic, issue])
+        `shouldBe` Right [ChangeTerms, TakePayment, CreditCustomer, CancelInvoice]
+      (possibleActions <$> history [saveDraft basic, issue, edit bigger])
+        `shouldBe` Right [ChangeTerms, SendInvoice, TakePayment, CreditCustomer, CancelInvoice]
+
+    it "are none on a void invoice" $
+      (possibleActions <$> history [saveDraft basic, issue, voided]) `shouldBe` Right []
+
+    it "agree with what is accepted" $
+      forAll genLife $ \events -> case replay events of
+        Left e -> counterexample (show e) False
+        Right invoice -> conjoin
+          [ counterexample (show action) $ (action `elem` possibleActions invoice) === isRight (attempt action invoice)
+          | action <- [minBound .. maxBound]
+          , action /= SendInvoice -- Sending can also be refused for what the change says.
+          ]
+
   describe "checks on every request" $ do
     it "rejects dates in the future" $
       history [(day 2031 1 1, SaveDraft basic)] `shouldBe` Left (InTheFuture (day 2031 1 1))
@@ -101,6 +124,16 @@ spec = do
         Right (Live i) -> counterexample (show i) (settled i <= gross i && settled i >= mempty)
         _ -> property True
  where
+  attempt action invoice = decide (testContext (day 2040 1 1)) (day 2040 1 1) (request action invoice) (Just invoice)
+  request action invoice = case (action, invoice) of
+    (ChangeTerms, Draft _) -> SaveDraft basic
+    (ChangeTerms, _) -> Edit basic
+    (SendInvoice, Draft _) -> Issue
+    (SendInvoice, _) -> Reissue
+    (TakePayment, _) -> RecordPayment (Money 1)
+    (CreditCustomer, _) -> GiveCredit (Credit (Money 1) "discount")
+    (CancelInvoice, _) -> VoidInvoice "mistake"
+
   saveDraft t = (day 2025 1 1, SaveDraft t)
   issue = (day 2025 1 1, Issue)
   edit t = (day 2025 1 2, Edit t)

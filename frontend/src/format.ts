@@ -18,8 +18,26 @@ const dayFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZo
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 
 export const date = (day: Day) => dayFormat.format(new Date(day));
+/** For the pattern of an input: 1234, 1,234.50 or $20. */
+export const moneyPattern = String.raw`\s*\$?\d[\d,]*(\.\d{1,2})?\s*`;
+const moneyText = new RegExp(`^${moneyPattern}$`);
+
+/** Reads money as a person types it, without going through fractions. */
+export function parseMoney(text: string): Money | undefined {
+  if (!moneyText.test(text)) return undefined;
+  const [units = "", hundredths = ""] = text.replace(/[\s$,]/g, "").split(".");
+  return Number(units) * 100 + Number(hundredths.padEnd(2, "0"));
+}
+
+/** Money as text that can be edited. */
+export const editable = (money: Money) => (money / 100).toFixed(2);
+
+export const today = (): Day => new Date().toISOString().slice(0, 10);
+export const thisYear = () => new Date().getUTCFullYear();
+
 export const monthName = (month: number) => monthFormat.format(new Date(Date.UTC(2000, month - 1)));
 
+export const yearOf = (day: Day) => Number(day.slice(0, 4));
 export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text));
 
 export const methodName = (method: Method) => (method.type === "Cash" ? "cash" : "accrual");

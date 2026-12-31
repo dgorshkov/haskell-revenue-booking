@@ -11,6 +11,7 @@ import RulesSpec qualified
 import SalesTaxSpec qualified
 import SamplesSpec qualified
 import SummarySpec qualified
+import YearsSpec qualified
 import Test.Hspec
 
 main :: IO ()
@@ -21,6 +22,7 @@ main = hspec $ do
   describe "Company" (CompanySpec.spec book)
   describe "Invoice" InvoiceSpec.spec
   describe "Summary" SummarySpec.spec
+  describe "Years" YearsSpec.spec
   describe "Recognition" RecognitionSpec.spec
   describe "Sales tax" (SalesTaxSpec.spec book)
   describe "Books" (BooksSpec.spec book)
