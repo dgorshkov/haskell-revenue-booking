@@ -1,0 +1,53 @@
+{
+  "jurisdiction": "US",
+  "year": 2021,
+  "currency": "USD",
+  "changes": [],
+  "income": {
+    "accrual": {
+      "earliestOf": [
+        {
+          "type": "Supplied"
+        },
+        {
+          "type": "Due"
+        },
+        {
+          "type": "Paid"
+        }
+      ],
+      "citation": {
+        "label": "Rev. Rul. 2003-10",
+        "url": "https://www.irs.gov/pub/irs-drop/rr-03-10.pdf"
+      }
+    },
+    "cash": {
+      "corporation": {
+        "type": "UpTo",
+        "limit": 2600000000,
+        "averageOverYears": 3,
+        "citation": {
+          "label": "Rev. Proc. 2020-45, .31",
+          "url": "https://www.irs.gov/pub/irs-drop/rp-20-45.pdf"
+        }
+      },
+      "freelancer": {
+        "type": "Always",
+        "citation": {
+          "label": "26 U.S.C. § 448",
+          "url": "https://www.law.cornell.edu/uscode/text/26/448"
+        }
+      }
+    },
+    "yearEndWindow": null,
+    "transition": {
+      "increaseYears": 4,
+      "decreaseYears": 1,
+      "citation": {
+        "label": "Rev. Proc. 2015-13 § 7.03",
+        "url": "https://www.irs.gov/pub/irs-drop/rp-15-13.pdf"
+      }
+    }
+  },
+  "vat": null
+}
