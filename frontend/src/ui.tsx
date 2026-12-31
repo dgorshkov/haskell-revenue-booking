@@ -2,6 +2,7 @@ import type { SerializedError } from "@reduxjs/toolkit";
 import type { FetchBaseQueryError } from "@reduxjs/toolkit/query";
 import { useId, type ReactNode } from "react";
 import type { Citation, Problem } from "./api/types";
+import { moneyPattern, today } from "./format";
 
 /** A titled part of a page. */
 export function Section({ title, children, className = "" }: { title: string; children: ReactNode; className?: string }) {
@@ -30,7 +31,95 @@ export function Loading() {
   );
 }
 
-type QueryError = FetchBaseQueryError | SerializedError;
+/** A form with its buttons, and the reason when the server refuses it. */
+export function Form({ title, submit, busy, error, onSubmit, onCancel, children }: FormProps) {
+  return (
+    <form
+      aria-label={title}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onSubmit();
+      }}
+    >
+      {children}
+      {error && (
+        <p className="refused" role="alert">
+          {messageOf(error)}
+        </p>
+      )}
+      <p className="buttons">
+        <button type="submit" className="main" disabled={busy}>
+          {submit}
+        </button>
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+      </p>
+    </form>
+  );
+}
+
+interface FormProps {
+  title: string;
+  submit: string;
+  busy: boolean;
+  error: QueryError | undefined;
+  onSubmit: () => unknown;
+  onCancel?: () => void;
+  children: ReactNode;
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="field">
+      {label}
+      {children}
+    </label>
+  );
+}
+
+interface InputProps {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+}
+
+export function MoneyField({ label, value, change }: InputProps) {
+  return (
+    <Field label={label}>
+      <input
+        inputMode="decimal"
+        className="number"
+        required
+        pattern={moneyPattern}
+        title="An amount like 1,234.50"
+        value={value}
+        onChange={(event) => { change(event.target.value); }}
+      />
+    </Field>
+  );
+}
+
+/** A day up to today, unless a later one makes sense. */
+export function DayField({ label, value, change, later = false }: InputProps & { later?: boolean }) {
+  return (
+    <Field label={label}>
+      <input type="date" required max={later ? undefined : today()} value={value} onChange={(event) => { change(event.target.value); }} />
+    </Field>
+  );
+}
+
+export function TextField({ label, value, change }: InputProps) {
+  return (
+    <Field label={label}>
+      <input required value={value} onChange={(event) => { change(event.target.value); }} />
+    </Field>
+  );
+}
+
+export type QueryError = FetchBaseQueryError | SerializedError;
 
 export function Trouble({ error, retry }: { error: QueryError; retry: () => unknown }) {
   return (
