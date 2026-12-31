@@ -1,0 +1,125 @@
+module InvoiceSpec (spec) where
+
+import Booking.Invoice
+import Booking.Json ()
+import Booking.Money
+import Booking.Rules
+import Data.Aeson (eitherDecode, encode)
+import Data.List.NonEmpty (NonEmpty (..))
+import Gen
+import Test.Hspec
+import Test.QuickCheck hiding (replay)
+
+spec :: Spec
+spec = do
+  describe "drafts" $ do
+    it "can be saved again and again" $
+      history [saveDraft basic, saveDraft bigger, saveDraft basic]
+        `shouldBe` Right (Draft basic)
+
+    it "have to be issued before they can be paid" $
+      history [saveDraft basic, pay (day 2025 1 5) (dollars 10)] `shouldBe` Left NotIssued
+
+  describe "issuing" $ do
+    it "fixes the number, the date and the tax" $
+      fmap summary (history [saveDraft basic, issue])
+        `shouldBe` Right ("2025-0001", day 2025 1 1, 1, dollars 1100)
+
+    it "happens once" $
+      history [saveDraft basic, issue, issue] `shouldBe` Left NotADraft
+
+    it "is blocked when no tax rule covers the invoice" $
+      decide noRules (day 2025 1 1) Issue (Just (Draft basic))
+        `shouldBe` Left (RulesMissing (NoSalesTaxRule (Region "CA") software 2025))
+
+  describe "editing an issued invoice" $ do
+    it "leaves the issued version in force until it is reissued" $ do
+      fmap summary (history [saveDraft basic, issue, edit bigger])
+        `shouldBe` Right ("2025-0001", day 2025 1 1, 1, dollars 1100)
+      fmap summary (history [saveDraft basic, issue, edit bigger, reissue])
+        `shouldBe` Right ("2025-0001", day 2025 1 1, 2, dollars 2200)
+
+    it "needs a pending edit before it can be reissued" $
+      history [saveDraft basic, issue, reissue] `shouldBe` Left NothingToReissue
+
+    it "cannot take the total below what is settled" $
+      history [saveDraft bigger, issue, pay (day 2025 1 5) (dollars 1500), edit basic, reissue]
+        `shouldBe` Left (BelowWhatIsSettled (dollars 1500))
+
+  describe "settling" $ do
+    it "accepts part payments up to the total and no further" $ do
+      fmap left (history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 600), pay (day 2025 1 6) (dollars 500)])
+        `shouldBe` Right mempty
+      history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 600), pay (day 2025 1 6) (dollars 501)]
+        `shouldBe` Left (MoreThanOutstanding (dollars 500))
+
+    it "counts credits towards the total" $
+      history [saveDraft basic, issue, credit (day 2025 1 5) (dollars 200), pay (day 2025 1 6) (dollars 901)]
+        `shouldBe` Left (MoreThanOutstanding (dollars 900))
+
+    it "rejects amounts that are not positive" $
+      history [saveDraft basic, issue, pay (day 2025 1 5) (Money 0)] `shouldBe` Left AmountNotPositive
+
+    it "rejects a payment dated before the invoice" $
+      history [saveDraft basic, issue, pay (day 2024 12 31) (dollars 1)]
+        `shouldBe` Left (BeforeIssueDate (day 2025 1 1))
+
+  describe "voiding" $ do
+    it "is possible while nothing is settled, and is final" $ do
+      fmap isVoid (history [saveDraft basic, issue, voided]) `shouldBe` Right True
+      history [saveDraft basic, issue, voided, pay (day 2025 1 5) (dollars 1)] `shouldBe` Left InvoiceIsVoid
+
+    it "is refused once something has been paid" $
+      history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 1), voided]
+        `shouldBe` Left AlreadySettledInPart
+
+  describe "checks on every request" $ do
+    it "rejects dates in the future" $
+      history [(day 2031 1 1, SaveDraft basic)] `shouldBe` Left (InTheFuture (day 2031 1 1))
+
+    it "rejects lines without a positive price" $
+      history [saveDraft (basic `priced` [Money 0])] `shouldBe` Left AmountNotPositive
+
+    it "rejects work that ends before it starts" $
+      history [saveDraft basic {work = Work (day 2025 2 1) (day 2025 1 1)}]
+        `shouldBe` Left WorkEndsBeforeItStarts
+
+  describe "stored events" $ do
+    it "survive a round trip through JSON" $
+      forAll genLife $ \events -> eitherDecode (encode events) === Right events
+
+    it "are refused when they do not form a possible history" $
+      replay [Recorded (day 2025 1 1) (noon (day 2025 1 1)) (PaymentReceived (dollars 1))]
+        `shouldBe` Left (ImpossibleEvent 0)
+
+    it "never settle more than the total, whatever happened" $
+      forAll genLife $ \events -> case replay events of
+        Right (Live i) -> counterexample (show i) (settled i <= gross i && settled i >= mempty)
+        _ -> property True
+ where
+  saveDraft t = (day 2025 1 1, SaveDraft t)
+  issue = (day 2025 1 1, Issue)
+  edit t = (day 2025 1 2, Edit t)
+  reissue = (day 2025 1 10, Reissue)
+  voided = (day 2025 1 20, VoidInvoice "sent twice")
+  pay d m = (d, RecordPayment m)
+  credit d m = (d, GiveCredit (Credit m "discount"))
+  history = run (testContext (day 2030 1 1))
+  noRules = (testContext (day 2030 1 1)) {taxOn = \_ _ -> Left (NoSalesTaxRule (Region "CA") software 2025)}
+
+  basic = terms (day 2025 1 1) (dollars 1000)
+  bigger = terms (day 2025 1 1) (dollars 2000)
+
+  priced t prices = case [Line "Work" software p | p <- prices] of
+    l : ls -> t {lines = l :| ls}
+    [] -> t
+
+  summary = \case
+    Live i -> let InvoiceNumber n = i.number in (n, i.issuedOn, i.revision, gross i)
+    other -> error ("expected a live invoice, got " <> show other)
+  left = \case
+    Live i -> outstanding i
+    other -> error ("expected a live invoice, got " <> show other)
+  isVoid = \case
+    Void _ -> True
+    _ -> False

@@ -1,0 +1,67 @@
+cabal-version:      3.0
+name:               revenue-booking
+version:            0.1.0.0
+synopsis:           Event-sourced invoices, and revenue reports that follow each year's rules
+build-type:         Simple
+extra-source-files: rules/US/*.json
+
+common shared
+  default-language:   GHC2021
+  default-extensions:
+    DataKinds
+    DerivingStrategies
+    DerivingVia
+    DuplicateRecordFields
+    LambdaCase
+    NoFieldSelectors
+    OverloadedRecordDot
+    OverloadedStrings
+  ghc-options:
+    -Wall -Wcompat -Widentities -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wpartial-fields -Wredundant-constraints
+    -Wunused-packages
+  build-depends:
+    , base        >=4.18 && <5
+    , containers
+    , time
+
+library
+  import:          shared
+  hs-source-dirs:  src
+  exposed-modules:
+    Booking.Books
+    Booking.Company
+    Booking.Invoice
+    Booking.Json
+    Booking.Money
+    Booking.Recognition
+    Booking.Report
+    Booking.RuleFiles
+    Booking.Rules
+    Booking.SalesTax
+  build-depends:
+    , aeson      >=2.2
+    , directory
+    , filepath
+    , text
+
+test-suite spec
+  import:         shared
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: test
+  main-is:        Spec.hs
+  other-modules:
+    BooksSpec
+    Gen
+    InvoiceSpec
+    MoneySpec
+    RecognitionSpec
+    ReportSpec
+    RulesSpec
+    SalesTaxSpec
+  build-depends:
+    , aeson
+    , hspec
+    , QuickCheck
+    , revenue-booking
+    , text

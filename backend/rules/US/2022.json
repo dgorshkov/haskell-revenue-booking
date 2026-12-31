@@ -1,0 +1,219 @@
+{
+  "jurisdiction": "US",
+  "year": 2022,
+  "currency": "USD",
+  "changes": [
+    {
+      "title": "Cash method limit: $26M to $27M",
+      "detail": "Average yearly receipts over the three previous years. A corporation above the limit must use accrual.",
+      "citation": {
+        "label": "Rev. Proc. 2021-45, .31",
+        "url": "https://www.irs.gov/pub/irs-drop/rp-21-45.pdf"
+      }
+    },
+    {
+      "title": "Maryland: cloud software 6% to 0%",
+      "detail": "From July 1, decided by the date the payment is due.",
+      "citation": {
+        "label": "Maryland Ch. 534 of 2022 (HB 791)",
+        "url": "https://mgaleg.maryland.gov/2022RS/chapters_noln/Ch_534_hb0791T.pdf"
+      }
+    }
+  ],
+  "income": {
+    "accrual": {
+      "citation": {
+        "label": "Rev. Rul. 2003-10",
+        "url": "https://www.irs.gov/pub/irs-drop/rr-03-10.pdf"
+      }
+    },
+    "cashMethod": {
+      "Corporation": {
+        "type": "UpTo",
+        "value": {
+          "limit": 2700000000,
+          "averageOverYears": 3,
+          "citation": {
+            "label": "Rev. Proc. 2021-45, .31",
+            "url": "https://www.irs.gov/pub/irs-drop/rp-21-45.pdf"
+          }
+        }
+      },
+      "Individual": {
+        "type": "Always",
+        "value": {
+          "citation": {
+            "label": "26 USC 448",
+            "url": "https://www.law.cornell.edu/uscode/text/26/448"
+          }
+        }
+      }
+    },
+    "prepayments": {
+      "mayDefer": true,
+      "citation": {
+        "label": "Treas. Reg. 1.451-8(d)",
+        "url": "https://www.law.cornell.edu/cfr/text/26/1.451-8"
+      }
+    },
+    "methodChange": {
+      "increaseOverYears": 4,
+      "decreaseOverYears": 1,
+      "citation": {
+        "label": "Rev. Proc. 2015-13, section 7.03",
+        "url": "https://www.irs.gov/pub/irs-drop/rp-15-13.pdf"
+      }
+    }
+  },
+  "salesTax": [
+    {
+      "region": "CA",
+      "regionName": "California",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "ServiceStart",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-12-31",
+          "basisPoints": 0
+        }
+      ],
+      "citation": {
+        "label": "California SB 122 (K&L Gates summary)",
+        "url": "https://natlawreview.com/article/california-expands-sales-and-use-tax-saas-and-certain-digital-products-starting-1"
+      }
+    },
+    {
+      "region": "CA",
+      "regionName": "California",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "ServiceStart",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-12-31",
+          "basisPoints": 0
+        }
+      ],
+      "citation": {
+        "label": "California SB 122 (K&L Gates summary)",
+        "url": "https://natlawreview.com/article/california-expands-sales-and-use-tax-saas-and-certain-digital-products-starting-1"
+      }
+    },
+    {
+      "region": "MD",
+      "regionName": "Maryland",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "PaymentDue",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-06-30",
+          "basisPoints": 600
+        },
+        {
+          "from": "2022-07-01",
+          "to": "2022-12-31",
+          "basisPoints": 0
+        }
+      ],
+      "citation": {
+        "label": "Maryland Ch. 534 of 2022 (HB 791)",
+        "url": "https://mgaleg.maryland.gov/2022RS/chapters_noln/Ch_534_hb0791T.pdf"
+      }
+    },
+    {
+      "region": "MD",
+      "regionName": "Maryland",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "PaymentDue",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-12-31",
+          "basisPoints": 0
+        }
+      ],
+      "citation": {
+        "label": "Maryland Technical Bulletin 56",
+        "url": "https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/legal-publications/technical-bulletins/tb-56.pdf"
+      }
+    },
+    {
+      "region": "WA",
+      "regionName": "Washington",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "ServiceStart",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-12-31",
+          "basisPoints": 650
+        }
+      ],
+      "citation": {
+        "label": "WAC 458-20-15503",
+        "url": "https://app.leg.wa.gov/wac/default.aspx?cite=458-20-15503"
+      }
+    },
+    {
+      "region": "WA",
+      "regionName": "Washington",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "ServiceStart",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-12-31",
+          "basisPoints": 0
+        }
+      ],
+      "citation": {
+        "label": "Washington DOR, ESSB 5814",
+        "url": "https://dor.wa.gov/taxes-rates/retail-sales-tax/services-newly-subject-retail-sales-tax"
+      }
+    },
+    {
+      "region": "IL-CHI",
+      "regionName": "Chicago",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "ServiceStart",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-12-31",
+          "basisPoints": 900
+        }
+      ],
+      "citation": {
+        "label": "City of Chicago, tax 7550",
+        "url": "https://www.chicago.gov/city/en/depts/fin/supp_info/revenue/tax_list/personal_propertyleasetransactiontax.html"
+      }
+    },
+    {
+      "region": "IL-CHI",
+      "regionName": "Chicago",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "ServiceStart",
+      "rates": [
+        {
+          "from": "2022-01-01",
+          "to": "2022-12-31",
+          "basisPoints": 0
+        }
+      ],
+      "citation": {
+        "label": "City of Chicago, tax 7550",
+        "url": "https://www.chicago.gov/city/en/depts/fin/supp_info/revenue/tax_list/personal_propertyleasetransactiontax.html"
+      }
+    }
+  ]
+}
