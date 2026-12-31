@@ -30,15 +30,27 @@ module Booking.Rules
   , checkFileName
   , rulesFor
   , yearsCovered
-  , jurisdictions
   ) where
 
 import Booking.Json
 import Booking.Money
-import Data.Aeson (FromJSON, FromJSONKey, ToJSON, ToJSONKey)
+import Control.Monad (foldM, unless)
+import Data.Aeson
+  ( FromJSON
+  , FromJSONKey (..)
+  , ToJSON
+  , ToJSONKey (..)
+  , defaultJSONKeyOptions
+  , genericFromJSONKey
+  , genericToJSONKey
+  )
+import Data.Foldable (for_, traverse_)
+import Data.List (sortOn)
 import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
 import Data.Text (Text)
-import Data.Time (Day)
+import Data.Text qualified as Text
+import Data.Time (Day, addDays, fromGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -91,7 +103,12 @@ newtype Cited = Cited {citation :: Citation}
 data EntityKind = Corporation | Individual
   deriving stock (Eq, Ord, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain EntityKind
-  deriving anyclass (ToJSONKey, FromJSONKey)
+
+instance ToJSONKey EntityKind where
+  toJSONKey = genericToJSONKey defaultJSONKeyOptions
+
+instance FromJSONKey EntityKind where
+  fromJSONKey = genericFromJSONKey defaultJSONKeyOptions
 
 data CashAccess
   = Always Cited
@@ -174,18 +191,46 @@ data RuleError
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Tagged RuleError
 
+-- | Check a list of rule sets and make them searchable.
 ruleBook :: [RuleSet] -> Either RuleError RuleBook
-ruleBook = error "not written yet"
+ruleBook sets = do
+  traverse_ checkRates sets
+  RuleBook <$> foldM add Map.empty sets
+ where
+  add found r
+    | Map.member key found = Left (TwoRuleSetsFor r.jurisdiction r.year)
+    | otherwise = Right (Map.insert key r found)
+   where
+    key = (r.jurisdiction, r.year)
+
+-- | Every sales tax rule has to say something about every day of its year,
+-- and never two things about the same day.
+checkRates :: RuleSet -> Either RuleError ()
+checkRates rules = for_ rules.salesTax $ \rule ->
+  unless (covers (sortOn (.from) rule.rates)) $
+    Left (RatesDoNotCoverYear rules.year rule.region rule.category)
+ where
+  firstDay = fromGregorian rules.year 1 1
+  lastDay = fromGregorian rules.year 12 31
+
+  covers periods = go firstDay periods
+  go expected = \case
+    [] -> expected == addDays 1 lastDay
+    p : rest -> p.from == expected && p.to >= p.from && go (addDays 1 p.to) rest
 
 -- | A rule file has to be stored under its own jurisdiction and year.
 checkFileName :: FilePath -> FilePath -> RuleSet -> Either RuleError ()
-checkFileName = error "not written yet"
+checkFileName folder file rules
+  | folder == Text.unpack name && file == show rules.year <> ".json" = Right ()
+  | otherwise = Left (FileNameMismatch (folder <> "/" <> file))
+ where
+  Jurisdiction name = rules.jurisdiction
 
+-- | The rules of exactly this year. There is no falling back to another year:
+-- a report built on last year's rules would look right and be wrong.
 rulesFor :: RuleBook -> Jurisdiction -> Year -> Either RuleError RuleSet
-rulesFor = error "not written yet"
+rulesFor (RuleBook sets) place year =
+  maybe (Left (NoRulesFor place year)) Right (Map.lookup (place, year) sets)
 
 yearsCovered :: RuleBook -> Jurisdiction -> [Year]
-yearsCovered = error "not written yet"
-
-jurisdictions :: RuleBook -> [Jurisdiction]
-jurisdictions = error "not written yet"
+yearsCovered (RuleBook sets) place = [year | (j, year) <- Map.keys sets, j == place]

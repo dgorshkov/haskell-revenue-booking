@@ -9,7 +9,6 @@ common shared
   default-language:   GHC2021
   default-extensions:
     DataKinds
-    DeriveAnyClass
     DerivingStrategies
     DerivingVia
     DuplicateRecordFields

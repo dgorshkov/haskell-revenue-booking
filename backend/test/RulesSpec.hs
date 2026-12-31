@@ -1,6 +1,5 @@
 module RulesSpec (spec) where
 
-import Booking.Money
 import Booking.Rules
 import Data.Map.Strict qualified as Map
 import Data.Time (Day, fromGregorian)
@@ -54,7 +53,7 @@ spec book = do
 
   withRules y check = either (expectationFailure . show) check (rulesFor book us y)
 
-  rejectsPeriods ps = withRules 2024 $ \r -> 
+  rejectsPeriods ps = withRules 2024 $ \r ->
     (() <$ ruleBook [withPeriods ps r])
       `shouldBe` Left (RatesDoNotCoverYear 2024 (Region "CA") (Category "software"))
 
