@@ -1,0 +1,158 @@
+module BooksSpec (spec) where
+
+import Booking.Books
+import Booking.Company
+import Booking.Invoice
+import Booking.Money
+import Booking.Recognition
+import Booking.Rules
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
+import Data.Text (Text)
+import Gen
+import Test.Hspec
+import Test.QuickCheck
+
+spec :: RuleBook -> Spec
+spec book = do
+  describe "a corporation that wants the cash method" $ do
+    it "keeps it while its average receipts are exactly at the limit" $ do
+      methodIn 2025 (growing [30, 31, 32]) `shouldBe` Right Cash
+      fmap (.passed) (testIn 2025 (growing [30, 31, 32])) `shouldBe` Just True
+
+    it "loses it one cent above the limit" $
+      methodIn 2025 (Map.insert "extra" (paidAtOnce 2024 (Money 3)) (growing [30, 31, 32]))
+        `shouldBe` Right (Accrual DeferToNextYear)
+
+    it "is judged by that year's limit, not another's" $ do
+      -- An average of $30.5M is fine in 2025 ($31M) and was not in 2024 ($30M).
+      methodIn 2024 (Map.fromList [("a", paidAtOnce 2021 (halfMillions 61)), ("b", paidAtOnce 2022 (halfMillions 61)), ("c", paidAtOnce 2023 (halfMillions 61))])
+        `shouldBe` Right (Accrual DeferToNextYear)
+      methodIn 2025 (Map.fromList [("a", paidAtOnce 2022 (halfMillions 61)), ("b", paidAtOnce 2023 (halfMillions 61)), ("c", paidAtOnce 2024 (halfMillions 61))])
+        `shouldBe` Right Cash
+
+    it "averages over the years it has existed when there are fewer than three" $
+      fmap (\t -> (t.average, t.overYears)) (testFor youngCompany 2025 (Map.singleton "a" (paidAtOnce 2024 (millions 40))))
+        `shouldBe` Just (millions 40, [2024])
+
+    it "has nothing to be judged by in its first year" $
+      methodFor youngCompany 2024 (Map.singleton "a" (paidAtOnce 2024 (millions 90))) `shouldBe` Right Cash
+
+  describe "other companies" $ do
+    it "lets an individual use the cash method at any size" $
+      methodFor company {kind = Individual} 2025 (growing [90, 90, 90]) `shouldBe` Right Cash
+
+    it "leaves a company that wants accrual on accrual" $
+      methodFor company {wants = AccrualBasis} 2025 (growing [1, 1, 1]) `shouldBe` Right (Accrual DeferToNextYear)
+
+  describe "a forced switch from cash to accrual" $ do
+    -- $500,000 of work done in December 2024 and paid in February 2025.
+    let straddling =
+          issuedWith (day 2024 12 20) (terms (day 2024 12 15) (dollars 500000)) [(day 2025 2 10, RecordPayment (dollars 550000))]
+        invoices = Map.insert "straddling" straddling (growing [25, 33, 41])
+        books = either (error . show) id (keepBooks book company AsTheRulesSay invoices 2027)
+        in' y = Map.fromList [(b.year, b) | b <- books] Map.! y
+
+    it "happens in 2025, when the average passes $31M, and not before" $
+      [(b.year, b.decision.method) | b <- books, b.year >= 2023]
+        `shouldBe` [(2023, Cash), (2024, Cash), (2025, Accrual DeferToNextYear), (2026, Accrual DeferToNextYear), (2027, Accrual DeferToNextYear)]
+
+    it "leaves the straddling invoice out of the sales of both years" $
+      [(y, amount) | y <- [2024, 2025], ("straddling", Booking _ amount _) <- (in' y).sales] `shouldBe` []
+
+    it "adjusts for it by $125,000 a year for four years" $ do
+      fmap (.total) (in' 2025).change `shouldBe` Just (dollars 500000)
+      fmap (.schedule) (in' 2025).change `shouldBe` Just [(y, dollars 125000) | y <- [2025 .. 2028]]
+      map (.instalments) [in' 2025, in' 2026]
+        `shouldBe` [[Instalment 2025 1 4 (dollars 125000)], [Instalment 2025 2 4 (dollars 125000)]]
+
+    it "names the invoice behind the adjustment" $
+      fmap (.perInvoice) (in' 2025).change `shouldBe` Just (Map.singleton "straddling" (dollars 500000))
+
+    it "does not happen when comparing as if cash had always been used" $
+      fmap (map (isJust . (.change))) (keepBooks book company (AsIfAlways CashBasis) invoices 2027)
+        `shouldBe` Right (replicate 9 False)
+
+  it "takes an adjustment that lowers income in one go" $ do
+    -- Paid up front in 2024 for work in 2025: cash counted it all, accrual would not have.
+    let early = issuedWith (day 2024 12 1) (terms (day 2025 3 1) (dollars 400000)) [(day 2024 12 5, RecordPayment (dollars 440000))]
+        books = keepBooks book company AsTheRulesSay (Map.insert "early" early (growing [25, 33, 41])) 2025
+    fmap ((fmap (.schedule) . (.change)) . last) books `shouldBe` Right (Just [(2025, dollars (-400000))])
+
+  it "stops at a year without rules" $
+    (() <$ keepBooks book company AsTheRulesSay (growing [1, 1, 1]) 2028) `shouldBe` Left (NoRulesFor us 2028)
+
+  it "counts every settled invoice exactly once, however often the method changes" $
+    forAll (genSmallLimits book) $ \(SmallLimits _ smallBook) -> forAll genInvoices $ \invoices ->
+      forAll (elements [IncludeOnReceipt, DeferToNextYear]) $ \prepay ->
+        let books = either (error . show) id (keepBooks smallBook (companyThat prepay) AsTheRulesSay invoices 2027)
+            changes = length [() | b <- books, isJust b.change]
+            counted = mconcat ([b.amount | y <- books, (_, b) <- y.sales] <> [c.total | y <- books, Just c <- [y.change]])
+            expected = foldMap (`priceAfterCredits` day 2027 12 31) invoices
+         in checkCoverage . cover 40 (changes > 0) "changes method" . cover 10 (changes > 1) "changes more than once" $
+              counted === expected
+ where
+  methodIn = methodFor company
+  methodFor c y invoices = (.decision.method) . last <$> keepBooks book c AsTheRulesSay invoices y
+  testIn = testFor company
+  testFor c y invoices = either (const Nothing) ((.decision.test) . last) (keepBooks book c AsTheRulesSay invoices y)
+
+  -- Receipts in millions for the three years up to 2024.
+  growing :: [Integer] -> Map Text LiveInvoice
+  growing amounts = Map.fromList [("y" <> key, paidAtOnce y (millions n)) | (key, y, n) <- zip3 ["1", "2", "3"] [2022 ..] amounts]
+
+millions, halfMillions :: Integer -> Money
+millions n = dollars (n * 1000000)
+halfMillions n = dollars (n * 500000)
+
+company, youngCompany :: Company
+company = companyThat DeferToNextYear
+youngCompany = company {startedIn = 2024}
+
+companyThat :: Prepayments -> Company
+companyThat prepayments =
+  Company
+    { name = "Test"
+    , about = ""
+    , jurisdiction = us
+    , kind = Corporation
+    , startedIn = 2019
+    , wants = CashBasis
+    , prepayments
+    }
+
+-- | Delivered, issued and paid on the same day, so every method agrees on the year.
+paidAtOnce :: Integer -> Money -> LiveInvoice
+paidAtOnce y price = i {payments = [Dated d (gross i)]}
+ where
+  d = day y 6 1
+  i = issuedWith d (terms d price) []
+
+-- | The real rules with limits so low that small invoices cross them, both ways.
+genSmallLimits :: RuleBook -> Gen SmallLimits
+genSmallLimits book = do
+  let sets = [r | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
+  limits <- vectorOf (length sets) (Money <$> choose (1, 8000000))
+  pure (SmallLimits limits (either (error . show) id (ruleBook (zipWith lower limits sets))))
+ where
+  lower limit r = r {income = r.income {cashMethod = Map.map (lowerTest limit) r.income.cashMethod}}
+  lowerTest limit = \case
+    UpTo t -> UpTo (ReceiptsTest limit t.averageOverYears t.citation)
+    other -> other
+
+data SmallLimits = SmallLimits [Money] RuleBook
+
+instance Show SmallLimits where
+  show (SmallLimits limits _) = show limits
+
+genInvoices :: Gen (Map Int LiveInvoice)
+genInvoices = do
+  n <- choose (1, 12)
+  Map.fromList . zip [1 ..] <$> vectorOf n (settle <$> genLive `suchThat` fits)
+ where
+  lastDay = day 2027 12 31
+  fits i = i.terms.work.to <= lastDay && all ((<= day 2027 6 1) . (.on)) (i.payments <> i.credits)
+  settle i
+    | outstanding i == mempty = i
+    | otherwise = i {payments = i.payments <> [Dated (day 2027 6 1) (outstanding i)]}

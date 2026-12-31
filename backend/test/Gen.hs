@@ -9,6 +9,7 @@ module Gen
   , testContext
   , run
   , runEvents
+  , issuedWith
   , genLife
   , genLive
   , genTerms
@@ -122,3 +123,9 @@ genLive :: Gen LiveInvoice
 genLive = (replay <$> genLife) `suchThatMap` \case
   Right (Live i) -> Just i
   _ -> Nothing
+
+-- | An invoice issued on this day, followed by further requests. Tax is 10%.
+issuedWith :: Day -> Terms -> [(Day, Command)] -> LiveInvoice
+issuedWith on t later = case run (testContext (day 2040 1 1)) ((on, SaveDraft t) : (on, Issue) : later) of
+  Right (Live i) -> i
+  other -> error (show other)

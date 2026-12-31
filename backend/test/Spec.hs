@@ -1,6 +1,7 @@
 module Main (main) where
 
 import Booking.RuleFiles (loadRuleBook)
+import BooksSpec qualified
 import InvoiceSpec qualified
 import MoneySpec qualified
 import RecognitionSpec qualified
@@ -16,3 +17,4 @@ main = hspec $ do
   describe "Invoice" InvoiceSpec.spec
   describe "Recognition" RecognitionSpec.spec
   describe "Sales tax" (SalesTaxSpec.spec book)
+  describe "Books" (BooksSpec.spec book)

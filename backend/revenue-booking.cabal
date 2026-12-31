@@ -29,6 +29,8 @@ library
   import:          shared
   hs-source-dirs:  src
   exposed-modules:
+    Booking.Books
+    Booking.Company
     Booking.Invoice
     Booking.Json
     Booking.Money
@@ -48,6 +50,7 @@ test-suite spec
   hs-source-dirs: test
   main-is:        Spec.hs
   other-modules:
+    BooksSpec
     Gen
     InvoiceSpec
     MoneySpec

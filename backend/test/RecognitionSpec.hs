@@ -38,21 +38,21 @@ spec = do
         `shouldBe` [Booking (day 2024 12 15) (dollars 1000) WorkDone]
 
     it "counts income earlier when payment falls due before the work" $
-      bookings accrual (live (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 14} [])
+      bookings accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 14} [])
         `shouldBe` [Booking (day 2024 12 15) (dollars 1000) PaymentFellDue]
 
     it "counts a deposit when it arrives, and the rest when the work is done" $
-      bookings accrual (live (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 60} [(day 2024 12 5, RecordPayment (dollars 440))])
+      bookings accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 60} [(day 2024 12 5, RecordPayment (dollars 440))])
         `shouldBe` [ Booking (day 2024 12 5) (dollars 400) PaymentArrived
                    , Booking (day 2025 1 20) (dollars 600) WorkDone
                    ]
 
     it "does not look at the issue date" $
-      byYear accrual (live (day 2025 1 9) (terms (day 2024 12 15) (dollars 1000)) [])
+      byYear accrual (issuedWith (day 2025 1 9) (terms (day 2024 12 15) (dollars 1000)) [])
         `shouldBe` [(2024, dollars 1000)]
 
     it "earns a service period month by month" $
-      bookings accrual (live (day 2025 1 1) (over (day 2025 1 1) (day 2025 3 31) (dollars 900)) {paymentDays = 120} [])
+      bookings accrual (issuedWith (day 2025 1 1) (over (day 2025 1 1) (day 2025 3 31) (dollars 900)) {paymentDays = 120} [])
         `shouldBe` [ Booking (day 2025 1 31) (dollars 310) WorkDone
                    , Booking (day 2025 2 28) (dollars 280) WorkDone
                    , Booking (day 2025 3 31) (dollars 310) WorkDone
@@ -62,7 +62,7 @@ spec = do
     -- Treas. Reg. 1.451-8(d)(8), Example 2: a two-year contract for internet
     -- access, paid in full on the day it starts, 1 September 2021.
     let twoYears = over (day 2021 9 1) (day 2023 8 31) (dollars 7300)
-        paidUpFront = live (day 2021 9 1) twoYears [(day 2021 9 1, RecordPayment (dollars 8030))]
+        paidUpFront = issuedWith (day 2021 9 1) twoYears [(day 2021 9 1, RecordPayment (dollars 8030))]
 
     it "defer what is not earned, but only to the next year (the regulation's example)" $
       byYear deferral paidUpFront `shouldBe` [(2021, dollars 1220), (2022, dollars 6080)]
@@ -75,19 +75,19 @@ spec = do
       byYear accrual paidUpFront `shouldBe` [(2021, dollars 7300)]
 
     it "split a one-year plan between two years by days" $
-      byYear deferral (live (day 2024 10 1) (over (day 2024 10 1) (day 2025 9 30) (dollars 3650)) [])
+      byYear deferral (issuedWith (day 2024 10 1) (over (day 2024 10 1) (day 2025 9 30) (dollars 3650)) [])
         `shouldBe` [(2024, dollars 920), (2025, dollars 2730)]
 
     it "include money that is due but not paid" $
-      byYear deferral (live (day 2021 9 1) twoYears [])
+      byYear deferral (issuedWith (day 2021 9 1) twoYears [])
         `shouldBe` [(2021, dollars 1220), (2022, dollars 6080)]
 
     it "wait for delivery when that is in the next year" $
-      bookings deferral (live (day 2024 12 1) (terms (day 2025 3 10) (dollars 1000)) {paymentDays = 0} [])
+      bookings deferral (issuedWith (day 2024 12 1) (terms (day 2025 3 10) (dollars 1000)) {paymentDays = 0} [])
         `shouldBe` [Booking (day 2025 3 10) (dollars 1000) WorkDone]
 
     it "do not wait for delivery beyond the next year" $
-      bookings deferral (live (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 0} [])
+      bookings deferral (issuedWith (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 0} [])
         `shouldBe` [Booking (day 2025 12 31) (dollars 1000) DeferralEnded]
 
     it "have no effect under the cash method" $
@@ -129,19 +129,13 @@ spec = do
       forAll genLive $ \i -> forAll genMethod $ \method ->
         all ((/= mempty) . (.amount)) (bookings method i)
  where
-  decemberJob = live (day 2024 12 20) (terms (day 2024 12 15) (dollars 1000))
+  decemberJob = issuedWith (day 2024 12 20) (terms (day 2024 12 15) (dollars 1000))
   farFuture = day 2060 1 1
   counted method i = mconcat [b.amount | b <- bookings method i]
   genMethod = elements [Cash, accrual, deferral]
 
 over :: Day -> Day -> Money -> Terms
 over a b price = (terms a price) {work = Work a b}
-
--- | An invoice issued on this day, followed by further requests. Tax is 10%.
-live :: Day -> Terms -> [(Day, Command)] -> LiveInvoice
-live issued t later = case run (testContext (day 2040 1 1)) ((issued, SaveDraft t) : (issued, Issue) : later) of
-  Right (Live i) -> i
-  other -> error (show other)
 
 settleOn :: Day -> LiveInvoice -> LiveInvoice
 settleOn d i
