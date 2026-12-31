@@ -4,7 +4,8 @@ import { useCompaniesQuery, useOverviewQuery, useReportQuery } from "../api/api"
 import type { CompanyId, Report } from "../api/types";
 import { RuleChanges } from "../rules/RuleChanges";
 import { Top } from "../Top";
-import { date, dollars, isDay, thisYear, today } from "../format";
+import { date, isDay, thisYear, today } from "../format";
+import { useMoney } from "../money";
 import { Loading, Section, Trouble } from "../ui";
 import { YearLinks } from "../YearLinks";
 import { ChangeOfMethod } from "./ChangeOfMethod";
@@ -72,21 +73,22 @@ function ReportView({ report, jurisdiction, children }: { report: Report; jurisd
 }
 
 function Totals({ report: { year, totals } }: { report: Report }) {
+  const { whole } = useMoney();
   return (
     <Section title={`Revenue in ${year}`} className="totals">
-      <p className="hero">{dollars(totals.revenue)}</p>
+      <p className="hero">{whole(totals.revenue)}</p>
       <dl>
         <div>
           <dt>Sales</dt>
-          <dd>{dollars(totals.sales)}</dd>
+          <dd>{whole(totals.sales)}</dd>
         </div>
         <div>
           <dt>Adjustment for a change of method</dt>
-          <dd>{dollars(totals.adjustment)}</dd>
+          <dd>{whole(totals.adjustment)}</dd>
         </div>
         <div className="apart">
           <dt>Sales tax charged, which is not revenue</dt>
-          <dd>{dollars(totals.salesTax)}</dd>
+          <dd>{whole(totals.salesTax)}</dd>
         </div>
       </dl>
     </Section>

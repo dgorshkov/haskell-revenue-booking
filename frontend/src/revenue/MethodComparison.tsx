@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 import { useOverviewQuery } from "../api/api";
 import type { CompanyId } from "../api/types";
-import { capitalised, compact, dollars, methodName } from "../format";
+import { capitalised, methodName } from "../format";
+import { useMoney } from "../money";
 import { Section, Trouble } from "../ui";
 
 interface Row {
@@ -21,6 +22,7 @@ interface Props {
 
 /** What each year would show if the company had always used one method. */
 export function MethodComparison({ company, year, pageOf, earlier }: Props) {
+  const { whole } = useMoney();
   const actual = useOverviewQuery({ company });
   const cash = useOverviewQuery({ company, asIfAlways: "cash" });
   const accrual = useOverviewQuery({ company, asIfAlways: "accrual" });
@@ -59,8 +61,8 @@ export function MethodComparison({ company, year, pageOf, earlier }: Props) {
               {rows.map((row) => (
                 <tr key={row.year}>
                   <th scope="row">{row.year}</th>
-                  <td className="number">{dollars(row.cash)}</td>
-                  <td className="number">{dollars(row.accrual)}</td>
+                  <td className="number">{whole(row.cash)}</td>
+                  <td className="number">{whole(row.accrual)}</td>
                   <td>{capitalised(row.inForce)}</td>
                 </tr>
               ))}
@@ -73,6 +75,7 @@ export function MethodComparison({ company, year, pageOf, earlier }: Props) {
 }
 
 function Chart({ rows, year, pageOf }: { rows: Row[]; year: number; pageOf: (year: number) => string }) {
+  const { whole, short } = useMoney();
   const values = rows.flatMap((row) => [row.cash, row.accrual]);
   const ticks = axis(Math.min(0, ...values), Math.max(0, ...values));
   const bottom = ticks[0] ?? 0;
@@ -94,7 +97,7 @@ function Chart({ rows, year, pageOf }: { rows: Row[]; year: number; pageOf: (yea
         <div className="grid" aria-hidden="true">
           {ticks.map((tick) => (
             <div key={tick} className={tick === 0 ? "line base" : "line"} style={{ bottom: `${height(tick)}%` }}>
-              <span>{compact(tick)}</span>
+              <span>{short(tick)}</span>
             </div>
           ))}
         </div>
@@ -104,7 +107,7 @@ function Chart({ rows, year, pageOf }: { rows: Row[]; year: number; pageOf: (yea
             className="column"
             to={pageOf(row.year)}
             aria-current={row.year === year ? "page" : undefined}
-            aria-label={`${row.year}: cash ${dollars(row.cash)}, accrual ${dollars(row.accrual)}. In force: ${row.inForce}`}
+            aria-label={`${row.year}: cash ${whole(row.cash)}, accrual ${whole(row.accrual)}. In force: ${row.inForce}`}
           >
             <span className="bars">
               <span className="bar cash" data-negative={row.cash < 0} style={bar(row.cash)} />
@@ -119,8 +122,8 @@ function Chart({ rows, year, pageOf }: { rows: Row[]; year: number; pageOf: (yea
             </span>
             <span className="tip">
               <strong>{row.year}</strong>
-              <span><span className="swatch cash" /> Cash <b>{dollars(row.cash)}</b></span>
-              <span><span className="swatch accrual" /> Accrual <b>{dollars(row.accrual)}</b></span>
+              <span><span className="swatch cash" /> Cash <b>{whole(row.cash)}</b></span>
+              <span><span className="swatch accrual" /> Accrual <b>{whole(row.accrual)}</b></span>
             </span>
           </Link>
         ))}

@@ -7,6 +7,7 @@ import { Field, Form, MoneyField } from "../ui";
 const businesses: Record<Business, string> = {
   Projects: "Projects",
   Subscriptions: "Subscriptions",
+  LongSubscriptions: "Subscriptions of up to three years",
   ProjectsAndSubscriptions: "Projects and subscriptions",
 };
 

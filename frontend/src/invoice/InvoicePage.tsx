@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 import { useCompaniesQuery, useInvoiceQuery } from "../api/api";
 import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Spread, Terms, Line, LineTax } from "../api/types";
-import { cents, date, percent } from "../format";
+import { date, percent } from "../format";
+import { InCurrencyOf, useMoney } from "../money";
 import { Top } from "../Top";
 import { Loading, Section, Source, Trouble } from "../ui";
 import { Actions } from "./Actions";
@@ -11,7 +12,7 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
   const { data: invoice, error, refetch } = useInvoiceQuery(id);
   const company = useCompaniesQuery().data?.find((entry) => entry.id === invoice?.company)?.company;
   return (
-    <>
+    <InCurrencyOf company={invoice?.company}>
       <Top company={invoice?.company} pageOf={(next) => `/companies/${next.id}/invoices`} />
       <main className="page">
         {error ? (
@@ -28,11 +29,12 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
           <Loading />
         )}
       </main>
-    </>
+    </InCurrencyOf>
   );
 }
 
 function Heading({ invoice: { summary, terms, draft } }: { invoice: InvoiceDetail }) {
+  const { exact } = useMoney();
   return (
     <>
       <h1>{summary.number ? `Invoice ${summary.number}` : "Draft invoice"}</h1>
@@ -43,7 +45,7 @@ function Heading({ invoice: { summary, terms, draft } }: { invoice: InvoiceDetai
       </p>
       {draft && (
         <p className="notice">
-          The customer has not received this change yet: {cents(priceOf(draft))} without tax, in place of {cents(summary.net)}.
+          The customer has not received this change yet: {exact(priceOf(draft))} without tax, in place of {exact(summary.net)}.
         </p>
       )}
     </>
@@ -53,6 +55,7 @@ function Heading({ invoice: { summary, terms, draft } }: { invoice: InvoiceDetai
 const priceOf = (terms: Terms) => terms.lines.reduce((total, line) => total + line.net, 0);
 
 function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceDetail }) {
+  const { exact } = useMoney();
   return (
     <Section title="What was sold">
       <p className="quiet">
@@ -66,7 +69,7 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
             <tr>
               <th scope="col">Description</th>
               <th scope="col" className="number">Price</th>
-              <th scope="col">Tax</th>
+              <th scope="col" className="tax">Tax</th>
               <th scope="col" className="number">Rate</th>
               <th scope="col" className="number">Amount</th>
               <th scope="col">Rule</th>
@@ -80,16 +83,16 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
           <tfoot>
             <tr>
               <th scope="row">Total</th>
-              <td className="number">{cents(summary.net)}</td>
+              <td className="number">{exact(summary.net)}</td>
               <td colSpan={2} />
-              <td className="number">{cents(summary.tax)}</td>
+              <td className="number">{exact(summary.tax)}</td>
               <td />
             </tr>
           </tfoot>
         </table>
       </div>
       <p>
-        With tax: {cents(summary.gross)}. Left to settle: {cents(summary.outstanding)}.
+        With tax: {exact(summary.gross)}. Left to settle: {exact(summary.outstanding)}.
       </p>
     </Section>
   );
@@ -97,12 +100,13 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
 
 /** One row for each tax. The line itself is only named in the first. */
 function LineRows({ line, taxes: [first, ...others] }: { line: Line; taxes: LineTax[] }) {
+  const { exact } = useMoney();
   const rows = others.length + 1;
   return (
     <>
       <tr>
         <td rowSpan={rows}>{line.description}</td>
-        <td rowSpan={rows} className="number">{cents(line.net)}</td>
+        <td rowSpan={rows} className="number">{exact(line.net)}</td>
         {first ? <TaxCells tax={first} /> : <td colSpan={4}>Decided when it is issued</td>}
       </tr>
       {others.map((tax) => (
@@ -114,16 +118,19 @@ function LineRows({ line, taxes: [first, ...others] }: { line: Line; taxes: Line
   );
 }
 
-const TaxCells = ({ tax }: { tax: LineTax }) => (
-  <>
-    <td>{tax.name}</td>
-    <td className="number">{percent(tax.basisPoints)}</td>
-    <td className="number">{cents(tax.amount)}</td>
-    <td>
-      <Source citation={tax.citation} />
-    </td>
-  </>
-);
+function TaxCells({ tax }: { tax: LineTax }) {
+  const { exact } = useMoney();
+  return (
+    <>
+      <td className="tax">{tax.name}</td>
+      <td className="number">{percent(tax.basisPoints)}</td>
+      <td className="number">{exact(tax.amount)}</td>
+      <td>
+        <Source citation={tax.citation} />
+      </td>
+    </>
+  );
+}
 
 function WhereItCounts({ counts, company }: { counts: ByMethod | null; company: CompanyId }) {
   return (
@@ -143,16 +150,17 @@ function WhereItCounts({ counts, company }: { counts: ByMethod | null; company: 
 }
 
 function Counted({ name, spread, company }: { name: string; spread: Spread; company: CompanyId }) {
+  const { exact } = useMoney();
   return (
     <tr>
       <th scope="row">{name}</th>
       <td>
         {spread.years.map(({ year, amount }) => (
           <div key={year}>
-            {cents(amount)} in <Link to={`/companies/${company}/revenue/${year}`}>{year}</Link>
+            {exact(amount)} in <Link to={`/companies/${company}/revenue/${year}`}>{year}</Link>
           </div>
         ))}
-        {spread.waiting !== 0 && <div>{cents(spread.waiting)} when it is paid</div>}
+        {spread.waiting !== 0 && <div>{exact(spread.waiting)} when it is paid</div>}
         {spread.years.length === 0 && spread.waiting === 0 && "Nothing is left to count."}
       </td>
     </tr>
@@ -160,6 +168,7 @@ function Counted({ name, spread, company }: { name: string; spread: Spread; comp
 }
 
 function WhatHappened({ invoice: { activity } }: { invoice: InvoiceDetail }) {
+  const { exact } = useMoney();
   return (
     <Section title="What happened">
       <ol className="activity">
@@ -167,7 +176,7 @@ function WhatHappened({ invoice: { activity } }: { invoice: InvoiceDetail }) {
           <li key={index}>
             <time dateTime={entry.on}>{date(entry.on)}</time>
             <span>{activities[entry.what]}</span>
-            <span className="number">{entry.amount === null ? "" : cents(entry.amount)}</span>
+            <span className="number">{entry.amount === null ? "" : exact(entry.amount)}</span>
             <span className="quiet">{entry.note}</span>
           </li>
         ))}
