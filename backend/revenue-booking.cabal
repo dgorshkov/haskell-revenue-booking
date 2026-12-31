@@ -23,8 +23,7 @@ common shared
     -Wincomplete-uni-patterns -Wpartial-fields -Wredundant-constraints
     -Wunused-packages
   build-depends:
-    , base        >=4.18 && <5
-    , containers
+    , base  >=4.18 && <5
     , time
 
 library
@@ -46,15 +45,38 @@ library
     Booking.SalesTax
     Booking.Summary
   build-depends:
-    , aeson      >=2.2
+    , aeson             >=2.2
+    , containers
     , directory
     , filepath
     , http-api-data
     , postgresql-simple
     , resource-pool
-    , servant
     , servant-server
+    , transformers
     , text
+
+executable revenue-booking
+  import:         shared
+  hs-source-dirs: app/server
+  main-is:        Main.hs
+  ghc-options:    -threaded -with-rtsopts=-N
+  build-depends:
+    , bytestring
+    , postgresql-simple
+    , resource-pool
+    , revenue-booking
+    , wai-extra
+    , warp
+
+-- Writes the TypeScript version of the types in the API.
+executable typescript
+  import:         shared
+  hs-source-dirs: app/typescript
+  main-is:        Main.hs
+  build-depends:
+    , aeson-typescript
+    , revenue-booking
 
 test-suite spec
   import:         shared
@@ -74,6 +96,7 @@ test-suite spec
     SummarySpec
   build-depends:
     , aeson
+    , containers
     , hspec
     , QuickCheck
     , revenue-booking

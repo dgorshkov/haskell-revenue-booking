@@ -20,6 +20,7 @@ module Booking.Invoice
   , LineTax (..)
   , Recorded (..)
   , InvoiceNumber (..)
+  , invoiceNumber
 
     -- * Current state
   , Invoice (..)
@@ -49,6 +50,7 @@ import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Time (Day, UTCTime, addDays)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
@@ -92,6 +94,13 @@ netTotal terms = foldMap (.net) terms.lines
 newtype InvoiceNumber = InvoiceNumber Text
   deriving stock (Show)
   deriving newtype (Eq, Ord, ToJSON, FromJSON)
+
+-- | Numbered from 1 within each year, like 2025-0001.
+invoiceNumber :: Year -> Int -> InvoiceNumber
+invoiceNumber year count = InvoiceNumber (shown year <> "-" <> Text.justifyRight 4 '0' (shown count))
+ where
+  shown :: (Show a) => a -> Text
+  shown = Text.pack . show
 
 data Event
   = Drafted Terms
