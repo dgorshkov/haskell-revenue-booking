@@ -1,0 +1,154 @@
+{-# LANGUAGE TemplateHaskell #-}
+{-# OPTIONS_GHC -Wno-orphans #-}
+
+-- | Prints the API's types as TypeScript, so that the frontend cannot drift away
+-- from the backend. CI fails when the generated file is out of date.
+module Main (main) where
+
+import App.Api
+import App.Problem
+import App.Store
+import Booking.Activity (Activity, CreditNote, Payment, What)
+import Booking.Books
+import Booking.Company
+import Booking.Invoice
+import Booking.Json
+import Booking.Money
+import Booking.Recognition
+import Booking.Report
+import Booking.Rules
+import Booking.Summary
+import Data.Aeson.TypeScript.Recursive (getTypeScriptDeclarationsRecursively)
+import Data.Aeson.TypeScript.TH
+import Data.List (nub, sort)
+import Data.Proxy (Proxy (..))
+import Data.Time (Day, UTCTime)
+
+-- Bare numbers and strings in JSON keep their own name in TypeScript.
+
+alias :: String -> String -> [TSDeclaration]
+alias name meaning = [TSRawDeclaration ("export type " <> name <> " = " <> meaning <> ";")]
+
+instance TypeScript Money where
+  getTypeScriptType _ = "Money"
+  getTypeScriptDeclarations _ = alias "Money" "number"
+
+instance TypeScript Day where
+  getTypeScriptType _ = "Day"
+  getTypeScriptDeclarations _ = alias "Day" "string"
+
+instance TypeScript UTCTime where
+  getTypeScriptType _ = "Moment"
+  getTypeScriptDeclarations _ = alias "Moment" "string"
+
+instance TypeScript CompanyId where
+  getTypeScriptType _ = "CompanyId"
+  getTypeScriptDeclarations _ = alias "CompanyId" "number"
+
+instance TypeScript InvoiceId where
+  getTypeScriptType _ = "InvoiceId"
+  getTypeScriptDeclarations _ = alias "InvoiceId" "number"
+
+instance TypeScript InvoiceNumber where
+  getTypeScriptType _ = "InvoiceNumber"
+  getTypeScriptDeclarations _ = alias "InvoiceNumber" "string"
+
+instance TypeScript Jurisdiction where
+  getTypeScriptType _ = "Jurisdiction"
+  getTypeScriptDeclarations _ = alias "Jurisdiction" "string"
+
+instance TypeScript Region where
+  getTypeScriptType _ = "Region"
+  getTypeScriptDeclarations _ = alias "Region" "string"
+
+instance TypeScript Category where
+  getTypeScriptType _ = "Category"
+  getTypeScriptDeclarations _ = alias "Category" "string"
+
+concat
+  <$> traverse
+    (deriveTypeScript plainOptions)
+    [ ''Citation
+    , ''Change
+    , ''Cited
+    , ''EntityKind
+    , ''ReceiptsTest
+    , ''PrepaymentRule
+    , ''MethodChangeRule
+    , ''DecidedBy
+    , ''RatePeriod
+    , ''SalesTaxRule
+    ]
+deriveTypeScript taggedOptions ''CashAccess
+concat <$> traverse (deriveTypeScript plainOptions) [''IncomeRules, ''RuleSet]
+
+concat
+  <$> traverse
+    (deriveTypeScript plainOptions)
+    [''Prepayments, ''Basis, ''Company, ''CompanyEntry]
+
+concat
+  <$> traverse
+    (deriveTypeScript plainOptions)
+    [ ''Customer
+    , ''Line
+    , ''Work
+    , ''Terms
+    , ''LineTax
+    ]
+deriveTypeScript taggedOptions ''Method
+concat
+  <$> traverse
+    (deriveTypeScript plainOptions)
+    [ ''Status
+    , ''What
+    , ''Activity
+    , ''Payment
+    , ''CreditNote
+    , ''Summary
+    , ''NewInvoice
+    , ''DraftChange
+    , ''Issuing
+    , ''NewPayment
+    , ''NewCredit
+    , ''Voiding
+    , ''InvoiceEntry
+    , ''InvoiceDetail
+    , ''Cause
+    , ''TestResult
+    , ''Decision
+    , ''Instalment
+    , ''Totals
+    , ''MonthTotal
+    , ''ReportLine
+    , ''Awaiting
+    , ''Crossing
+    , ''Switch
+    , ''Report
+    , ''YearInShort
+    , ''Reason
+    , ''Problem
+    ]
+
+main :: IO ()
+main = do
+  putStrLn "// Generated from the Haskell types. Do not edit: run `cabal run typescript` instead.\n"
+  putStrLn (formatTSDeclarations' options (sort (nub declarations)))
+ where
+  options = defaultFormattingOptions {exportMode = ExportEach}
+  declarations =
+    concat
+      [ getTypeScriptDeclarationsRecursively (Proxy @RuleSet)
+      , getTypeScriptDeclarationsRecursively (Proxy @CompanyEntry)
+      , getTypeScriptDeclarationsRecursively (Proxy @NewInvoice)
+      , getTypeScriptDeclarationsRecursively (Proxy @DraftChange)
+      , getTypeScriptDeclarationsRecursively (Proxy @Issuing)
+      , getTypeScriptDeclarationsRecursively (Proxy @NewPayment)
+      , getTypeScriptDeclarationsRecursively (Proxy @NewCredit)
+      , getTypeScriptDeclarationsRecursively (Proxy @Voiding)
+      , getTypeScriptDeclarationsRecursively (Proxy @InvoiceEntry)
+      , getTypeScriptDeclarationsRecursively (Proxy @InvoiceDetail)
+      , getTypeScriptDeclarationsRecursively (Proxy @Report)
+      , getTypeScriptDeclarationsRecursively (Proxy @YearInShort)
+      , getTypeScriptDeclarationsRecursively (Proxy @Problem)
+      ]

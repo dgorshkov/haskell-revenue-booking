@@ -94,6 +94,12 @@ spec book = do
           compared y = (.totals.sales) <$> yearlyReport book studio (AsIfAlways AccrualBasis) (numbered [december]) y
       map compared [2024, 2025] `shouldBe` [Right (dollars 1000), Right mempty]
 
+  describe "an overview" $
+    it "has one row for each year, equal to that year's report" $
+      forAll genHistories $ \histories ->
+        fmap (map (\y -> (y.year, y.totals))) (yearsInShort book studio AsTheRulesSay histories 2027)
+          === Right [(y, (reportOf studio y histories).totals) | y <- [2019 .. 2027]]
+
   describe "problems" $ do
     it "are reported for a year without rules" $
       yearlyReport book studio AsTheRulesSay (numbered [paidJob]) 2031

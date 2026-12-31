@@ -3,7 +3,9 @@ name:               revenue-booking
 version:            0.1.0.0
 synopsis:           Event-sourced invoices, and revenue reports that follow each year's rules
 build-type:         Simple
-extra-source-files: rules/US/*.json
+extra-source-files:
+  db/*.sql
+  rules/US/*.json
 
 common shared
   default-language:   GHC2021
@@ -21,14 +23,17 @@ common shared
     -Wincomplete-uni-patterns -Wpartial-fields -Wredundant-constraints
     -Wunused-packages
   build-depends:
-    , base        >=4.18 && <5
-    , containers
+    , base  >=4.18 && <5
     , time
 
 library
   import:          shared
   hs-source-dirs:  src
   exposed-modules:
+    App.Api
+    App.Problem
+    App.Store
+    Booking.Activity
     Booking.Books
     Booking.Company
     Booking.Invoice
@@ -39,11 +44,40 @@ library
     Booking.RuleFiles
     Booking.Rules
     Booking.SalesTax
+    Booking.Summary
   build-depends:
-    , aeson      >=2.2
+    , aeson             >=2.2
+    , containers
     , directory
     , filepath
+    , http-api-data
+    , postgresql-simple
+    , resource-pool
+    , servant-server
+    , transformers
     , text
+
+executable revenue-booking
+  import:         shared
+  hs-source-dirs: app/server
+  main-is:        Main.hs
+  ghc-options:    -threaded -with-rtsopts=-N
+  build-depends:
+    , bytestring
+    , postgresql-simple
+    , resource-pool
+    , revenue-booking
+    , wai-extra
+    , warp
+
+-- Writes the TypeScript version of the types in the API.
+executable typescript
+  import:         shared
+  hs-source-dirs: app/typescript
+  main-is:        Main.hs
+  build-depends:
+    , aeson-typescript
+    , revenue-booking
 
 test-suite spec
   import:         shared
@@ -52,6 +86,7 @@ test-suite spec
   main-is:        Spec.hs
   other-modules:
     BooksSpec
+    CompanySpec
     Gen
     InvoiceSpec
     MoneySpec
@@ -59,9 +94,32 @@ test-suite spec
     ReportSpec
     RulesSpec
     SalesTaxSpec
+    SummarySpec
   build-depends:
     , aeson
+    , containers
     , hspec
     , QuickCheck
     , revenue-booking
     , text
+
+-- Needs Postgres: set TEST_DATABASE_URL to a server where databases can be created.
+test-suite integration
+  import:         shared
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: integration
+  main-is:        Main.hs
+  other-modules:  ApiSpec
+  ghc-options:    -threaded -with-rtsopts=-N
+  build-depends:
+    , aeson
+    , async
+    , bytestring
+    , hspec
+    , http-types
+    , postgresql-simple
+    , resource-pool
+    , revenue-booking
+    , text
+    , wai
+    , wai-extra

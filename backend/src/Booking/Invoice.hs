@@ -20,6 +20,7 @@ module Booking.Invoice
   , LineTax (..)
   , Recorded (..)
   , InvoiceNumber (..)
+  , invoiceNumber
 
     -- * Current state
   , Invoice (..)
@@ -49,7 +50,9 @@ import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Time (Day, UTCTime, addDays)
+import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
 data Terms = Terms
@@ -91,6 +94,13 @@ netTotal terms = foldMap (.net) terms.lines
 newtype InvoiceNumber = InvoiceNumber Text
   deriving stock (Show)
   deriving newtype (Eq, Ord, ToJSON, FromJSON)
+
+-- | Numbered from 1 within each year, like 2025-0001.
+invoiceNumber :: Year -> Int -> InvoiceNumber
+invoiceNumber year count = InvoiceNumber (shown year <> "-" <> Text.justifyRight 4 '0' (shown count))
+ where
+  shown :: (Show a) => a -> Text
+  shown = Text.pack . show
 
 data Event
   = Drafted Terms
@@ -233,6 +243,8 @@ data Command
 -- | What 'decide' needs to know about the world outside the invoice.
 data Context = Context
   { today :: Day
+  , booksOpenedIn :: Year
+  -- ^ The company's first year. Nothing can be dated before it.
   , nextNumber :: InvoiceNumber
   , taxOn :: Day -> Terms -> Either RuleError [LineTax]
   -- ^ Tax for each line of an invoice issued on this day.
@@ -250,6 +262,7 @@ data InvoiceError
   | AlreadySettledInPart
   | InTheFuture Day
   | BeforeIssueDate Day
+  | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
   | RulesMissing RuleError
@@ -260,9 +273,10 @@ data InvoiceError
 decide :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
 decide context on command current = do
   when (on > context.today) $ Left (InTheFuture on)
+  notTooEarly on
   case command of
     SaveDraft terms -> do
-      checkTerms terms
+      accept terms
       case current of
         Nothing -> Right (Drafted terms)
         Just (Draft _) -> Right (Saved terms)
@@ -275,7 +289,7 @@ decide context on command current = do
       Just _ -> Left NotADraft
     Edit terms -> do
       _ <- live
-      checkTerms terms
+      accept terms
       Right (Edited terms)
     Reissue -> do
       invoice <- live
@@ -298,6 +312,13 @@ decide context on command current = do
       Right (Voided reason)
  where
   taxFor issued terms = first RulesMissing (context.taxOn issued terms)
+
+  accept terms = do
+    checkTerms terms
+    notTooEarly (workStarts terms)
+
+  notTooEarly date =
+    when (yearOf date < context.booksOpenedIn) $ Left (BeforeTheBooksOpened context.booksOpenedIn)
 
   live = case current of
     Nothing -> Left NoInvoiceYet

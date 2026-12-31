@@ -13,6 +13,8 @@ module Booking.Report
   , ReportError (..)
   , InvoiceId (..)
   , yearlyReport
+  , YearInShort (..)
+  , yearsInShort
   , asItStood
   ) where
 
@@ -26,7 +28,7 @@ import Booking.Rules
 import Booking.SalesTax (taxCharged)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
-import Data.List (sortOn)
+import Data.List (find, inits, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe, mapMaybe)
@@ -34,10 +36,11 @@ import Data.Text (Text)
 import Data.Time (Day, UTCTime, fromGregorian, toGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
+import Web.HttpApiData (FromHttpApiData)
 
 newtype InvoiceId = InvoiceId Int
   deriving stock (Show)
-  deriving newtype (Eq, Ord, ToJSON, FromJSON)
+  deriving newtype (Eq, Ord, ToJSON, FromJSON, FromHttpApiData)
 
 data Report = Report
   { year :: Year
@@ -110,6 +113,15 @@ data Switch = Switch
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Switch
 
+-- | One row of an overview over several years.
+data YearInShort = YearInShort
+  { year :: Year
+  , decision :: Decision
+  , totals :: Totals
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON) via Plain YearInShort
+
 data ReportError
   = RulesProblem RuleError
   | BrokenHistory InvoiceId ReplayError
@@ -118,15 +130,26 @@ data ReportError
 
 yearlyReport :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError Report
 yearlyReport book company policy histories year = do
+  reports <- reportsThrough book company policy histories year
+  maybe (Left (BeforeTheFirstYear company.startedIn)) Right (find ((== year) . (.year)) reports)
+
+-- | One report for each year. The books are kept from the start in any case,
+-- because every year depends on the ones before it.
+reportsThrough :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError [Report]
+reportsThrough book company policy histories lastYear = do
   invoices <- Map.mapMaybe live <$> Map.traverseWithKey (\key -> first (BrokenHistory key) . replay) histories
-  books <- first RulesProblem (keepBooks book company policy invoices year)
-  case reverse books of
-    this : earlier | this.year == year -> Right (reportOn invoices this earlier)
-    _ -> Left (BeforeTheFirstYear company.startedIn)
+  books <- first RulesProblem (keepBooks book company policy invoices lastYear)
+  pure (zipWith (reportOn invoices) books (map reverse (inits books)))
  where
   live = \case
     Live invoice -> Just invoice
     _ -> Nothing
+
+-- | Every year from the company's first up to and including this one.
+yearsInShort :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError [YearInShort]
+yearsInShort book company policy histories lastYear =
+  map (\r -> YearInShort {year = r.year, decision = r.decision, totals = r.totals})
+    <$> reportsThrough book company policy histories lastYear
 
 -- | Put one year's books into a report. Earlier years come latest first.
 reportOn :: Map InvoiceId LiveInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report

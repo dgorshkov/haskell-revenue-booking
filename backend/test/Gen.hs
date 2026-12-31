@@ -53,6 +53,7 @@ testContext :: Day -> Context
 testContext now =
   Context
     { today = now
+    , booksOpenedIn = 2019
     , nextNumber = InvoiceNumber "2025-0001"
     , taxOn = \on t ->
         Right [LineTax 1000 (share (1 / 10) l.net) on (Citation "test" "") | l <- NonEmpty.toList t.lines]

@@ -54,10 +54,11 @@ import Data.Text qualified as Text
 import Data.Time (Day, addDays, fromGregorian, toGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
+import Web.HttpApiData (FromHttpApiData)
 
 newtype Jurisdiction = Jurisdiction Text
   deriving stock (Show)
-  deriving newtype (Eq, Ord, ToJSON, FromJSON)
+  deriving newtype (Eq, Ord, ToJSON, FromJSON, FromHttpApiData)
 
 -- | Everything that applies in one jurisdiction in one calendar year.
 data RuleSet = RuleSet
