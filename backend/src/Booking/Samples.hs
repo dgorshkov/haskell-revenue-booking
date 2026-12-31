@@ -55,7 +55,7 @@ data SampleYear = SampleYear
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain SampleYear
 
-data Business = Projects | Subscriptions | ProjectsAndSubscriptions
+data Business = Projects | Subscriptions | LongSubscriptions | ProjectsAndSubscriptions
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain Business
 
@@ -159,6 +159,7 @@ imagineTerms setting business issued price = do
   (Work from to, priced) <- case business of
     Projects -> project
     Subscriptions -> subscription
+    LongSubscriptions -> subscription
     ProjectsAndSubscriptions -> join (pick (project :| [subscription]))
   pure
     Terms

@@ -61,8 +61,11 @@ spec book = do
       length [() | h <- histories, Right (Live i) <- [replay h], any (> dueOn i.issuedOn i.terms) (payments h)] `shouldSatisfy` (> 10)
       length [() | h <- histories, null (payments h)] `shouldSatisfy` (> 10)
 
+    it "are three from the US and one from Canada" $
+      map ((.jurisdiction) . fst) demo `shouldBe` [us, us, us, canada]
+
     it "include one that has to give up the cash method in 2025, and not before" $
-      map (methodsOf . fst) (filter ((== CashBasis) . (.wants) . fst) demo)
+      map (methodsOf . fst) (filter ((== CashBasis) . (.wants) . fst) (take 3 demo))
         `shouldBe` [ [Cash | _ <- [2019 .. 2026 :: Year']]
                    , [if y < 2025 then Cash else Accrual usTiming | y <- [2019 .. 2026 :: Year']]
                    ]
@@ -78,6 +81,14 @@ spec book = do
       let (company', years) = head' [c | c <- demo, (fst c).wants == AccrualBasis]
           reports = [report company' years y | y <- [2019 .. 2025]]
       map (\r -> any ((== Just AwaitingWork) . (.awaiting)) r.crossing) reports `shouldBe` map (const True) reports
+
+    it "include a Canadian one that may not use cash, and whose income can wait for years" $ do
+      let (company', years) = head' [c | c <- demo, (fst c).jurisdiction == canada]
+          report2024 = report company' years 2024
+      company'.wants `shouldBe` CashBasis
+      methodsOf company' `shouldBe` [Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned} | _ <- [2019 .. 2026 :: Year']]
+      -- Sold before 2024, and still not all earned when it ends.
+      [() | r <- report2024.crossing, r.awaiting == Just AwaitingWork, yearOf r.issuedOn < 2024] `shouldNotBe` []
 
     it "shows an adjustment worth noticing in the year of the switch" $ do
       let (company', years) = head' [c | c <- demo, length (filter (/= Cash) (methodsOf (fst c))) == 2]
@@ -112,7 +123,7 @@ planFor year sales = SampleYear {year, business = Projects, sales, invoices = 30
 genPlan :: Gen SampleYear
 genPlan = do
   year <- choose (2019, 2026)
-  business <- elements [Projects, Subscriptions, ProjectsAndSubscriptions]
+  business <- elements [Projects, Subscriptions, LongSubscriptions, ProjectsAndSubscriptions]
   sales <- dollars <$> elements [500, 20000, 350000, 50000000]
   invoices <- choose (1, 80)
   seed <- arbitrary

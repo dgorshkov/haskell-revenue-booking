@@ -65,6 +65,7 @@ spec server book = around (withWorld server book) $ do
       (status, body) <- get world "/companies"
       status `shouldBe` 200
       map (at ["company", "wants"]) (items body) `shouldBe` ["CashBasis", "AccrualBasis"]
+      map (at ["currency"]) (items body) `shouldBe` ["USD", "USD"]
 
     it "are refused with a reason when they cannot work" $ \world ->
       post world "/companies" (companyWith "CashBasis" 2010)
@@ -171,8 +172,10 @@ spec server book = around (withWorld server book) $ do
       addDemo world.env
       addDemo world.env
       (_, body) <- get world "/companies"
-      map (at ["company", "name"]) (items body) `shouldBe` ["Fernhill Design", "Plainsail Software", "Quickstep Systems"]
-      (_, rows) <- get world ("/companies/" <> shown (at ["id"] (last (items body))) <> "/overview")
+      map (at ["company", "name"]) (items body) 
+        `shouldBe` ["Fernhill Design", "Plainsail Software", "Quickstep Systems", "Tamarack Software"]
+      map (at ["currency"]) (items body) `shouldBe` ["USD", "USD", "USD", "CAD"]
+      (_, rows) <- get world ("/companies/" <> shown (at ["id"] (items body !! 2)) <> "/overview")
       [at ["decision", "method", "type"] y | y <- items rows, at ["year"] y `elem` [Number 2024, Number 2025]]
         `shouldBe` ["Cash", "Accrual"]
 

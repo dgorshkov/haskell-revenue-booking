@@ -112,7 +112,12 @@ data Api mode = Api
 type ChangeInvoice path body verb =
   "invoices" :> Capture "invoice" InvoiceId :> path :> ReqBody '[JSON] body :> verb '[JSON] InvoiceDetail
 
-data CompanyEntry = CompanyEntry {id :: CompanyId, company :: Company}
+data CompanyEntry = CompanyEntry
+  { id :: CompanyId
+  , company :: Company
+  , currency :: Text
+  -- ^ Of all its amounts.
+  }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain CompanyEntry
 
@@ -210,11 +215,11 @@ server env =
   Api
     { companies = do
         everyone <- onDatabase env allCompanies
-        pure [CompanyEntry key company | (key, company) <- everyone]
+        pure [CompanyEntry key company "" | (key, company) <- everyone]
     , createCompany = \company -> do
         orProblem fromCompany (checkCompany env.book company)
         key <- onDatabase env (`addCompany` company)
-        pure (CompanyEntry key company)
+        pure (CompanyEntry key company "")
     , invoices = \key -> do
         (_, histories) <- companyWithHistories env key
         today <- utctDay <$> liftIO env.now
