@@ -112,6 +112,32 @@ spec = do
       history [saveDraft basic {work = Work (day 2025 2 1) (day 2025 1 1)}]
         `shouldBe` Left WorkEndsBeforeItStarts
 
+    it "rejects work that ends more than ten years ahead" $ do
+      let until end = history [saveDraft basic {work = Work (day 2025 1 1) end}]
+      until (day 2040 1 1) `shouldSatisfy` isRight
+      until (day 2040 1 2) `shouldBe` Left (TooFarAhead (day 2040 1 1))
+      until (day 120266 12 31) `shouldBe` Left (TooFarAhead (day 2040 1 1))
+
+    it "rejects a payment that falls due more than ten years ahead" $ do
+      let payableIn days = history [saveDraft basic {paymentDays = days}]
+      payableIn (365 * 15) `shouldSatisfy` isRight -- Counted from 2025. Today is in 2030.
+      payableIn 1000000000 `shouldBe` Left (TooFarAhead (day 2040 1 1))
+
+    it "rejects a total above the limit" $ do
+      history [saveDraft (basic `priced` [mostPerInvoice])] `shouldSatisfy` isRight
+      history [saveDraft (basic `priced` [mostPerInvoice, Money 1])] `shouldBe` Left (TotalTooHigh mostPerInvoice)
+
+    it "needs a customer and a description that are more than spaces" $ do
+      history [saveDraft basic {customer = Customer " " (Region "CA")}] `shouldBe` Left CustomerMissing
+      history [saveDraft basic {lines = Line "" software (dollars 1) :| []}] `shouldBe` Left DescriptionMissing
+
+    it "looks again when a draft or a change from an older version is issued" $ do
+      let endless = basic {work = Work (day 2025 1 1) (day 120266 12 31)}
+          ask command = decide (testContext (day 2030 1 1)) (day 2025 1 1) command
+      ask Issue (Just (Draft endless)) `shouldBe` Left (TooFarAhead (day 2040 1 1))
+      ask Reissue (Just (Live (issuedWith (day 2025 1 1) basic []) {pendingEdit = Just endless}))
+        `shouldBe` Left (TooFarAhead (day 2040 1 1))
+
   describe "stored events" $ do
     it "can still be read when they were stored with one tax per line" $ do
       let issuedTerms = terms (day 2025 11 1) (dollars 1000)

@@ -78,6 +78,10 @@ fromInvoice = \case
     BeforeTheBooksOpened year -> "The company's books start in " <> number year <> ". Dates cannot be earlier."
     WorkEndsBeforeItStarts -> "The work cannot end before it starts."
     PaymentDaysNegative -> "The number of days to pay cannot be negative."
+    TooFarAhead latest -> "Work and payment have to be over by " <> date latest <> "."
+    TotalTooHigh most -> "An invoice can come to at most " <> amount most <> " without tax."
+    CustomerMissing -> "The invoice needs a customer."
+    DescriptionMissing -> "Each line needs a description."
 
 fromCompany :: CompanyError -> Problem
 fromCompany = \case

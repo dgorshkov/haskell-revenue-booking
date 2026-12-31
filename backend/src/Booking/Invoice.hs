@@ -41,6 +41,7 @@ module Booking.Invoice
   , Command (..)
   , Context (..)
   , InvoiceError (..)
+  , mostPerInvoice
   , decide
   , Action (..)
   , possibleActions
@@ -288,6 +289,11 @@ data InvoiceError
   | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
+  | -- | Something would happen after this day, the last one that is allowed.
+    TooFarAhead Day
+  | TotalTooHigh Money
+  | CustomerMissing
+  | DescriptionMissing
   | RulesMissing RuleError
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Tagged InvoiceError
@@ -370,6 +376,10 @@ decide context on command current = do
   checkSettlement invoice amount = do
     when (amount <= mempty) $ Left AmountNotPositive
     when (amount > outstanding invoice) $ Left (MoreThanOutstanding (outstanding invoice))
+
+-- | The most that one invoice can come to, without tax.
+mostPerInvoice :: Money
+mostPerInvoice = Money 1000000000000
 
 checkTerms :: Terms -> Either InvoiceError ()
 checkTerms terms = do
