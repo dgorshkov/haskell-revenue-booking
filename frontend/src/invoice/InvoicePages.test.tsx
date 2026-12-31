@@ -284,10 +284,10 @@ describe("an invoice", () => {
     await user.type(await screen.findByLabelText("Customer"), " mine");
     api.answers["/invoices/71"] = theirs;
     await user.click(screen.getByRole("button", { name: "Save change" }));
-    const restart = await screen.findByRole("button", { name: "Start again from the latest version" });
+    await screen.findByRole("button", { name: "Start again from the latest version" });
     await user.click(screen.getByRole("button", { name: "Save change" }));
     await expect.poll(() => api.sent.map(({ body }) => (body as { version: number }).version)).toEqual([2, 2]);
-    await user.click(restart);
+    await user.click(await screen.findByRole("button", { name: "Start again from the latest version" }));
     expect(screen.getByLabelText("Customer")).toHaveValue("Theirs");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save change" }));
