@@ -27,6 +27,14 @@ describe("the revenue page", () => {
     expect(within(why).getByRole("link", { name: /Rev. Proc. 2024-40/ })).toHaveAttribute("href", "https://example.test/limit");
   });
 
+  it("explains why no company may use cash in Canada, with the source, and how long income may wait", async () => {
+    open("/companies/4/revenue/2025");
+    const why = await section("Why accrual");
+    expect(why).toHaveTextContent("The company wants cash, but the rules do not allow it at any size.");
+    expect(within(why).getByRole("link", { name: "CRA: accounting methods" })).toHaveAttribute("href", "https://example.test/cra");
+    expect(why).toHaveTextContent("waits until it is earned, however long that takes");
+  });
+
   it("explains the switch and how its adjustment is spread", async () => {
     open("/companies/3/revenue/2025");
     const change = await section("Change of method");

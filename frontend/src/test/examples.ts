@@ -1,4 +1,5 @@
 import type {
+  CashAccess,
   Company,
   CompanyEntry,
   Decision,
@@ -24,19 +25,24 @@ const company: Company = {
 };
 
 export const companies: CompanyEntry[] = [
-  { id: 1, company: { ...company, name: "Fernhill Design", about: "A small studio." } },
-  { id: 3, company },
+  { id: 1, currency: "USD", company: { ...company, name: "Fernhill Design", about: "A small studio." } },
+  { id: 3, currency: "USD", company },
+  { id: 4, currency: "CAD", company: { ...company, name: "Tamarack Software", about: "Sells long plans.", jurisdiction: "CA" } },
 ];
+
+const upTo = (limit: number): CashAccess => ({ type: "UpTo", value: { limit, averageOverYears: 3, citation } });
 
 const cash: Decision = {
   wanted: "CashBasis",
   method: { type: "Cash" },
+  cashRule: upTo(3_000_000_000),
   test: { average: 2_000_000_000, limit: 3_000_000_000, overYears: [2023], passed: true, citation },
 };
 
 const forcedAccrual: Decision = {
   wanted: "CashBasis",
   method: { type: "Accrual", value: { dueCountsAsReceived: true, deferral: "UntilEndOfNextYear" } },
+  cashRule: upTo(3_100_000_000),
   test: { average: 3_250_000_000, limit: 3_100_000_000, overYears: [2023, 2024], passed: false, citation },
 };
 
@@ -93,6 +99,19 @@ export const report2024: Report = {
   crossing: [],
 };
 
+/** The Canadian company wants cash, and its rules do not allow it. */
+export const canadian2025: Report = {
+  ...report2025,
+  decision: {
+    wanted: "CashBasis",
+    method: { type: "Accrual", value: { dueCountsAsReceived: false, deferral: "UntilEarned" } },
+    cashRule: { type: "Never", value: { citation: { label: "CRA: accounting methods", url: "https://example.test/cra" } } },
+    test: null,
+  },
+  switch: null,
+  instalments: [],
+};
+
 const inShort = (year: number, decision: Decision, revenue: number): YearInShort => ({
   year,
   decision,
@@ -114,7 +133,7 @@ export const rules2025: RuleSet = {
   income: {
     accrual: { dueCountsAsReceived: true, citation },
     cashMethod: {
-      Corporation: { type: "UpTo", value: { limit: 3_100_000_000, averageOverYears: 3, citation } },
+      Corporation: upTo(3_100_000_000),
       Individual: { type: "Always", value: { citation } },
     },
     prepayments: { deferral: "UntilEndOfNextYear", citation },
@@ -126,6 +145,19 @@ export const rules2025: RuleSet = {
     { name: "Sales tax", region: "WA", regionName: "Washington", category: "software", categoryName: "Cloud software", decidedBy: "ServiceStart", rates: [], citation },
     { name: "Sales tax", region: "WA", regionName: "Washington", category: "itServices", categoryName: "IT services", decidedBy: "ServiceStart", rates: [], citation },
   ],
+};
+
+export const canadianRules2025: RuleSet = {
+  ...rules2025,
+  jurisdiction: "CA",
+  currency: "CAD",
+  changes: [],
+  income: {
+    accrual: { dueCountsAsReceived: false, citation },
+    cashMethod: { Corporation: { type: "Never", value: { citation } }, Individual: { type: "Never", value: { citation } } },
+    prepayments: { deferral: "UntilEarned", citation },
+    methodChange: null,
+  },
 };
 
 export const invoice70: InvoiceDetail = {
@@ -236,7 +268,7 @@ export const answers: Record<string, unknown> = {
   "/companies": companies,
   "/rules/US": [{ ...rules2025, year: 2024, changes: [] }, rules2025],
   ...Object.fromEntries<unknown>(
-    [1, 3].flatMap((id): [string, unknown][] => [
+    [1, 3, 4].flatMap((id): [string, unknown][] => [
       [`/companies/${id}/overview`, overview],
       [`/companies/${id}/overview?asIfAlways=cash`, overviewCash],
       [`/companies/${id}/overview?asIfAlways=accrual`, overviewAccrual],
@@ -244,6 +276,11 @@ export const answers: Record<string, unknown> = {
       [`/companies/${id}/reports/2024`, report2024],
     ]),
   ),
+  "/companies/4/reports/2025": canadian2025,
+  "/companies/4/invoices": [entry({ ...invoice70, id: 80 })],
+  "/companies/4/sales-tax/2025": salesTax2025,
+  "/invoices/80": { ...invoice70, id: 80, company: 4 },
+  "/rules/CA": [canadianRules2025],
   "/companies/3/invoices": [
     ...[2023, 2024].map((year, index): InvoiceEntry => ({
       id: index + 1,

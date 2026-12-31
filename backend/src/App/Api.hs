@@ -215,11 +215,11 @@ server env =
   Api
     { companies = do
         everyone <- onDatabase env allCompanies
-        pure [CompanyEntry key company "" | (key, company) <- everyone]
+        traverse (uncurry (companyEntry env)) everyone
     , createCompany = \company -> do
         orProblem fromCompany (checkCompany env.book company)
         key <- onDatabase env (`addCompany` company)
-        pure (CompanyEntry key company "")
+        companyEntry env key company
     , invoices = \key -> do
         (_, histories) <- companyWithHistories env key
         today <- utctDay <$> liftIO env.now
@@ -267,6 +267,12 @@ server env =
     }
  where
   policy = maybe AsTheRulesSay AsIfAlways
+
+-- | A company's currency is that of the rules it started under.
+companyEntry :: Env -> CompanyId -> Company -> Handler CompanyEntry
+companyEntry env key company = do
+  set <- orProblem fromRules (rulesFor env.book company.jurisdiction company.startedIn)
+  pure CompanyEntry {id = key, company, currency = set.currency}
 
 -- | Do something to an invoice. What exactly may depend on its current state.
 change :: Env -> InvoiceId -> Int -> Day -> (Invoice -> Command) -> Handler InvoiceDetail
