@@ -31,19 +31,14 @@ module Booking.Rules
   , rulesFor
   , yearsCovered
   , jurisdictions
-  , yearOf
   ) where
 
 import Booking.Json
 import Booking.Money
 import Data.Aeson (FromJSON, FromJSONKey, ToJSON, ToJSONKey)
-import Data.Foldable (for_, traverse_)
-import Data.List (sortOn)
 import Data.Map.Strict (Map)
-import Data.Map.Strict qualified as Map
 import Data.Text (Text)
-import Data.Text qualified as Text
-import Data.Time (Day, addDays, fromGregorian, toGregorian)
+import Data.Time (Day)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -194,6 +189,3 @@ yearsCovered = error "not written yet"
 
 jurisdictions :: RuleBook -> [Jurisdiction]
 jurisdictions = error "not written yet"
-
-yearOf :: Day -> Year
-yearOf d = let (y, _, _) = toGregorian d in y

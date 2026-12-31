@@ -1,3 +1,5 @@
+{-# LANGUAGE UndecidableInstances #-}
+
 -- | One place that decides how our types look as JSON.
 module Booking.Json
   ( Plain (..)

@@ -3,12 +3,15 @@ name:               revenue-booking
 version:            0.1.0.0
 synopsis:           Event-sourced invoices, and revenue reports that follow each year's rules
 build-type:         Simple
+extra-source-files: rules/US/*.json
 
 common shared
   default-language:   GHC2021
   default-extensions:
     DataKinds
+    DeriveAnyClass
     DerivingStrategies
+    DerivingVia
     DuplicateRecordFields
     LambdaCase
     NoFieldSelectors
@@ -19,14 +22,23 @@ common shared
     -Wincomplete-uni-patterns -Wpartial-fields -Wredundant-constraints
     -Wunused-packages
   build-depends:
-    , aeson  >=2.2
-    , base   >=4.18 && <5
+    , base        >=4.18 && <5
+    , containers
+    , time
 
 library
   import:          shared
   hs-source-dirs:  src
   exposed-modules:
+    Booking.Json
     Booking.Money
+    Booking.RuleFiles
+    Booking.Rules
+  build-depends:
+    , aeson      >=2.2
+    , directory
+    , filepath
+    , text
 
 test-suite spec
   import:         shared
@@ -36,6 +48,7 @@ test-suite spec
   other-modules:
     Gen
     MoneySpec
+    RulesSpec
   build-depends:
     , hspec
     , QuickCheck
