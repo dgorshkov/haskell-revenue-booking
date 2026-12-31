@@ -23,6 +23,7 @@ module App.Api
   ) where
 
 import App.Problem
+import App.StorableJson (StorableJson)
 import App.Store
 import Booking.Activity (Activity, CreditNote, Payment, creditsIn, paymentsIn)
 import Booking.Activity qualified as Activity
@@ -60,21 +61,21 @@ import Servant.Server.Generic (AsServer)
 
 data Api mode = Api
   { companies :: mode :- "companies" :> Get '[JSON] [CompanyEntry]
-  , createCompany :: mode :- "companies" :> ReqBody '[JSON] Company :> PostCreated '[JSON] CompanyEntry
+  , createCompany :: mode :- "companies" :> ReqBody '[StorableJson] Company :> PostCreated '[JSON] CompanyEntry
   , invoices :: mode :- "companies" :> Capture "company" CompanyId :> "invoices" :> Get '[JSON] [InvoiceEntry]
   , createInvoice ::
       mode
         :- "companies"
           :> Capture "company" CompanyId
           :> "invoices"
-          :> ReqBody '[JSON] NewInvoice
+          :> ReqBody '[StorableJson] NewInvoice
           :> PostCreated '[JSON] InvoiceDetail
   , addSampleYear ::
       mode
         :- "companies"
           :> Capture "company" CompanyId
           :> "sample-years"
-          :> ReqBody '[JSON] SampleYear
+          :> ReqBody '[StorableJson] SampleYear
           :> PostCreated '[JSON] Added
   , report ::
       mode
@@ -112,7 +113,7 @@ data Api mode = Api
 
 -- | Every change to an invoice answers with the invoice as it is afterwards.
 type ChangeInvoice path body verb =
-  "invoices" :> Capture "invoice" InvoiceId :> path :> ReqBody '[JSON] body :> verb '[JSON] InvoiceDetail
+  "invoices" :> Capture "invoice" InvoiceId :> path :> ReqBody '[StorableJson] body :> verb '[JSON] InvoiceDetail
 
 data CompanyEntry = CompanyEntry
   { id :: CompanyId
