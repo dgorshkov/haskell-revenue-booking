@@ -20,8 +20,8 @@ import Booking.Json
 import Booking.Money
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Set qualified as Set
-import Data.Time (Day, addDays, diffDays)
-import Data.Time.Calendar (DayPeriod (..), pattern YearMonthDay)
+import Data.Time (Day, addDays, diffDays, fromGregorian)
+import Data.Time.Calendar (DayPeriod (..), Year, pattern YearMonthDay)
 import Data.Time.Calendar.Month (pattern YearMonth)
 import GHC.Generics (Generic)
 
@@ -92,6 +92,7 @@ bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Noth
     cashCause = if any ((== d) . (.on)) i.payments then PaymentArrived else CreditGiven
 
   accrualCause d
+    | method == Accrual DeferToNextYear = if earnedShare i d >= accruedShare DeferToNextYear i d then WorkDone else DeferralEnded
     | earnedShare i d >= receivedShare i d = WorkDone
     | d == due i = PaymentFellDue
     | otherwise = PaymentArrived
@@ -102,13 +103,19 @@ decisiveDays method i = map (.on) i.payments <> map (.on) i.credits <> accrualDa
  where
   accrualDays = case method of
     Cash -> []
-    Accrual _ -> due i : earningDays i.terms.work
+    Accrual IncludeOnReceipt -> due i : earningDays i.terms.work
+    Accrual DeferToNextYear ->
+      earningDays i.terms.work <> [yearEnd (yearOf d + 1) | d <- due i : map (.on) i.payments <> map (.on) i.credits]
 
 -- | Under accrual: the share of the price that counts by the end of this day.
 accruedShare :: Prepayments -> LiveInvoice -> Day -> Rational
 accruedShare prepayments i d = case prepayments of
   IncludeOnReceipt -> max (earnedShare i d) (receivedShare i d)
-  DeferToNextYear -> error "not written yet"
+  -- What was received by the end of a year has to be counted by the end of the
+  -- next one, whether or not it has been earned by then.
+  DeferToNextYear -> max (earnedShare i d) (receivedShare i (yearEnd (lastFullYear - 1)))
+ where
+  lastFullYear = if d == yearEnd (yearOf d) then yearOf d else yearOf d - 1
 
 -- | The share of the price received by the end of this day. Money that is due
 -- counts as received: the right to it is fixed.
@@ -133,6 +140,12 @@ earningDays work = takeWhile (< work.to) (iterate nextMonthEnd (monthEnd work.fr
  where
   nextMonthEnd = monthEnd . addDays 1
   monthEnd d = let YearMonthDay y m _ = d in periodLastDay (YearMonth y m)
+
+yearEnd :: Year -> Day
+yearEnd y = fromGregorian y 12 31
+
+yearOf :: Day -> Year
+yearOf d = let YearMonthDay y _ _ = d in y
 
 due :: LiveInvoice -> Day
 due i = dueOn i.issuedOn i.terms
