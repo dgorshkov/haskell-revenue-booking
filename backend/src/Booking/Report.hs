@@ -33,7 +33,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
-import Data.Time (Day, UTCTime, fromGregorian, toGregorian)
+import Data.Time (Day, UTCTime (utctDay), fromGregorian, toGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 import Web.HttpApiData (FromHttpApiData)
@@ -227,4 +227,7 @@ monthOf d = let (_, m, _) = toGregorian d in m
 
 -- | The events we knew of at this moment, for a report on this year.
 asItStood :: UTCTime -> Year -> Map InvoiceId [Recorded] -> Either ReportError (Map InvoiceId [Recorded])
-asItStood moment _year = Right . Map.filter (not . null) . Map.map (filter ((<= moment) . (.recordedAt)))
+asItStood moment year histories
+  -- Which method a year uses depends on the years before it, and those were not over.
+  | year > yearOf (utctDay moment) = Left (NotStartedYet year)
+  | otherwise = Right (Map.filter (not . null) (Map.map (filter ((<= moment) . (.recordedAt))) histories))
