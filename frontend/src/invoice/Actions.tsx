@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   useCreditMutation,
+  useDiscardMutation,
   useIssueMutation,
   usePayMutation,
   useSaveDraftMutation,
@@ -39,6 +40,7 @@ export function Actions({ invoice, jurisdiction }: { invoice: InvoiceDetail; jur
       </p>
       {props && open === "ChangeTerms" && <ChangeTerms {...props} jurisdiction={jurisdiction} />}
       {props && open === "SendInvoice" && <Send {...props} />}
+      {props && open === "DropChange" && <Discard {...props} />}
       {props && open === "TakePayment" && <TakePayment {...props} />}
       {props && open === "CreditCustomer" && <GiveCredit {...props} />}
       {props && open === "CancelInvoice" && <VoidInvoice {...props} />}
@@ -82,6 +84,18 @@ function Send({ invoice: { id, version, summary }, title, close }: Props) {
       <div className="fields">
         <DayField label="Date" value={on} change={setOn} />
       </div>
+    </Form>
+  );
+}
+
+function Discard({ invoice: { id, version }, title, close }: Props) {
+  const [discard, { isLoading, error }] = useDiscardMutation();
+  const submit = async () => {
+    if ((await discard({ id, body: { version, on: today() } })).data) close();
+  };
+  return (
+    <Form title={title} submit="Discard" busy={isLoading} error={error} onSubmit={submit} onCancel={close}>
+      <p className="quiet">The customer keeps the version they have. The history shows that there was a change.</p>
     </Form>
   );
 }
