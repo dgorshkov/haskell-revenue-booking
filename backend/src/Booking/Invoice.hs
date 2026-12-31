@@ -1,0 +1,227 @@
+-- | An invoice is the list of things that happened to it.
+--
+-- 'decide' checks a request against the current state and turns it into an event.
+-- 'replay' turns the events back into the current state. Nothing else changes an
+-- invoice, so the history is always complete.
+module Booking.Invoice
+  ( -- * What an invoice says
+    Terms (..)
+  , Customer (..)
+  , Line (..)
+  , Work (..)
+  , workStarts
+  , netTotal
+
+    -- * Events
+  , Event (..)
+  , IssuedAs (..)
+  , ReissuedAs (..)
+  , Credit (..)
+  , LineTax (..)
+  , Recorded (..)
+  , InvoiceNumber (..)
+
+    -- * Current state
+  , Invoice (..)
+  , LiveInvoice (..)
+  , Dated (..)
+  , replay
+  , ReplayError (..)
+  , net
+  , tax
+  , gross
+  , settled
+  , outstanding
+  , dueOn
+
+    -- * Requests
+  , Command (..)
+  , Context (..)
+  , InvoiceError (..)
+  , decide
+  ) where
+
+import Booking.Json
+import Booking.Money
+import Booking.Rules
+import Data.Aeson (FromJSON, ToJSON)
+import Data.List.NonEmpty (NonEmpty)
+import Data.Text (Text)
+import Data.Time (Day, UTCTime, addDays)
+import GHC.Generics (Generic)
+
+data Terms = Terms
+  { customer :: Customer
+  , work :: Work
+  , lines :: NonEmpty Line
+  , paymentDays :: Int
+  -- ^ Payment is due this many days after the invoice is issued.
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Terms
+
+data Customer = Customer
+  { name :: Text
+  , region :: Region
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Customer
+
+data Line = Line
+  { description :: Text
+  , category :: Category
+  , net :: Money
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Line
+
+-- | When the work is done: on one day, or evenly over a period, both ends included.
+data Work = Work {from :: Day, to :: Day}
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Work
+
+workStarts :: Terms -> Day
+workStarts terms = terms.work.from
+
+netTotal :: Terms -> Money
+netTotal terms = foldMap (.net) terms.lines
+
+newtype InvoiceNumber = InvoiceNumber Text
+  deriving stock (Show)
+  deriving newtype (Eq, Ord, ToJSON, FromJSON)
+
+data Event
+  = Drafted Terms
+  | Saved Terms
+  | Issued IssuedAs
+  | Edited Terms
+  | Reissued ReissuedAs
+  | PaymentReceived Money
+  | Credited Credit
+  | Voided Text
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Tagged Event
+
+data IssuedAs = IssuedAs
+  { number :: InvoiceNumber
+  , terms :: Terms
+  , taxes :: [LineTax]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain IssuedAs
+
+data ReissuedAs = ReissuedAs
+  { terms :: Terms
+  , taxes :: [LineTax]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain ReissuedAs
+
+-- | A price reduction, including the tax that goes with it.
+data Credit = Credit
+  { amount :: Money
+  , reason :: Text
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Credit
+
+-- | Sales tax on one line, fixed when the invoice was issued.
+data LineTax = LineTax
+  { basisPoints :: Integer
+  , amount :: Money
+  , decidedOn :: Day
+  , citation :: Citation
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain LineTax
+
+-- | An event with the day it applies to and the moment we learned of it.
+-- The two differ when something is entered late, and reports need both.
+data Recorded = Recorded
+  { on :: Day
+  , recordedAt :: UTCTime
+  , event :: Event
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Recorded
+
+data Invoice
+  = Draft Terms
+  | Live LiveInvoice
+  | Void LiveInvoice
+  deriving stock (Eq, Show)
+
+-- | An invoice the customer has. 'terms' are those of the latest issued version.
+data LiveInvoice = LiveInvoice
+  { number :: InvoiceNumber
+  , issuedOn :: Day
+  , revision :: Int
+  , terms :: Terms
+  , taxes :: [LineTax]
+  , pendingEdit :: Maybe Terms
+  , payments :: [Dated Money]
+  , credits :: [Dated Money]
+  }
+  deriving stock (Eq, Show)
+
+data Dated a = Dated {on :: Day, value :: a}
+  deriving stock (Eq, Show)
+
+net, tax, gross, settled, outstanding :: LiveInvoice -> Money
+net invoice = netTotal invoice.terms
+tax invoice = foldMap (.amount) invoice.taxes
+gross invoice = net invoice <> tax invoice
+settled invoice = foldMap (.value) (invoice.payments <> invoice.credits)
+outstanding invoice = gross invoice `minus` settled invoice
+
+dueOn :: Day -> Terms -> Day
+dueOn issued terms = addDays (fromIntegral terms.paymentDays) issued
+
+-- | The stored events do not form a possible history.
+data ReplayError = ImpossibleEvent Int | NoEvents
+  deriving stock (Eq, Show)
+
+-- | Work out the current state from the events, oldest first.
+replay :: [Recorded] -> Either ReplayError Invoice
+replay = error "not written yet"
+
+data Command
+  = SaveDraft Terms
+  | Issue
+  | Edit Terms
+  | Reissue
+  | RecordPayment Money
+  | GiveCredit Credit
+  | VoidInvoice Text
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Tagged Command
+
+-- | What 'decide' needs to know about the world outside the invoice.
+data Context = Context
+  { today :: Day
+  , nextNumber :: InvoiceNumber
+  , taxOn :: Day -> Terms -> Either RuleError [LineTax]
+  -- ^ Tax for each line of an invoice issued on this day.
+  }
+
+data InvoiceError
+  = NotADraft
+  | NotIssued
+  | InvoiceIsVoid
+  | NoInvoiceYet
+  | NothingToReissue
+  | AmountNotPositive
+  | MoreThanOutstanding Money
+  | BelowWhatIsSettled Money
+  | AlreadySettledInPart
+  | InTheFuture Day
+  | BeforeIssueDate Day
+  | WorkEndsBeforeItStarts
+  | PaymentDaysNegative
+  | RulesMissing RuleError
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON) via Tagged InvoiceError
+
+-- | Check a request and say what happened, or why it cannot happen.
+decide :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
+decide = error "not written yet"

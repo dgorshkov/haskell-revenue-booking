@@ -2,7 +2,7 @@ module RulesSpec (spec) where
 
 import Booking.Rules
 import Data.Map.Strict qualified as Map
-import Data.Time (Day, fromGregorian)
+import Data.Time (Day)
 import Gen
 import Test.Hspec
 
@@ -58,7 +58,7 @@ spec book = do
       `shouldBe` Left (RatesDoNotCoverYear 2024 (Region "CA") (Category "software"))
 
 withPeriods :: [((Integer, Int, Int), (Integer, Int, Int))] -> RuleSet -> RuleSet
-withPeriods ps r = r {salesTax = [t {rates = [RatePeriod (day a) (day b) 0 | (a, b) <- ps]} | t <- take 1 r.salesTax]}
+withPeriods ps r = r {salesTax = [t {rates = [RatePeriod (date a) (date b) 0 | (a, b) <- ps]} | t <- take 1 r.salesTax]}
 
-day :: (Integer, Int, Int) -> Day
-day (y, m, d) = fromGregorian y m d
+date :: (Integer, Int, Int) -> Day
+date (y, m, d) = day y m d

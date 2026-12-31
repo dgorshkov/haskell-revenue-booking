@@ -1,14 +1,117 @@
 -- | Shorthand and generators shared by the specs.
 module Gen
   ( dollars
+  , day
+  , noon
   , us
+  , software
+  , terms
+  , testContext
+  , run
+  , runEvents
+  , genLife
+  , genTerms
   ) where
 
+import Booking.Invoice
 import Booking.Money
 import Booking.Rules
+import Data.List.NonEmpty (NonEmpty (..))
+import Data.List.NonEmpty qualified as NonEmpty
+import Data.Time
+import Test.QuickCheck hiding (replay)
 
 dollars :: Integer -> Money
 dollars n = Money (n * 100)
 
+day :: Integer -> Int -> Int -> Day
+day = fromGregorian
+
+noon :: Day -> UTCTime
+noon d = UTCTime d (12 * 60 * 60)
+
 us :: Jurisdiction
 us = Jurisdiction "US"
+
+software :: Category
+software = Category "software"
+
+-- | One line of software, delivered on one day, due in 30 days.
+terms :: Day -> Money -> Terms
+terms on price =
+  Terms
+    { customer = Customer "Acme" (Region "CA")
+    , work = Work on on
+    , lines = Line "Work" software price :| []
+    , paymentDays = 30
+    }
+
+-- | A world where every line is taxed at 10%.
+testContext :: Day -> Context
+testContext now =
+  Context
+    { today = now
+    , nextNumber = InvoiceNumber "2025-0001"
+    , taxOn = \on t ->
+        Right [LineTax 1000 (share (1 / 10) l.net) on (Citation "test" "") | l <- NonEmpty.toList t.lines]
+    }
+
+-- | Send requests to an invoice one after another and return its final state.
+run :: Context -> [(Day, Command)] -> Either InvoiceError Invoice
+run context requests = do
+  events <- runEvents context requests
+  either (error . show) Right (replay events)
+
+runEvents :: Context -> [(Day, Command)] -> Either InvoiceError [Recorded]
+runEvents context = go []
+ where
+  go done [] = Right done
+  go done ((on, command) : rest) = do
+    event <- decide context on command (either (const Nothing) Just (replay done))
+    go (done <> [Recorded on (noon on) event]) rest
+
+genDay :: Day -> Day -> Gen Day
+genDay a b = (`addDays` a) <$> choose (0, diffDays b a)
+
+genTerms :: Gen Terms
+genTerms = do
+  start <- genDay (day 2020 1 1) (day 2025 12 31)
+  len <- frequency [(2, pure 0), (2, choose (27, 92)), (2, pure 364), (1, choose (365, 1100))]
+  prices <- resize 3 (listOf1 (Money <$> choose (1, 5000000)))
+  region <- elements ["CA", "MD", "WA", "IL-CHI"]
+  category <- elements ["software", "itServices"]
+  days <- elements [0, 14, 30, 60]
+  let line = Line "Work" (Category category)
+  pure
+    Terms
+      { customer = Customer "Acme" (Region region)
+      , work = Work start (addDays len start)
+      , lines = maybe (line (Money 1) :| []) (fmap line) (NonEmpty.nonEmpty prices)
+      , paymentDays = days
+      }
+
+-- | A random but possible life of an invoice: requests are made at random and
+-- the ones that are refused are dropped.
+genLife :: Gen [Recorded]
+genLife = do
+  first <- genTerms
+  start <- genDay (day 2020 1 1) (day 2025 12 31)
+  requests <- resize 8 (listOf (genRequest first))
+  gaps <- infiniteListOf (choose (0, 120))
+  let days = scanl (flip addDays) start gaps
+      go done [] = done
+      go done ((on, command) : rest) =
+        case decide (testContext (day 2040 1 1)) on command (either (const Nothing) Just (replay done)) of
+          Right event -> go (done <> [Recorded on (noon on) event]) rest
+          Left _ -> go done rest
+  pure (go [] (zip days (SaveDraft first : Issue : requests)))
+ where
+  genRequest first =
+    frequency
+      [ (6, RecordPayment . Money <$> choose (1, 6000000))
+      , (2, RecordPayment . (`share` netTotal first) <$> elements [1 / 4, 1 / 3, 1 / 2, 1, 11 / 10])
+      , (2, GiveCredit . (`Credit` "discount") . Money <$> choose (1, 1000000))
+      , (2, Edit <$> genTerms)
+      , (2, pure Reissue)
+      , (1, pure (VoidInvoice "mistake"))
+      ]

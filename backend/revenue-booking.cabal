@@ -29,6 +29,7 @@ library
   import:          shared
   hs-source-dirs:  src
   exposed-modules:
+    Booking.Invoice
     Booking.Json
     Booking.Money
     Booking.RuleFiles
@@ -46,9 +47,11 @@ test-suite spec
   main-is:        Spec.hs
   other-modules:
     Gen
+    InvoiceSpec
     MoneySpec
     RulesSpec
   build-depends:
+    , aeson
     , hspec
     , QuickCheck
     , revenue-booking
