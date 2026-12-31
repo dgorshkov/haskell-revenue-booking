@@ -82,11 +82,15 @@ spec book = do
       (reportFor agency 2024 [corrected]).totals.sales `shouldBe` dollars 1500
 
     it "still gives the old answer for a date before the correction" $
-      reportOf agency 2024 (asItStood (noon (day 2026 2 1)) (numbered [corrected]))
-        `shouldBe` reportFor agency 2024 [original]
+      (reportOf agency 2024 <$> asItStood (noon (day 2026 2 1)) 2024 (numbered [corrected]))
+        `shouldBe` Right (reportFor agency 2024 [original])
 
     it "leaves out invoices nobody knew of yet" $
-      asItStood (noon (day 2024 4 30)) (numbered [corrected]) `shouldBe` Map.empty
+      asItStood (noon (day 2024 4 30)) 2024 (numbered [corrected]) `shouldBe` Right Map.empty
+
+    it "has no answer for a year that had not started, because its method was not known" $ do
+      let inYear y = () <$ asItStood (noon (day 2024 12 31)) y (numbered [corrected])
+      map inYear [2023, 2024, 2025] `shouldBe` [Right (), Right (), Left (NotStartedYet 2025)]
 
   describe "a comparison with the other method" $
     it "uses that method in every year" $ do

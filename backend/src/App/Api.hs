@@ -247,8 +247,9 @@ server env =
         pure (Added plan.invoices)
     , report = \key year asOf asIfAlways -> do
         (company, histories) <- companyWithHistories env key
-        orProblem fromReport $
-          yearlyReport env.book company (policy asIfAlways) (maybe Prelude.id asItStood asOf histories) year
+        orProblem fromReport $ do
+          known <- maybe Right (`asItStood` year) asOf histories
+          yearlyReport env.book company (policy asIfAlways) known year
     , overview = \key asIfAlways -> do
         (company, histories) <- companyWithHistories env key
         let lastYear = maximum (company.startedIn : yearsCovered env.book company.jurisdiction)

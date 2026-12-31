@@ -126,6 +126,8 @@ data ReportError
   = RulesProblem RuleError
   | BrokenHistory InvoiceId ReplayError
   | BeforeTheFirstYear Year
+  | -- | Asked for as it stood on a day before this year.
+    NotStartedYet Year
   deriving stock (Eq, Show)
 
 yearlyReport :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError Report
@@ -223,6 +225,6 @@ reportOn invoices this earlier =
 monthOf :: Day -> Int
 monthOf d = let (_, m, _) = toGregorian d in m
 
--- | The events we knew of at this moment.
-asItStood :: UTCTime -> Map InvoiceId [Recorded] -> Map InvoiceId [Recorded]
-asItStood moment = Map.filter (not . null) . Map.map (filter ((<= moment) . (.recordedAt)))
+-- | The events we knew of at this moment, for a report on this year.
+asItStood :: UTCTime -> Year -> Map InvoiceId [Recorded] -> Either ReportError (Map InvoiceId [Recorded])
+asItStood moment _year = Right . Map.filter (not . null) . Map.map (filter ((<= moment) . (.recordedAt)))

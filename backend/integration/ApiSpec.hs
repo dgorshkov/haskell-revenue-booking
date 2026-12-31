@@ -242,6 +242,8 @@ spec server book = around (withWorld server book) $ do
       let sales options = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> options)
       sales "" `shouldReturn` Number 100000
       sales "?asOf=2026-12-31T23:00:00Z" `shouldReturn` Number 0
+      get world ("/companies/" <> shown company <> "/reports/2025?asOf=2024-12-31T23:00:00Z")
+        `shouldReturn` (422, refused "2025 had not started yet on that day.")
 
     it "come as an overview from the first year to the last year with rules" $ \world -> do
       company <- newCompany world "CashBasis"
