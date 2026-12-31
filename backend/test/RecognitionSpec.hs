@@ -106,6 +106,12 @@ spec = do
       byYear accrual (decemberJob [(day 2025 3 1, GiveCredit (Credit (dollars 220) "late"))])
         `shouldBe` [(2024, dollars 1000), (2025, dollars (-200))]
 
+    it "book nothing when they only lower a part that was not counted yet" $
+      bookings accrual (issuedWith (day 2025 1 1) (terms (day 2025 6 1) (dollars 1000)) {paymentDays = 200} [(day 2025 2 1, RecordPayment (dollars 550)), (day 2025 3 1, GiveCredit (Credit (dollars 220) "late"))])
+        `shouldBe` [ Booking (day 2025 2 1) (dollars 500) PaymentArrived
+                   , Booking (day 2025 6 1) (dollars 300) WorkDone
+                   ]
+
     it "never appear in cash income, because that money never came" $
       byYear Cash (decemberJob [(day 2025 3 1, GiveCredit (Credit (dollars 220) "late")), (day 2025 3 2, RecordPayment (dollars 880))])
         `shouldBe` [(2025, dollars 800)]
@@ -124,6 +130,16 @@ spec = do
       forAll genLive $ \i -> forAll genMethod $ \method -> forAll (choose (0, 4000)) $ \n ->
         let d = addDays n (day 2020 1 1)
          in mconcat [b.amount | b <- bookings method i, b.on <= d] === countedBy method i d
+
+    it "has bookings that match what happened that day" $
+      forAll genLive $ \i -> forAll genMethod $ \method ->
+        let happened b = case b.cause of
+              PaymentArrived -> b.on `elem` map (.on) i.payments
+              CreditGiven -> b.on `elem` map (.on) i.credits
+              PaymentFellDue -> b.on == dueOn i.issuedOn i.terms
+              WorkDone -> i.terms.work.from <= b.on && b.on <= i.terms.work.to
+              DeferralEnded -> let (_, m, d) = toGregorian b.on in (m, d) == (12, 31)
+         in conjoin [counterexample (show b) (happened b) | b <- bookings method i]
 
     it "never has an empty booking" $
       forAll genLive $ \i -> forAll genMethod $ \method ->
