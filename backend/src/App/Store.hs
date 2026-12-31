@@ -1,6 +1,7 @@
 -- | Companies and events in Postgres.
 module App.Store
   ( CompanyId (..)
+  , withDatabase
   , migrate
   , addCompany
   , allCompanies
@@ -17,13 +18,15 @@ module App.Store
 import Booking.Company
 import Booking.Invoice
 import Booking.Report (InvoiceId (..))
-import Control.Monad (void)
+import Control.Exception (Exception, catch, throwIO, try)
+import Control.Monad (unless, void)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Foldable (for_)
 import Data.List (sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe)
+import Data.Pool (Pool, withResource)
 import Data.String (fromString)
 import Data.Text (Text)
 import Data.Time.Calendar (Year)
@@ -36,6 +39,23 @@ import Web.HttpApiData (FromHttpApiData)
 newtype CompanyId = CompanyId Int
   deriving stock (Show)
   deriving newtype (Eq, Ord, ToJSON, FromJSON, FromHttpApiData)
+
+-- | Use a connection from the pool. One that has died in the meantime, for example
+-- because the database restarted, is thrown away and the next one is tried.
+withDatabase :: Pool Connection -> (Connection -> IO a) -> IO a
+withDatabase pool action = do
+  result <- try . withResource pool $ \db -> do
+    alive <- isAlive db
+    unless alive (throwIO Died)
+    action db
+  either (\Died -> withDatabase pool action) pure result
+ where
+  isAlive db = (True <$ (query_ db "select 1" :: IO [Only Int])) `catch` \(_ :: SqlError) -> pure False
+
+data Died = Died
+  deriving stock (Show)
+
+instance Exception Died
 
 -- | Run the files in this folder that have not been run yet, in order of name.
 migrate :: Connection -> FilePath -> IO ()

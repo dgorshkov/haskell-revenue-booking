@@ -23,7 +23,7 @@ module App.Api
   ) where
 
 import App.Problem
-import App.Refusals (refuseLarge)
+import App.Refusals (explainRefusals, refuseLarge)
 import App.StorableJson (StorableJson)
 import App.Store
 import Booking.Activity (Activity, CreditNote, Payment, creditsIn, paymentsIn)
@@ -49,7 +49,7 @@ import Data.Aeson (FromJSON, ToJSON)
 import Data.Foldable (for_)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Pool (Pool, withResource)
+import Data.Pool (Pool)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day, UTCTime (utctDay), addUTCTime)
@@ -198,7 +198,7 @@ data Env = Env
   }
 
 application :: Env -> Application
-application env = refuseLarge $ serveWithContext (Proxy @("api" :> NamedRoutes Api)) (formatters :. EmptyContext) (server env)
+application env = refuseLarge . explainRefusals $ serveWithContext (Proxy @("api" :> NamedRoutes Api)) (formatters :. EmptyContext) (server env)
 
 -- | It is not the same day everywhere on earth. An invoice is overdue only when the
 -- day it was due is over everywhere, and a date is in the future only when that day
@@ -211,7 +211,7 @@ latestToday = utctDay . addUTCTime (14 * 60 * 60)
 addDemo :: Env -> IO ()
 addDemo env = do
   today <- utctDay <$> env.now
-  result <- withResource env.pool $ \db -> withTransaction db . runExceptT $ do
+  result <- withDatabase env.pool $ \db -> withTransaction db . runExceptT $ do
     existing <- lift (allCompanies db)
     when (null existing) $
       for_ (demoCompanies (yearOf today)) $ \(company, years) -> do
@@ -326,8 +326,8 @@ decideOn env db key company on request current = do
 showInvoice :: Env -> InvoiceId -> Handler InvoiceDetail
 showInvoice env key = do
   now <- liftIO env.now
-  (owner, history) <- found "invoice" (withResource env.pool (`findHistory` key))
-  company <- found "company" (withResource env.pool (`findCompany` owner))
+  (owner, history) <- found "invoice" (withDatabase env.pool (`findHistory` key))
+  company <- found "company" (withDatabase env.pool (`findCompany` owner))
   current <- currentState key history
   counts <- case current of
     Live i -> do
@@ -357,7 +357,7 @@ showInvoice env key = do
 
 companyWithHistories :: Env -> CompanyId -> Handler (Company, Map InvoiceId [Recorded])
 companyWithHistories env key = do
-  company <- found "company" (withResource env.pool (`findCompany` key))
+  company <- found "company" (withDatabase env.pool (`findCompany` key))
   histories <- onDatabase env (`companyHistories` key)
   pure (company, histories)
 
@@ -382,12 +382,12 @@ currentState :: (Stops m) => InvoiceId -> [Recorded] -> m Invoice
 currentState key = orProblem (fromReport . BrokenHistory key) . replay
 
 onDatabase :: Env -> (Connection -> IO a) -> Handler a
-onDatabase env = liftIO . withResource env.pool
+onDatabase env = liftIO . withDatabase env.pool
 
 -- | Nothing is written when the action stops with a problem.
 inTransaction :: Env -> (Connection -> ExceptT Problem IO a) -> Handler a
 inTransaction env action = do
-  result <- liftIO . withResource env.pool $ \db ->
+  result <- liftIO . withDatabase env.pool $ \db ->
     try (withTransaction db (runExceptT (action db) >>= either (throwIO . Stopped) pure))
   either (\(Stopped p) -> stop p) pure result
 
