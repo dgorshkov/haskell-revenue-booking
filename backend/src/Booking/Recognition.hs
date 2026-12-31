@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | When the price of one invoice counts as income.
 --
 -- Everything here follows from one question: how much of this invoice has been
@@ -17,7 +19,10 @@ import Booking.Invoice
 import Booking.Json
 import Booking.Money
 import Data.Aeson (FromJSON, ToJSON)
-import Data.Time (Day)
+import Data.Set qualified as Set
+import Data.Time (Day, addDays, diffDays)
+import Data.Time.Calendar (DayPeriod (..), pattern YearMonthDay)
+import Data.Time.Calendar.Month (pattern YearMonth)
 import GHC.Generics (Generic)
 
 data Method
@@ -51,13 +56,87 @@ data Cause = PaymentArrived | PaymentFellDue | WorkDone | DeferralEnded | Credit
   deriving (ToJSON) via Plain Cause
 
 -- | The price without tax, less credits given up to and including this day.
+--
+-- A credit is an amount with tax. It is split like the invoice itself.
 priceAfterCredits :: LiveInvoice -> Day -> Money
-priceAfterCredits = error "not written yet"
+priceAfterCredits i d = net i `minus` share (creditedBy i d `ratioOf` gross i) (net i)
 
 -- | How much of the price counts as income by the end of this day.
 countedBy :: Method -> LiveInvoice -> Day -> Money
-countedBy = error "not written yet"
+countedBy method i d = case method of
+  Cash
+    | paidBy i d == gross i `minus` creditedBy i d -> priceAfterCredits i d
+    | otherwise -> share (paidBy i d `ratioOf` gross i) (net i)
+  Accrual prepayments -> share (accruedShare prepayments i d) (priceAfterCredits i d)
 
 -- | Every day on which income is booked, in order.
 bookings :: Method -> LiveInvoice -> [Booking]
-bookings = error "not written yet"
+bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Nothing : map Just days) days))
+ where
+  days = Set.toAscList (Set.fromList (decisiveDays method i))
+
+  step before d = case method of
+    Cash -> [Booking d (countedBy Cash i d `minus` maybe mempty (countedBy Cash i) before) cashCause]
+    -- Two things can happen on one day: more of the price is reached, and the
+    -- price itself drops. They are booked apart, so each has its own reason.
+    Accrual prepayments ->
+      let reachedBefore = maybe 0 (accruedShare prepayments i) before
+          reachedNow = accruedShare prepayments i d
+          priceBefore = maybe (net i) (priceAfterCredits i) before
+          priceNow = priceAfterCredits i d
+          reached = share reachedNow priceBefore
+       in [ Booking d (reached `minus` share reachedBefore priceBefore) (accrualCause d)
+          , Booking d (share reachedNow priceNow `minus` reached) CreditGiven
+          ]
+   where
+    cashCause = if any ((== d) . (.on)) i.payments then PaymentArrived else CreditGiven
+
+  accrualCause d
+    | earnedShare i d >= receivedShare i d = WorkDone
+    | d == due i = PaymentFellDue
+    | otherwise = PaymentArrived
+
+-- | The days on which the counted amount can change.
+decisiveDays :: Method -> LiveInvoice -> [Day]
+decisiveDays method i = map (.on) i.payments <> map (.on) i.credits <> accrualDays
+ where
+  accrualDays = case method of
+    Cash -> []
+    Accrual _ -> due i : earningDays i.terms.work
+
+-- | Under accrual: the share of the price that counts by the end of this day.
+accruedShare :: Prepayments -> LiveInvoice -> Day -> Rational
+accruedShare prepayments i d = case prepayments of
+  IncludeOnReceipt -> max (earnedShare i d) (receivedShare i d)
+  DeferToNextYear -> error "not written yet"
+
+-- | The share of the price received by the end of this day. Money that is due
+-- counts as received: the right to it is fixed.
+receivedShare :: LiveInvoice -> Day -> Rational
+receivedShare i d
+  | due i <= d = 1
+  | otherwise = paidBy i d `ratioOf` (gross i `minus` creditedBy i d)
+
+-- | The share of the work done by the end of this day. Work over a period is
+-- spread evenly by day, and counted at the end of each month.
+earnedShare :: LiveInvoice -> Day -> Rational
+earnedShare i d = case takeWhile (<= d) (earningDays work) of
+  [] -> 0
+  reached -> daysIn (last reached) / daysIn work.to
+ where
+  work = i.terms.work
+  daysIn end = fromIntegral (diffDays end work.from + 1)
+
+-- | The month ends within the period, and its last day.
+earningDays :: Work -> [Day]
+earningDays work = takeWhile (< work.to) (iterate nextMonthEnd (monthEnd work.from)) <> [work.to]
+ where
+  nextMonthEnd = monthEnd . addDays 1
+  monthEnd d = let YearMonthDay y m _ = d in periodLastDay (YearMonth y m)
+
+due :: LiveInvoice -> Day
+due i = dueOn i.issuedOn i.terms
+
+paidBy, creditedBy :: LiveInvoice -> Day -> Money
+paidBy i d = mconcat [p.value | p <- i.payments, p.on <= d]
+creditedBy i d = mconcat [c.value | c <- i.credits, c.on <= d]

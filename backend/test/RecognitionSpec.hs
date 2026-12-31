@@ -68,11 +68,11 @@ spec = do
     it "is counted completely, to the cent, once it is settled" $
       forAll genLive $ \i -> forAll genMethod $ \method ->
         let paid = settleOn (day 2039 1 1) i
-         in total method paid === priceAfterCredits paid farFuture
+         in counted method paid === priceAfterCredits paid farFuture
 
     it "is counted completely under accrual even if it is never paid" $
       forAll genLive $ \i ->
-        total accrual i === priceAfterCredits i farFuture
+        counted accrual i === priceAfterCredits i farFuture
 
     it "has bookings that agree with the amount counted by any day" $
       forAll genLive $ \i -> forAll genMethod $ \method -> forAll (choose (0, 4000)) $ \n ->
@@ -85,7 +85,7 @@ spec = do
  where
   decemberJob = live (day 2024 12 20) (terms (day 2024 12 15) (dollars 1000))
   farFuture = day 2060 1 1
-  total method i = mconcat [b.amount | b <- bookings method i]
+  counted method i = mconcat [b.amount | b <- bookings method i]
   genMethod = elements [Cash, accrual]
 
 over :: Day -> Day -> Money -> Terms
