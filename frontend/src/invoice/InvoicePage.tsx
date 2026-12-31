@@ -1,6 +1,6 @@
 import { Link } from "react-router";
-import { useCompaniesQuery, useInvoiceQuery } from "../api/api";
-import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Spread, Terms, Line, LineTax } from "../api/types";
+import { useCompaniesQuery, useInvoiceQuery, useRulesQuery } from "../api/api";
+import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Jurisdiction, Spread, Terms, Line, LineTax } from "../api/types";
 import { date, percent } from "../format";
 import { InCurrencyOf, useMoney } from "../money";
 import { Top } from "../Top";
@@ -22,7 +22,7 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
             <Heading invoice={invoice} />
             {company && <Actions invoice={invoice} jurisdiction={company.jurisdiction} />}
             <WhatWasSold invoice={invoice} />
-            <WhereItCounts counts={invoice.counts} company={invoice.company} />
+            {company && <WhereItCounts counts={invoice.counts} company={invoice.company} jurisdiction={company.jurisdiction} />}
             <WhatHappened invoice={invoice} />
           </>
         ) : (
@@ -132,14 +132,15 @@ function TaxCells({ tax }: { tax: LineTax }) {
   );
 }
 
-function WhereItCounts({ counts, company }: { counts: ByMethod | null; company: CompanyId }) {
+function WhereItCounts({ counts, company, jurisdiction }: { counts: ByMethod | null; company: CompanyId; jurisdiction: Jurisdiction }) {
+  const covered = useRulesQuery(jurisdiction).data?.map((rules) => rules.year) ?? [];
   return (
     <Section title="Where it counts">
       {counts ? (
         <table className="counts">
           <tbody>
-            <Counted name="Cash" spread={counts.cash} company={company} />
-            <Counted name="Accrual" spread={counts.accrual} company={company} />
+            <Counted name="Cash" spread={counts.cash} company={company} covered={covered} />
+            <Counted name="Accrual" spread={counts.accrual} company={company} covered={covered} />
           </tbody>
         </table>
       ) : (
@@ -149,7 +150,8 @@ function WhereItCounts({ counts, company }: { counts: ByMethod | null; company: 
   );
 }
 
-function Counted({ name, spread, company }: { name: string; spread: Spread; company: CompanyId }) {
+/** There is only a report to go to for the years covered by rules. */
+function Counted({ name, spread, company, covered }: { name: string; spread: Spread; company: CompanyId; covered: number[] }) {
   const { exact } = useMoney();
   return (
     <tr>
@@ -157,7 +159,7 @@ function Counted({ name, spread, company }: { name: string; spread: Spread; comp
       <td>
         {spread.years.map(({ year, amount }) => (
           <div key={year}>
-            {exact(amount)} in <Link to={`/companies/${company}/revenue/${year}`}>{year}</Link>
+            {exact(amount)} in {covered.includes(year) ? <Link to={`/companies/${company}/revenue/${year}`}>{year}</Link> : year}
           </div>
         ))}
         {spread.waiting !== 0 && <div>{exact(spread.waiting)} when it is paid</div>}
