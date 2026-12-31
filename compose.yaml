@@ -1,0 +1,32 @@
+services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking # Only reachable from the other containers.
+      POSTGRES_DB: revenue_booking
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, because the server that sets up the database answers only locally.
+      test: pg_isready --host=127.0.0.1 --username=booking --dbname=revenue_booking
+      interval: 2s
+      retries: 30
+
+  backend:
+    build: backend
+    environment:
+      DATABASE_URL: postgres://booking:booking@database/revenue_booking
+    depends_on:
+      database:
+        condition: service_healthy
+
+  frontend:
+    build: frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  data:

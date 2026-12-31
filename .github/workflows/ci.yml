@@ -86,3 +86,20 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # Compiles everything from nothing, so it runs only once a change is on main.
+  start:
+    name: Start with one command
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --detach
+      - name: Wait for the demo companies
+        run: |
+          curl --silent --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/api/companies |
+            grep "Quickstep Systems"
+      - run: curl --silent --fail http://localhost:3000/companies/3/revenue/2025 | grep "Revenue booking"
+      - if: failure()
+        run: docker compose logs
