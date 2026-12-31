@@ -22,6 +22,11 @@ export interface IAlways {
   value: Cited;
 }
 
+export interface IByMethod {
+  cash: Spread;
+  accrual: Spread;
+}
+
 export interface ICash {
   type: "Cash";
 }
@@ -117,6 +122,8 @@ export interface IInvoiceDetail {
   payments: Payment[];
   credits: CreditNote[];
   activity: Activity[];
+  actions: Action[];
+  counts: ByMethod | null;
 }
 
 export interface IInvoiceEntry {
@@ -250,6 +257,11 @@ export interface ISampleYear {
   seed: number;
 }
 
+export interface ISpread {
+  years: YearAmount[];
+  waiting: Money;
+}
+
 export interface ISummary {
   status: Status;
   number: InvoiceNumber | null;
@@ -307,11 +319,18 @@ export interface IWork {
   to: Day;
 }
 
+export interface IYearAmount {
+  year: number;
+  amount: Money;
+}
+
 export interface IYearInShort {
   year: number;
   decision: Decision;
   totals: Totals;
 }
+
+export type Action = "ChangeTerms" | "SendInvoice" | "TakePayment" | "CreditCustomer" | "CancelInvoice";
 
 export type Activity = IActivity;
 
@@ -322,6 +341,8 @@ export type Awaiting = "AwaitingPayment" | "AwaitingWork";
 export type Basis = "CashBasis" | "AccrualBasis";
 
 export type Business = "Projects" | "Subscriptions" | "ProjectsAndSubscriptions";
+
+export type ByMethod = IByMethod;
 
 export type CashAccess = IAlways | IUpTo | INever;
 
@@ -401,6 +422,8 @@ export type SalesTaxRule = ISalesTaxRule;
 
 export type SampleYear = ISampleYear;
 
+export type Spread = ISpread;
+
 export type Status = "NotSent" | "Unpaid" | "PartlyPaid" | "Overdue" | "Settled" | "Cancelled";
 
 export type Summary = ISummary;
@@ -418,6 +441,8 @@ export type Voiding = IVoiding;
 export type What = "DraftSaved" | "Sent" | "ChangeSaved" | "SentAgain" | "Paid" | "Credited" | "Voided";
 
 export type Work = IWork;
+
+export type YearAmount = IYearAmount;
 
 export type YearInShort = IYearInShort;
 

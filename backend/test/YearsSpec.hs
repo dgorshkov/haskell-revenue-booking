@@ -1,7 +1,6 @@
 module YearsSpec (spec) where
 
 import Booking.Invoice
-import Booking.Money
 import Booking.Recognition
 import Booking.Years
 import Gen

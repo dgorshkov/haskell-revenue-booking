@@ -51,6 +51,7 @@ import Control.Monad (foldM, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day, UTCTime, addDays)
@@ -278,7 +279,14 @@ data Action = ChangeTerms | SendInvoice | TakePayment | CreditCustomer | CancelI
 
 -- | What makes sense now. The details of a request can still be refused.
 possibleActions :: Invoice -> [Action]
-possibleActions = error "not written yet"
+possibleActions = \case
+  Draft _ -> [ChangeTerms, SendInvoice]
+  Live invoice ->
+    [ChangeTerms]
+      <> [SendInvoice | isJust invoice.pendingEdit]
+      <> (if outstanding invoice > mempty then [TakePayment, CreditCustomer] else [])
+      <> [CancelInvoice | settled invoice == mempty]
+  Void _ -> []
 
 -- | Check a request and say what happened, or why it cannot happen.
 decide :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
