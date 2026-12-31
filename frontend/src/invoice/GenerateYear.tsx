@@ -54,7 +54,7 @@ export function GenerateYear({ id, startedIn }: { id: CompanyId; startedIn: numb
           </Field>
         </div>
       </Form>
-      {result.data && <p role="status">{result.data.added} invoices were added.</p>}
+      {result.data && <p role="status">{result.data.added === 1 ? "1 invoice was" : `${result.data.added} invoices were`} added.</p>}
     </details>
   );
 }
