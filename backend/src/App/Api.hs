@@ -49,7 +49,7 @@ import Data.Map.Strict qualified as Map
 import Data.Pool (Pool, withResource)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Time (Day, UTCTime (utctDay))
+import Data.Time (Day, UTCTime (utctDay), addUTCTime)
 import Data.Time.Calendar (Year)
 import Data.Traversable (for)
 import Database.PostgreSQL.Simple (Connection, withTransaction)
@@ -191,6 +191,13 @@ data Env = Env
 application :: Env -> Application
 application env = serveWithContext (Proxy @("api" :> NamedRoutes Api)) (formatters :. EmptyContext) (server env)
 
+-- | It is not the same day everywhere on earth. An invoice is overdue only when the
+-- day it was due is over everywhere, and a date is in the future only when that day
+-- has not begun anywhere.
+earliestToday, latestToday :: UTCTime -> Day
+earliestToday = utctDay . addUTCTime (-12 * 60 * 60)
+latestToday = utctDay . addUTCTime (14 * 60 * 60)
+
 -- | Fill an empty database with the demo companies.
 addDemo :: Env -> IO ()
 addDemo env = do
@@ -222,7 +229,7 @@ server env =
         companyEntry env key company
     , invoices = \key -> do
         (_, histories) <- companyWithHistories env key
-        today <- utctDay <$> liftIO env.now
+        today <- earliestToday <$> liftIO env.now
         for (Map.toList histories) $ \(invoice, history) -> do
           current <- currentState invoice history
           pure (InvoiceEntry invoice (summarise today current))
@@ -235,7 +242,7 @@ server env =
           pure invoice
         showInvoice env invoice
     , addSampleYear = \key plan -> do
-        today <- utctDay <$> liftIO env.now
+        today <- latestToday <$> liftIO env.now
         inTransaction env $ \db -> addSample env db today key plan
         pure (Added plan.invoices)
     , report = \key year asOf asIfAlways -> do
@@ -297,7 +304,7 @@ decideOn env db key company on request current = do
   issued <- lift (issuedIn db key (yearOf on))
   let context =
         Context
-          { today = utctDay now
+          { today = latestToday now
           , booksOpenedIn = company.startedIn
           , nextNumber = invoiceNumber (yearOf on) (issued + 1)
           , taxOn = salesTaxFor env.book company.jurisdiction
@@ -321,7 +328,7 @@ showInvoice env key = do
           { id = key
           , company = owner
           , version = length history
-          , summary = summarise (utctDay now) current
+          , summary = summarise (earliestToday now) current
           , terms
           , draft
           , taxes

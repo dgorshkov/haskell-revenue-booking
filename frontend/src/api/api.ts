@@ -19,6 +19,7 @@ import type {
   Voiding,
   YearInShort,
 } from "./types";
+import { endOf } from "../format";
 
 interface To<Body> {
   id: InvoiceId;
@@ -50,7 +51,7 @@ export const api = createApi({
       report: build.query<Report, { company: CompanyId; year: number; asOf: Day | undefined }>({
         query: ({ company, year, asOf }) => ({
           url: `companies/${company}/reports/${year}`,
-          params: asOf ? { asOf: `${asOf}T23:59:59Z` } : {},
+          params: asOf ? { asOf: endOf(asOf) } : {},
         }),
         providesTags: ["Books"],
       }),

@@ -103,8 +103,11 @@ sampleYear book company today used plan = do
           | otherwise = do
               let current = either (const Nothing) Just (replay done)
               event <- decide context next.on (next.request current) current
-              go (done <> [Recorded {on = next.on, recordedAt = UTCTime next.on 0, event}]) rest
+              go (done <> [Recorded {on = next.on, recordedAt = UTCTime next.on tenInTheMorning, event}]) rest
     go [] story
+
+  -- In UTC. At that time it is the same day from Hawaii to New Zealand.
+  tenInTheMorning = 10 * 60 * 60
 
 data Setting = Setting
   { regions :: [Region]
