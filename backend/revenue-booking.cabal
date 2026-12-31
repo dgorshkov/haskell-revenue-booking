@@ -39,6 +39,7 @@ library
     Booking.RuleFiles
     Booking.Rules
     Booking.SalesTax
+    Booking.Summary
   build-depends:
     , aeson      >=2.2
     , directory
@@ -52,6 +53,7 @@ test-suite spec
   main-is:        Spec.hs
   other-modules:
     BooksSpec
+    CompanySpec
     Gen
     InvoiceSpec
     MoneySpec
@@ -59,6 +61,7 @@ test-suite spec
     ReportSpec
     RulesSpec
     SalesTaxSpec
+    SummarySpec
   build-depends:
     , aeson
     , hspec

@@ -77,6 +77,10 @@ spec = do
     it "rejects dates in the future" $
       history [(day 2031 1 1, SaveDraft basic)] `shouldBe` Left (InTheFuture (day 2031 1 1))
 
+    it "rejects dates before the company's first year, for the request and for the work" $ do
+      history [(day 2018 12 31, SaveDraft basic)] `shouldBe` Left (BeforeTheBooksOpened 2019)
+      history [saveDraft (terms (day 2018 12 31) (dollars 1000))] `shouldBe` Left (BeforeTheBooksOpened 2019)
+
     it "rejects lines without a positive price" $
       history [saveDraft (basic `priced` [Money 0])] `shouldBe` Left AmountNotPositive
 

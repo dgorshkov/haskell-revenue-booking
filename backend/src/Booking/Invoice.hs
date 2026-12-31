@@ -50,6 +50,7 @@ import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime, addDays)
+import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
 data Terms = Terms
@@ -233,6 +234,8 @@ data Command
 -- | What 'decide' needs to know about the world outside the invoice.
 data Context = Context
   { today :: Day
+  , booksOpenedIn :: Year
+  -- ^ The company's first year. Nothing can be dated before it.
   , nextNumber :: InvoiceNumber
   , taxOn :: Day -> Terms -> Either RuleError [LineTax]
   -- ^ Tax for each line of an invoice issued on this day.
@@ -250,6 +253,7 @@ data InvoiceError
   | AlreadySettledInPart
   | InTheFuture Day
   | BeforeIssueDate Day
+  | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
   | RulesMissing RuleError

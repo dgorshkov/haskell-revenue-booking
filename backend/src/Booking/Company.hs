@@ -2,6 +2,8 @@
 module Booking.Company
   ( Company (..)
   , Basis (..)
+  , CompanyError (..)
+  , checkCompany
   ) where
 
 import Booking.Json
@@ -28,3 +30,9 @@ data Company = Company
 data Basis = CashBasis | AccrualBasis
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain Basis
+
+data CompanyError = NameMissing | NoRulesToStartWith RuleError
+  deriving stock (Eq, Show)
+
+checkCompany :: RuleBook -> Company -> Either CompanyError ()
+checkCompany = error "not written yet"
