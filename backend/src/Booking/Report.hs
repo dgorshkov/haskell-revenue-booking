@@ -13,6 +13,8 @@ module Booking.Report
   , ReportError (..)
   , InvoiceId (..)
   , yearlyReport
+  , YearInShort (..)
+  , yearsInShort
   , asItStood
   ) where
 
@@ -34,10 +36,11 @@ import Data.Text (Text)
 import Data.Time (Day, UTCTime, fromGregorian, toGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
+import Web.HttpApiData (FromHttpApiData)
 
 newtype InvoiceId = InvoiceId Int
   deriving stock (Show)
-  deriving newtype (Eq, Ord, ToJSON, FromJSON)
+  deriving newtype (Eq, Ord, ToJSON, FromJSON, FromHttpApiData)
 
 data Report = Report
   { year :: Year
@@ -110,6 +113,15 @@ data Switch = Switch
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Switch
 
+-- | One row of an overview over several years.
+data YearInShort = YearInShort
+  { year :: Year
+  , decision :: Decision
+  , totals :: Totals
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON) via Plain YearInShort
+
 data ReportError
   = RulesProblem RuleError
   | BrokenHistory InvoiceId ReplayError
@@ -127,6 +139,10 @@ yearlyReport book company policy histories year = do
   live = \case
     Live invoice -> Just invoice
     _ -> Nothing
+
+-- | Every year from the company's first up to and including this one.
+yearsInShort :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError [YearInShort]
+yearsInShort = error "not written yet"
 
 -- | Put one year's books into a report. Earlier years come latest first.
 reportOn :: Map InvoiceId LiveInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report

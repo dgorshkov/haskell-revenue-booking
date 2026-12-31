@@ -3,7 +3,9 @@ name:               revenue-booking
 version:            0.1.0.0
 synopsis:           Event-sourced invoices, and revenue reports that follow each year's rules
 build-type:         Simple
-extra-source-files: rules/US/*.json
+extra-source-files:
+  db/*.sql
+  rules/US/*.json
 
 common shared
   default-language:   GHC2021
@@ -29,6 +31,9 @@ library
   import:          shared
   hs-source-dirs:  src
   exposed-modules:
+    App.Api
+    App.Problem
+    App.Store
     Booking.Books
     Booking.Company
     Booking.Invoice
@@ -44,6 +49,11 @@ library
     , aeson      >=2.2
     , directory
     , filepath
+    , http-api-data
+    , postgresql-simple
+    , resource-pool
+    , servant
+    , servant-server
     , text
 
 test-suite spec
@@ -68,3 +78,24 @@ test-suite spec
     , QuickCheck
     , revenue-booking
     , text
+
+-- Needs Postgres: set TEST_DATABASE_URL to a server where databases can be created.
+test-suite integration
+  import:         shared
+  type:           exitcode-stdio-1.0
+  hs-source-dirs: integration
+  main-is:        Main.hs
+  other-modules:  ApiSpec
+  ghc-options:    -threaded -with-rtsopts=-N
+  build-depends:
+    , aeson
+    , async
+    , bytestring
+    , hspec
+    , http-types
+    , postgresql-simple
+    , resource-pool
+    , revenue-booking
+    , text
+    , wai
+    , wai-extra
