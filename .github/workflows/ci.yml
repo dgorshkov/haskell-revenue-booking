@@ -67,3 +67,22 @@ jobs:
         run: cabal test all --test-show-details=direct
       - name: Check that the TypeScript types are up to date
         run: cabal run -v0 typescript | diff ../frontend/src/api/types.ts -
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

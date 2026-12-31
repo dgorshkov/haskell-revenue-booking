@@ -129,6 +129,44 @@ describe("the revenue page", () => {
     expect(await screen.findByText("$175,000")).toBeVisible();
   });
 
+  it("keeps the earlier date when the year or the company changes", async () => {
+    const at = "?asOf=2025-06-30T23%3A59%3A59Z";
+    const { user } = open("/companies/3/revenue/2025?asOf=2025-06-30", {
+      [`/companies/3/reports/2025${at}`]: report2025,
+      [`/companies/3/reports/2024${at}`]: { ...report2025, year: 2024 },
+      [`/companies/1/reports/2024${at}`]: { ...report2025, year: 2024 },
+    });
+    const comparison = await section("Cash and accrual side by side");
+    expect(comparison).toHaveTextContent("This part always uses everything known today.");
+    await user.click(within(comparison).getByRole("link", { name: /^2024/ }));
+    expect(address()).toBe("/companies/3/revenue/2024?asOf=2025-06-30");
+    await user.selectOptions(screen.getByLabelText("Company"), "Fernhill Design");
+    expect(address()).toBe("/companies/1/revenue/2024?asOf=2025-06-30");
+  });
+
+  it("ignores an earlier date that is not a date", async () => {
+    open("/companies/3/revenue/2025?asOf=yesterday");
+    expect(await screen.findByText("$175,000")).toBeVisible();
+  });
+
+  it("says when a year is not over yet", async () => {
+    open("/companies/3/revenue/2026", { "/companies/3/reports/2026": { ...report2025, year: 2026 } });
+    expect(await screen.findByText(/2026 is not over yet/)).toBeVisible();
+  });
+
+  it("shows a long list of crossing invoices in part, until asked for all", async () => {
+    const crossing = Array.from({ length: 30 }, (_, index) => ({
+      ...report2025.crossing[1],
+      invoice: index,
+      number: `2025-${index}`,
+    }));
+    const { user } = open("/companies/3/revenue/2025", { "/companies/3/reports/2025": { ...report2025, crossing } });
+    const list = await section("Invoices that cross a year");
+    expect(within(list).getAllByRole("row")).toHaveLength(11);
+    await user.click(within(list).getByRole("button", { name: "Show all 30" }));
+    expect(within(list).getAllByRole("row")).toHaveLength(31);
+  });
+
   it("shows the backend's message when something goes wrong, and can try again", async () => {
     const { api, user } = open("/companies/3/revenue/2023");
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing at /companies/3/reports/2023");

@@ -154,8 +154,8 @@ export const invoice70: InvoiceDetail = {
 export const answers: Record<string, unknown> = {
   "/companies": companies,
   "/rules/US": [{ ...rules2025, year: 2024, changes: [] }, rules2025],
-  ...Object.fromEntries(
-    [1, 3].flatMap((id) => [
+  ...Object.fromEntries<unknown>(
+    [1, 3].flatMap((id): [string, unknown][] => [
       [`/companies/${id}/overview`, overview],
       [`/companies/${id}/overview?asIfAlways=cash`, overviewCash],
       [`/companies/${id}/overview?asIfAlways=accrual`, overviewAccrual],

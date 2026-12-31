@@ -7,6 +7,7 @@ export const api = createApi({
   baseQuery: fetchBaseQuery({ baseUrl: `${window.location.origin}/api` }),
   tagTypes: ["Books"],
   endpoints: (build) => ({
+    // eslint-disable-next-line @typescript-eslint/no-invalid-void-type -- how the library spells "no argument"
     companies: build.query<CompanyEntry[], void>({ query: () => "companies" }),
     report: build.query<Report, { company: CompanyId; year: number; asOf: Day | undefined }>({
       query: ({ company, year, asOf }) => ({
