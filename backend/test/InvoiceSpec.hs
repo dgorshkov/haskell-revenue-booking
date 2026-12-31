@@ -49,8 +49,8 @@ spec = do
         `shouldBe` Left (BelowWhatIsSettled (dollars 1500))
 
     it "leaves the invoice as it was when the change is thrown away" $ do
-      history [saveDraft basic, issue, edit bigger, discard] `shouldBe` history [saveDraft basic, issue]
-      history [saveDraft basic, issue, discard] `shouldBe` Left NothingToDiscard
+      history [saveDraft basic, issue, edit bigger, dropIt] `shouldBe` history [saveDraft basic, issue]
+      history [saveDraft basic, issue, dropIt] `shouldBe` Left NothingToDiscard
       history [saveDraft basic, issue, edit bigger, reissue, (day 2025 1 11, DiscardEdit)] `shouldBe` Left NothingToDiscard
 
     it "is refused when nothing is different" $ do
@@ -68,7 +68,7 @@ spec = do
     it "is the first on which a change can be issued or thrown away" $ do
       let changedOn d = [saveDraft basic, issue, (d, Edit bigger)]
       history (changedOn (day 2025 1 11) <> [reissue]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
-      history (changedOn (day 2025 1 11) <> [discard]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
+      history (changedOn (day 2025 1 11) <> [dropIt]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
       history (changedOn (day 2025 1 11) <> [(day 2025 1 10, Edit bigger), reissue]) `shouldSatisfy` isRight
 
   describe "settling" $ do
@@ -204,7 +204,7 @@ spec = do
   saveDraft t = (day 2025 1 1, SaveDraft t)
   issue = (day 2025 1 1, Issue)
   edit t = (day 2025 1 2, Edit t)
-  discard = (day 2025 1 3, DiscardEdit)
+  dropIt = (day 2025 1 3, DiscardEdit)
   reissue = (day 2025 1 10, Reissue)
   voided = (day 2025 1 20, VoidInvoice "sent twice")
   pay d m = (d, RecordPayment m)

@@ -317,7 +317,7 @@ possibleActions = \case
   Draft _ -> [ChangeTerms, SendInvoice]
   Live invoice ->
     [ChangeTerms]
-      <> [SendInvoice | isJust invoice.pendingEdit]
+      <> (if isJust invoice.pendingEdit then [SendInvoice, DropChange] else [])
       <> (if outstanding invoice > mempty then [TakePayment, CreditCustomer] else [])
       <> [CancelInvoice | settled invoice == mempty]
   Void _ -> []
@@ -336,7 +336,8 @@ decide context on command current = do
         Just _ -> Left NotADraft
     Issue -> case current of
       Nothing -> Left NoInvoiceYet
-      Just (Draft (Dated _ terms)) -> do
+      Just (Draft (Dated saved terms)) -> do
+        notBefore saved
         accept on terms
         taxes <- taxFor on terms
         Right (Issued IssuedAs {number = context.nextNumber, terms, taxes})
@@ -344,11 +345,22 @@ decide context on command current = do
     Edit terms -> do
       invoice <- live
       accept invoice.issuedOn terms
-      Right (Edited terms)
-    DiscardEdit -> Left NothingToDiscard
+      let asTheCustomerHasIt = terms == invoice.terms
+      case invoice.pendingEdit of
+        Nothing | asTheCustomerHasIt -> Left NothingChanged
+        Just edit
+          | edit == Dated on terms -> Left NothingChanged
+          | asTheCustomerHasIt -> notBefore edit.on *> Right EditDiscarded
+        _ -> Right (Edited terms)
+    DiscardEdit -> do
+      invoice <- live
+      Dated saved _ <- maybe (Left NothingToDiscard) Right invoice.pendingEdit
+      notBefore saved
+      Right EditDiscarded
     Reissue -> do
       invoice <- live
-      Dated _ terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
+      Dated saved terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
+      notBefore saved
       accept invoice.issuedOn terms
       taxes <- taxFor invoice.issuedOn terms
       when (netTotal terms <> totalTax taxes < settled invoice) $
@@ -373,6 +385,8 @@ decide context on command current = do
     checkTerms terms
     notTooEarly (workStarts terms)
     when (max terms.work.to (dueOn issued terms) > latest) $ Left (TooFarAhead latest)
+
+  notBefore saved = when (on < saved) $ Left (BeforeItWasSaved saved)
 
   latest = addGregorianYearsClip 10 context.today
 
