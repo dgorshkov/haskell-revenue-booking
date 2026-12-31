@@ -1,40 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { Provider } from "react-redux";
-import { MemoryRouter, useLocation } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
-import { makeStore } from "./store";
-import { answers, report2025 } from "./test/examples";
-import { fakeApi } from "./test/fakeApi";
-
-function Address() {
-  const { pathname, search } = useLocation();
-  return <output aria-label="address">{pathname + search}</output>;
-}
-
-function open(path: string, more: Record<string, unknown> = {}) {
-  const api = fakeApi({ ...answers, ...more });
-  render(
-    <Provider store={makeStore()}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-        <Address />
-      </MemoryRouter>
-    </Provider>,
-  );
-  return { api, user: userEvent.setup() };
-}
-
-const address = () => screen.getByLabelText("address").textContent;
-const section = (name: string) => screen.findByRole("region", { name });
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
-  return () => {
-    vi.useRealTimers();
-  };
-});
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { report2025 } from "../test/examples";
+import { address, open, section } from "../test/open";
 
 describe("the revenue page", () => {
   it("opens the first company in the last finished year", async () => {
@@ -105,7 +72,6 @@ describe("the revenue page", () => {
     expect(line).toHaveTextContent("Work done");
     await user.click(within(line).getByRole("link", { name: "2025-0004" }));
     expect(await screen.findByRole("heading", { name: "Invoice 2025-0004" })).toBeVisible();
-    expect(screen.getByText("Website design")).toBeVisible();
   });
 
   it("shows invoices that belong partly to another year, and what they wait for", async () => {

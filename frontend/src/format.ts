@@ -18,6 +18,11 @@ const dayFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZo
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 
 export const date = (day: Day) => dayFormat.format(new Date(day));
+/** Reads money as a person types it. */
+export function parseMoney(text: string): Money | undefined {
+  throw new Error(`not written yet: ${text}`);
+}
+
 export const monthName = (month: number) => monthFormat.format(new Date(Date.UTC(2000, month - 1)));
 
 export const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text));

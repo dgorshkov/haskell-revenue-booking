@@ -1,0 +1,223 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { draft, invoice70, unpaid } from "../test/examples";
+import { refusal } from "../test/fakeApi";
+import { address, open, section } from "../test/open";
+
+const listed = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).getAllByRole("cell")[0]?.textContent);
+
+const setDate = (label: string, value: string) => {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
+
+describe("the list of invoices", () => {
+  it("shows drafts first, then the newest", async () => {
+    open("/companies/3/invoices");
+    await screen.findByRole("table");
+    expect(listed()).toEqual(["Draft", "2025-0009", "2025-0004", "2024-0001", "2023-0001"]);
+    expect(screen.getByRole("row", { name: /2025-0009/ })).toHaveTextContent("Unpaid");
+  });
+
+  it("can be filtered, and keeps the filters in the address", async () => {
+    const { user } = open("/companies/3/invoices");
+    await user.selectOptions(await screen.findByLabelText("Year"), "2025");
+    expect(listed()).toEqual(["2025-0009", "2025-0004"]);
+    await user.selectOptions(screen.getByLabelText("Status"), "Settled");
+    expect(listed()).toEqual(["2025-0004"]);
+    expect(address()).toBe("/companies/3/invoices?year=2025&status=Settled");
+    await user.selectOptions(screen.getByLabelText("Year"), "All years");
+    await user.type(screen.getByLabelText("Customer or number"), "fable");
+    expect(listed()).toEqual(["2024-0001", "2023-0001"]);
+    await user.type(screen.getByLabelText("Customer or number"), "x");
+    expect(screen.getByText("No invoice matches.")).toBeVisible();
+  });
+
+  it("is reached from the revenue page, and leads to an invoice", async () => {
+    const { user } = open("/companies/3/revenue/2025");
+    await user.click(await screen.findByRole("link", { name: "Invoices" }));
+    await user.click(await screen.findByRole("link", { name: "2025-0004" }));
+    expect(await screen.findByRole("heading", { name: "Invoice 2025-0004" })).toBeVisible();
+  });
+
+  it("can generate a year of invoices", async () => {
+    const { api, user } = open("/companies/3/invoices", { "POST /companies/3/sample-years": { added: 40 } });
+    await user.click(await screen.findByText("Generate a year of invoices"));
+    await user.selectOptions(screen.getByLabelText("Year to fill"), "2025");
+    await user.selectOptions(screen.getByLabelText("Kind of business"), "Subscriptions");
+    await user.clear(screen.getByLabelText("Sales in the year"));
+    await user.type(screen.getByLabelText("Sales in the year"), "500,000");
+    await user.clear(screen.getByLabelText("Number of invoices"));
+    await user.type(screen.getByLabelText("Number of invoices"), "40");
+    await user.click(screen.getByRole("button", { name: "Generate" }));
+    expect(await screen.findByText("40 invoices were added.")).toBeVisible();
+    expect(api.sent).toEqual([
+      {
+        to: "POST /companies/3/sample-years",
+        body: { year: 2025, business: "Subscriptions", sales: 50_000_000, invoices: 40, seed: expect.any(Number) as number },
+      },
+    ]);
+  });
+});
+
+describe("a new invoice", () => {
+  it("is saved as a draft and then shown", async () => {
+    const { api, user } = open("/companies/3/invoices", { "POST /companies/3/invoices": draft });
+    await user.click(await screen.findByRole("link", { name: "New invoice" }));
+    await user.type(await screen.findByLabelText("Customer"), "Fable Toys");
+    await user.selectOptions(screen.getByLabelText("Place"), "Washington");
+    setDate("Work starts", "2026-06-01");
+    setDate("Work ends", "2026-06-10");
+    await user.type(screen.getByLabelText("Description"), "Website");
+    await user.selectOptions(screen.getByLabelText("Kind"), "IT services");
+    await user.type(screen.getByLabelText("Price without tax"), "1,250.50");
+    await user.click(screen.getByRole("button", { name: "Add a line" }));
+    await user.type(screen.getAllByLabelText("Description")[1] as HTMLElement, "Hosting");
+    await user.type(screen.getAllByLabelText("Price without tax")[1] as HTMLElement, "20");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByRole("heading", { name: "Draft invoice" })).toBeVisible();
+    expect(address()).toBe("/invoices/72");
+    expect(api.sent).toEqual([
+      {
+        to: "POST /companies/3/invoices",
+        body: {
+          on: "2026-06-15",
+          terms: {
+            customer: { name: "Fable Toys", region: "WA" },
+            work: { from: "2026-06-01", to: "2026-06-10" },
+            lines: [
+              { description: "Website", category: "itServices", net: 125_050 },
+              { description: "Hosting", category: "software", net: 2_000 },
+            ],
+            paymentDays: 30,
+          },
+        },
+      },
+    ]);
+  });
+
+  it("is not sent while a price cannot be read", async () => {
+    const { api, user } = open("/companies/3/invoices/new");
+    await user.type(await screen.findByLabelText("Customer"), "Fable Toys");
+    await user.type(screen.getByLabelText("Description"), "Website");
+    await user.type(screen.getByLabelText("Price without tax"), "a lot");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(screen.getByLabelText("Price without tax")).toBeInvalid();
+    expect(api.sent).toEqual([]);
+  });
+});
+
+describe("an invoice", () => {
+  it("shows what was sold, the tax with its source, and what happened", async () => {
+    open("/invoices/70");
+    const sold = await section("What was sold");
+    expect(within(sold).getByRole("row", { name: /Website design/ })).toHaveTextContent("6.6%");
+    expect(within(sold).getByRole("link", { name: "Rev. Proc. 2024-40" })).toBeVisible();
+    const happened = await section("What happened");
+    expect(within(happened).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      expect.stringContaining("Draft saved") as string,
+      expect.stringContaining("Issued") as string,
+      expect.stringContaining("$53,300.00") as string,
+    ]);
+  });
+
+  it("shows in which years it counts under each method", async () => {
+    open("/invoices/71");
+    const years = await section("Where it counts");
+    expect(within(years).getByRole("row", { name: /Accrual/ })).toHaveTextContent("$30,000.00 in 2025$20,000.00 in 2026");
+    expect(within(years).getByRole("row", { name: /Cash/ })).toHaveTextContent("$50,000.00 when it is paid");
+    expect(within(years).getByRole("link", { name: "2026" })).toHaveAttribute("href", "/companies/3/revenue/2026");
+  });
+
+  it("offers only what is possible now", async () => {
+    open("/invoices/70");
+    expect(await screen.findByRole("button", { name: "Change" })).toBeVisible();
+    for (const name of ["Issue", "Record a payment", "Give a credit", "Void"])
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  });
+
+  it("can be issued", async () => {
+    const { api, user } = open("/invoices/72");
+    await user.click(await screen.findByRole("button", { name: "Issue" }));
+    api.answers["POST /invoices/72/issue"] = unpaid;
+    api.answers["/invoices/72"] = { ...unpaid, id: 72 };
+    setDate("Date", "2026-06-12");
+    await user.click(screen.getByRole("button", { name: "Issue invoice" }));
+    expect(await screen.findByRole("heading", { name: "Invoice 2025-0009" })).toBeVisible();
+    expect(api.sent).toEqual([{ to: "POST /invoices/72/issue", body: { version: 1, on: "2026-06-12" } }]);
+  });
+
+  it("can be paid, starting from what is left", async () => {
+    const { api, user } = open("/invoices/71", { "POST /invoices/71/payments": invoice70 });
+    await user.click(await screen.findByRole("button", { name: "Record a payment" }));
+    expect(screen.getByLabelText("Amount")).toHaveValue("53300.00");
+    await user.clear(screen.getByLabelText("Amount"));
+    await user.type(screen.getByLabelText("Amount"), "100");
+    await user.click(screen.getByRole("button", { name: "Save payment" }));
+    await expect.poll(() => api.sent).toEqual([
+      { to: "POST /invoices/71/payments", body: { version: 2, on: "2026-06-15", amount: 10_000 } },
+    ]);
+  });
+
+  it("can be credited or voided, with a reason", async () => {
+    const { api, user } = open("/invoices/71", { "POST /invoices/71/credits": unpaid, "POST /invoices/71/void": unpaid });
+    await user.click(await screen.findByRole("button", { name: "Give a credit" }));
+    await user.type(screen.getByLabelText("Amount with tax"), "10");
+    await user.type(screen.getByLabelText("Reason"), "Late");
+    await user.click(screen.getByRole("button", { name: "Save credit" }));
+    await user.click(await screen.findByRole("button", { name: "Void" }));
+    await user.type(screen.getByLabelText("Reason"), "Sent twice");
+    await user.click(screen.getByRole("button", { name: "Void invoice" }));
+    await expect.poll(() => api.sent).toEqual([
+      { to: "POST /invoices/71/credits", body: { version: 2, on: "2026-06-15", amount: 1_000, reason: "Late" } },
+      { to: "POST /invoices/71/void", body: { version: 2, on: "2026-06-15", reason: "Sent twice" } },
+    ]);
+  });
+
+  it("can be changed, which waits until it is issued again", async () => {
+    const { api, user } = open("/invoices/71");
+    await user.click(await screen.findByRole("button", { name: "Change" }));
+    const price = screen.getByLabelText("Price without tax");
+    expect(price).toHaveValue("50000.00");
+    await user.clear(price);
+    await user.type(price, "40000");
+    const cheaper = { ...unpaid.terms, lines: [{ ...unpaid.terms.lines[0], net: 4_000_000 }] };
+    const changed = { ...unpaid, version: 3, draft: cheaper, actions: [...unpaid.actions, "SendInvoice"] };
+    api.answers["PUT /invoices/71/draft"] = changed;
+    api.answers["/invoices/71"] = changed;
+    await user.click(screen.getByRole("button", { name: "Save change" }));
+    expect(await screen.findByText(/The customer has not received this change yet/)).toHaveTextContent("$40,000.00");
+    expect(api.sent).toEqual([{ to: "PUT /invoices/71/draft", body: { version: 2, on: "2026-06-15", terms: cheaper } }]);
+    expect(screen.getByRole("button", { name: "Issue again" })).toBeVisible();
+  });
+
+  it("shows a refusal next to the action, and keeps what was typed", async () => {
+    const { user } = open("/invoices/71", {
+      "POST /invoices/71/payments": refusal(422, "Refused", "Only 53,300.00 is left to settle on this invoice."),
+    });
+    await user.click(await screen.findByRole("button", { name: "Record a payment" }));
+    await user.clear(screen.getByLabelText("Amount"));
+    await user.type(screen.getByLabelText("Amount"), "99,999");
+    await user.click(screen.getByRole("button", { name: "Save payment" }));
+    const form = screen.getByRole("form", { name: "Record a payment" });
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Only 53,300.00 is left");
+    expect(screen.getByLabelText("Amount")).toHaveValue("99,999");
+  });
+
+  it("reads the invoice again when somebody else has changed it", async () => {
+    const { api, user } = open("/invoices/71", {
+      "POST /invoices/71/void": refusal(409, "Conflict", "Somebody else has changed this invoice."),
+    });
+    await user.click(await screen.findByRole("button", { name: "Void" }));
+    api.answers["/invoices/71"] = { ...unpaid, version: 5 };
+    await user.type(screen.getByLabelText("Reason"), "Sent twice");
+    await user.click(screen.getByRole("button", { name: "Void invoice" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Somebody else has changed this invoice.");
+    api.answers["POST /invoices/71/void"] = unpaid;
+    await user.click(screen.getByRole("button", { name: "Void invoice" }));
+    await expect.poll(() => api.sent.at(-1)?.body).toMatchObject({ version: 5 });
+  });
+});

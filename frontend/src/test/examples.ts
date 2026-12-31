@@ -3,6 +3,7 @@ import type {
   CompanyEntry,
   Decision,
   InvoiceDetail,
+  InvoiceEntry,
   Report,
   RuleSet,
   YearInShort,
@@ -114,7 +115,12 @@ export const rules2025: RuleSet = {
     prepayments: { mayDefer: true, citation },
     methodChange: { increaseOverYears: 4, decreaseOverYears: 1, citation },
   },
-  salesTax: [],
+  salesTax: [
+    { region: "CA", regionName: "California", category: "software", categoryName: "Cloud software", decidedBy: "PaymentDue", rates: [], citation },
+    { region: "CA", regionName: "California", category: "itServices", categoryName: "IT services", decidedBy: "PaymentDue", rates: [], citation },
+    { region: "WA", regionName: "Washington", category: "software", categoryName: "Cloud software", decidedBy: "ServiceStart", rates: [], citation },
+    { region: "WA", regionName: "Washington", category: "itServices", categoryName: "IT services", decidedBy: "ServiceStart", rates: [], citation },
+  ],
 };
 
 export const invoice70: InvoiceDetail = {
@@ -148,7 +154,47 @@ export const invoice70: InvoiceDetail = {
     { on: "2025-02-01", recordedAt: "2025-02-01T00:00:00Z", what: "Sent", amount: null, note: null },
     { on: "2025-03-01", recordedAt: "2025-03-01T00:00:00Z", what: "Paid", amount: 5_330_000, note: null },
   ],
+  actions: ["ChangeTerms"],
+  counts: {
+    cash: { years: [{ year: 2025, amount: 5_000_000 }], waiting: 0 },
+    accrual: { years: [{ year: 2025, amount: 5_000_000 }], waiting: 0 },
+  },
 };
+
+export const unpaid: InvoiceDetail = {
+  ...invoice70,
+  id: 71,
+  version: 2,
+  summary: {
+    ...invoice70.summary,
+    status: "Unpaid",
+    number: "2025-0009",
+    customer: "Inkwell Printing",
+    issuedOn: "2025-12-20",
+    dueOn: "2026-01-19",
+    outstanding: 5_330_000,
+  },
+  payments: [],
+  activity: invoice70.activity.slice(0, 2),
+  actions: ["ChangeTerms", "TakePayment", "CreditCustomer", "CancelInvoice"],
+  counts: {
+    cash: { years: [], waiting: 5_000_000 },
+    accrual: { years: [{ year: 2025, amount: 3_000_000 }, { year: 2026, amount: 2_000_000 }], waiting: 0 },
+  },
+};
+
+export const draft: InvoiceDetail = {
+  ...unpaid,
+  id: 72,
+  version: 1,
+  summary: { ...unpaid.summary, status: "NotSent", number: null, customer: "Fable Toys", issuedOn: null, dueOn: null, tax: 0, gross: 5_000_000, outstanding: 5_000_000 },
+  taxes: [],
+  activity: invoice70.activity.slice(0, 1),
+  actions: ["ChangeTerms", "SendInvoice"],
+  counts: null,
+};
+
+const entry = ({ id, summary }: InvoiceDetail): InvoiceEntry => ({ id, summary });
 
 /** Everything the revenue page of company 3 asks for. */
 export const answers: Record<string, unknown> = {
@@ -163,5 +209,16 @@ export const answers: Record<string, unknown> = {
       [`/companies/${id}/reports/2024`, report2024],
     ]),
   ),
+  "/companies/3/invoices": [
+    ...[2023, 2024].map((year, index): InvoiceEntry => ({
+      id: index + 1,
+      summary: { ...invoice70.summary, number: `${year}-0001`, customer: "Fable Toys", issuedOn: `${year}-05-01` },
+    })),
+    entry(invoice70),
+    entry(unpaid),
+    entry(draft),
+  ],
   "/invoices/70": invoice70,
+  "/invoices/71": unpaid,
+  "/invoices/72": draft,
 };
