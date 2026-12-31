@@ -44,6 +44,8 @@ data YearBooks key = YearBooks
 data Decision = Decision
   { wanted :: Basis
   , method :: Method
+  , cashRule :: Maybe CashAccess
+  -- ^ What the rules say about cash, for a company that wants it.
   , test :: Maybe TestResult
   }
   deriving stock (Eq, Show, Generic)
@@ -128,19 +130,18 @@ keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty
 -- | Which method applies this year.
 decide :: Policy -> Company -> RuleSet -> Year -> Map Year Money -> Decision
 decide policy company rules firstYear receipts = case policy of
-  AsIfAlways basis -> Decision {wanted = basis, method = methodFor basis, test = Nothing}
+  AsIfAlways basis -> Decision {wanted = basis, method = methodFor basis, cashRule = Nothing, test = Nothing}
   AsTheRulesSay -> case company.wants of
-    AccrualBasis -> Decision {wanted = AccrualBasis, method = methodFor AccrualBasis, test = Nothing}
-    CashBasis -> case Map.lookup company.kind rules.income.cashMethod of
-      Just (Always _) -> Decision {wanted = CashBasis, method = Cash, test = Nothing}
-      Just (UpTo receiptsTest) ->
-        let result = testReceipts receiptsTest rules.year firstYear receipts
-         in Decision
-              { wanted = CashBasis
-              , method = methodFor (if result.passed then CashBasis else AccrualBasis)
-              , test = Just result
-              }
-      _ -> Decision {wanted = CashBasis, method = methodFor AccrualBasis, test = Nothing}
+    AccrualBasis -> Decision {wanted = AccrualBasis, method = methodFor AccrualBasis, cashRule = Nothing, test = Nothing}
+    CashBasis ->
+      let cashRule = Map.lookup company.kind rules.income.cashMethod
+          wantsCash method test = Decision {wanted = CashBasis, method, cashRule, test}
+       in case cashRule of
+            Just (Always _) -> wantsCash Cash Nothing
+            Just (UpTo receiptsTest) ->
+              let result = testReceipts receiptsTest rules.year firstYear receipts
+               in wantsCash (methodFor (if result.passed then CashBasis else AccrualBasis)) (Just result)
+            _ -> wantsCash (methodFor AccrualBasis) Nothing
  where
   methodFor = \case
     CashBasis -> Cash

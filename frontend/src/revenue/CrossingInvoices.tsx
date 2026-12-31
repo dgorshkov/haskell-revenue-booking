@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import type { Crossing, Report } from "../api/types";
-import { date, dollars } from "../format";
+import type { Report } from "../api/types";
+import { date } from "../format";
+import { useMoney } from "../money";
 import { Section } from "../ui";
 
 const atFirst = 10;
 
 /** Invoices that were issued in one year and count in another. */
 export function CrossingInvoices({ report }: { report: Report }) {
+  const { whole } = useMoney();
+  const orDash = (money: number) => (money === 0 ? "–" : whole(money));
   const [all, setAll] = useState(false);
   const count = report.crossing.length;
   const changed = report.crossing.some((invoice) => invoice.adjusted !== 0);
@@ -36,11 +39,11 @@ export function CrossingInvoices({ report }: { report: Report }) {
                   <td><Link to={`/invoices/${invoice.invoice}`}>{invoice.number}</Link></td>
                   <td>{invoice.customer}</td>
                   <td>{date(invoice.issuedOn)}</td>
-                  <td className="number">{dollars(invoice.price)}</td>
+                  <td className="number">{whole(invoice.price)}</td>
                   <td className="number">{orDash(invoice.before)}</td>
                   <td className="number">{orDash(invoice.here)}</td>
                   {changed && <td className="number">{orDash(invoice.adjusted)}</td>}
-                  <td>{stillToCome(invoice)}</td>
+                  <td>{invoice.awaiting ? `${whole(invoice.remaining)} ${reasonToWait[invoice.awaiting]}` : "–"}</td>
                 </tr>
               ))}
             </tbody>
@@ -56,9 +59,4 @@ export function CrossingInvoices({ report }: { report: Report }) {
   );
 }
 
-const orDash = (money: number) => (money === 0 ? "–" : dollars(money));
-
-function stillToCome({ awaiting, remaining }: Crossing) {
-  if (!awaiting) return "–";
-  return `${dollars(remaining)} ${awaiting === "AwaitingPayment" ? "when it is paid" : "when the work is done"}`;
-}
+const reasonToWait = { AwaitingPayment: "when it is paid", AwaitingWork: "when the work is done" };

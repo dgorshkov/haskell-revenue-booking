@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parseMoney, percent } from "./format";
+import { moneyIn, parseMoney, percent } from "./format";
 
 it.each([
   ["1234.5", 123_450],
@@ -7,6 +7,7 @@ it.each([
   ["0.07", 7],
   [" 12 ", 1200],
   ["8.29", 829],
+  ["CA$1,234.50", 123_450],
 ])("reads %s as money", (text, money) => {
   expect(parseMoney(text)).toBe(money);
 });
@@ -22,4 +23,15 @@ it.each([
   [1500, "15%"],
 ])("shows %d basis points as a percentage", (basisPoints, text) => {
   expect(percent(basisPoints)).toBe(text);
+});
+
+it("tells Canadian dollars from those of the US", () => {
+  expect(moneyIn("USD").exact(123_450)).toBe("$1,234.50");
+  expect(moneyIn("CAD").exact(123_450)).toBe("CA$1,234.50");
+  expect(moneyIn("CAD").whole(-123_450)).toBe("-CA$1,235");
+  expect(moneyIn("CAD").short(450_000_000)).toBe("CA$4.5M");
+});
+
+it("leaves the currency out while it is not known", () => {
+  expect(moneyIn(undefined).exact(123_450)).toBe("1,234.50");
 });

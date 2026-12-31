@@ -5,6 +5,7 @@ import type { CompanyId } from "./api/types";
 import { InvoicePage } from "./invoice/InvoicePage";
 import { NewInvoicePage } from "./invoice/NewInvoicePage";
 import { InvoicesPage } from "./invoice/InvoicesPage";
+import { InCurrencyOf } from "./money";
 import { RevenuePage } from "./revenue/RevenuePage";
 import { RulesPage } from "./rules/RulesPage";
 import { firstYearToShow } from "./Top";
@@ -37,12 +38,12 @@ function YearRoute({ show }: { show: (id: CompanyId, year: number) => ReactNode 
   const { company, year } = useParams();
   const id = wholeNumber(company);
   const chosen = wholeNumber(year);
-  return id === undefined || chosen === undefined ? <NothingHere /> : show(id, chosen);
+  return id === undefined || chosen === undefined ? <NothingHere /> : <InCurrencyOf company={id}>{show(id, chosen)}</InCurrencyOf>;
 }
 
 function CompanyRoute({ show }: { show: (id: CompanyId) => ReactNode }) {
   const id = wholeNumber(useParams().company);
-  return id === undefined ? <NothingHere /> : show(id);
+  return id === undefined ? <NothingHere /> : <InCurrencyOf company={id}>{show(id)}</InCurrencyOf>;
 }
 
 function InvoiceRoute() {

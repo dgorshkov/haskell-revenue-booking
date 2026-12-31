@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { prepaymentRule } from "../accrual";
 import { useCompaniesQuery, useRulesQuery } from "../api/api";
-import type { CashAccess, Citation, CompanyId, EntityKind, IncomeRules, Jurisdiction } from "../api/types";
-import { dollars } from "../format";
+import type { CashAccess, Citation, CompanyId, EntityKind, IncomeRules, Jurisdiction, Money } from "../api/types";
+import { useMoney } from "../money";
 import { Top } from "../Top";
 import { Loading, Section, Source, Trouble } from "../ui";
 import { YearLinks } from "../YearLinks";
@@ -49,12 +49,13 @@ function Rules({ jurisdiction, company, year }: { jurisdiction: Jurisdiction; co
 const kinds: Record<EntityKind, string> = { Corporation: "a corporation", Individual: "an individual" };
 
 function Income({ rules: { accrual, cashMethod, prepayments, methodChange } }: { rules: IncomeRules }) {
+  const { whole } = useMoney();
   return (
     <Section title="Income">
       <table className="rules">
         <tbody>
           {(Object.keys(kinds) as EntityKind[]).map((kind) => (
-            <Rule key={kind} name={`Cash for ${kinds[kind]}`} {...cashRule(cashMethod[kind])} />
+            <Rule key={kind} name={`Cash for ${kinds[kind]}`} {...cashRule(cashMethod[kind], whole)} />
           ))}
           <Rule name="Accrual" text={`Anyone may use it. Income counts once it is ${accrual.dueCountsAsReceived ? "earned, due or paid" : "earned or paid"}.`} citation={accrual.citation} />
           <Rule name="Payment before the work is done" text={prepaymentRule(prepayments.deferral)} citation={prepayments.citation} />
@@ -73,13 +74,13 @@ function Income({ rules: { accrual, cashMethod, prepayments, methodChange } }: {
 
 const spread = (years: number) => (years === 1 ? "counts at once" : `is spread over ${years} years`);
 
-function cashRule(access: CashAccess | undefined): { text: string; citation?: Citation } {
+function cashRule(access: CashAccess | undefined, whole: (money: Money) => string): { text: string; citation?: Citation } {
   switch (access?.type) {
     case "Always":
       return { text: "At any size.", citation: access.value.citation };
     case "UpTo": {
       const { limit, averageOverYears, citation } = access.value;
-      return { text: `Up to ${dollars(limit)} in average yearly receipts over the ${averageOverYears} years before.`, citation };
+      return { text: `Up to ${whole(limit)} in average yearly receipts over the ${averageOverYears} years before.`, citation };
     }
     case "Never":
       return { text: "Not allowed.", citation: access.value.citation };

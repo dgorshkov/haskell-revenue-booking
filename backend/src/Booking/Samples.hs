@@ -33,7 +33,6 @@ import Data.Time
   , UTCTime (..)
   , addDays
   , addGregorianMonthsClip
-  , addGregorianYearsClip
   , diffDays
   , fromGregorian
   )
@@ -55,7 +54,7 @@ data SampleYear = SampleYear
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain SampleYear
 
-data Business = Projects | Subscriptions | ProjectsAndSubscriptions
+data Business = Projects | Subscriptions | LongSubscriptions | ProjectsAndSubscriptions
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain Business
 
@@ -158,8 +157,9 @@ imagineTerms setting business issued price = do
   days <- pick (14 :| [30, 30, 45])
   (Work from to, priced) <- case business of
     Projects -> project
-    Subscriptions -> subscription
-    ProjectsAndSubscriptions -> join (pick (project :| [subscription]))
+    Subscriptions -> subscription shortPlans
+    LongSubscriptions -> subscription longPlans
+    ProjectsAndSubscriptions -> join (pick (project :| [subscription shortPlans]))
   pure
     Terms
       { customer = Customer {name = customer, region = cycle setting.regions !! place}
@@ -190,19 +190,19 @@ imagineTerms setting business issued price = do
            ]
     pure (work, Line {description = what, category = Category "itServices", net = max (Money 1) price} :| [])
 
-  subscription = do
+  shortPlans = (3, ("Team plan, one year", 12)) :| [(1, ("Team plan, three months", 3))]
+  longPlans = (1, ("Team plan, one year", 12)) :| [(1, ("Team plan, two years", 24)), (2, ("Team plan, three years", 36))]
+
+  subscription plans = do
     start <- (`addDays` issued) <$> between 0 20
-    (what, end) <-
-      often $
-        (3, ("Team plan, one year", addDays (-1) (addGregorianYearsClip 1 start)))
-          :| [(1, ("Team plan, three months", addDays (-1) (addGregorianMonthsClip 3 start)))]
+    (what, months) <- often plans
     withSetup <- (== 1) <$> between 1 5
     let setup = share (1 / 10) price
         plan amount = Line {description = what, category = Category "software", net = amount}
         priced
           | withSetup = plan (price `minus` setup) :| [Line {description = "Setup", category = Category "itServices", net = setup}]
           | otherwise = plan price :| []
-    pure (Work start end, priced)
+    pure (Work start (addDays (-1) (addGregorianMonthsClip months start)), priced)
 
 -- | What happens after the invoice is sent.
 imagineCustomer :: Day -> Terms -> Random [Step]
@@ -258,13 +258,14 @@ customers =
        , "Lantern Travel"
        ]
 
--- | Three companies that show what the rules do, with a sample for each year up to
+-- | Four companies that show what the rules do, with a sample for each year up to
 -- and including this one.
 demoCompanies :: Year -> [(Company, [SampleYear])]
 demoCompanies thisYear =
   [ demo 100 studio Projects 30 [180, 150, 210, 260, 300, 340, 390, 430]
   , demo 200 software Subscriptions 40 [600, 900, 1400, 1900, 2600, 3200, 3900, 4700]
   , demo 300 growing ProjectsAndSubscriptions 50 [5000, 9000, 16000, 28000, 36000, 46000, 55000, 63000]
+  , demo 400 canadian LongSubscriptions 40 [500, 800, 1200, 1700, 2300, 2900, 3500, 4200]
   ]
  where
   demo seeds company business invoices thousands =
@@ -294,4 +295,10 @@ demoCompanies thisYear =
     studio
       { name = "Quickstep Systems"
       , about = "Wants the cash method, but outgrows the limit."
+      }
+  canadian =
+    studio
+      { name = "Tamarack Software"
+      , about = "Sells plans of up to three years, paid up front. Wants the cash method, which Canada does not allow."
+      , jurisdiction = Jurisdiction "CA"
       }

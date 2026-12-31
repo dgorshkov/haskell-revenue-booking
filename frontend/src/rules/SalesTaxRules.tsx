@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useSalesTaxQuery } from "../api/api";
 import type { CompanyId, DecidedBy, RatePeriod, RuleUse, TaxedLine } from "../api/types";
-import { cents, date, dollars, percent } from "../format";
+import { date, percent } from "../format";
+import { useMoney } from "../money";
 import { Loading, Section, Source, Trouble } from "../ui";
 
 const deciding: Record<DecidedBy, string> = {
@@ -15,6 +16,7 @@ const deciding: Record<DecidedBy, string> = {
 export function SalesTaxRules({ company, year }: { company: CompanyId; year: number }) {
   const { data: uses, error, refetch } = useSalesTaxQuery({ company, year });
   const [open, setOpen] = useState<string>();
+  const { whole } = useMoney();
   return (
     <Section title="Sales tax">
       <p className="quiet">Open a rule to see where this company used it.</p>
@@ -33,7 +35,7 @@ export function SalesTaxRules({ company, year }: { company: CompanyId; year: num
                   {use.rule.name} {rates(use.rule.rates)}
                 </span>
                 <span className="quiet">{used(use.lines.length)}</span>
-                <span className="number">{dollars(use.tax)}</span>
+                <span className="number">{whole(use.tax)}</span>
               </button>
               {open === key && <Use use={use} year={year} />}
             </li>
@@ -64,6 +66,7 @@ function Use({ use: { rule, lines }, year }: { use: RuleUse; year: number }) {
 }
 
 function Lines({ lines }: { lines: TaxedLine[] }) {
+  const { exact } = useMoney();
   return (
     <div className="scroll">
       <table>
@@ -83,9 +86,9 @@ function Lines({ lines }: { lines: TaxedLine[] }) {
               <td>{date(line.decidedOn)}</td>
               <td><Link to={`/invoices/${line.invoice}`}>{line.number}</Link></td>
               <td>{line.customer}</td>
-              <td className="number">{cents(line.net)}</td>
+              <td className="number">{exact(line.net)}</td>
               <td className="number">{percent(line.basisPoints)}</td>
-              <td className="number">{cents(line.tax)}</td>
+              <td className="number">{exact(line.tax)}</td>
             </tr>
           ))}
         </tbody>

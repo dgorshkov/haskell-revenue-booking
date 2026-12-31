@@ -1,6 +1,7 @@
 import { whenAccrualCounts } from "../accrual";
 import type { Decision } from "../api/types";
-import { dollars, methodName, years } from "../format";
+import { methodName, years } from "../format";
+import { useMoney } from "../money";
 import { Section, Source } from "../ui";
 
 export function WhyThisMethod({ decision, year }: { decision: Decision; year: number }) {
@@ -12,17 +13,25 @@ export function WhyThisMethod({ decision, year }: { decision: Decision; year: nu
   );
 }
 
-function Reason({ decision: { wanted, method, test }, year }: { decision: Decision; year: number }) {
+function Reason({ decision: { wanted, cashRule, test }, year }: { decision: Decision; year: number }) {
+  const { whole } = useMoney();
   if (wanted === "AccrualBasis") return <p>The company has chosen accrual.</p>;
   if (!test) {
-    return <p>{method.type === "Cash" ? "This kind of company may use cash at any size." : "This kind of company may not use cash."}</p>;
+    return (
+      <p>
+        {cashRule?.type === "Always"
+          ? "The company wants cash, and may use it at any size."
+          : "The company wants cash, but the rules do not allow it at any size."}{" "}
+        {cashRule && <Source citation={cashRule.value.citation} />}
+      </p>
+    );
   }
   if (test.overYears.length === 0) return <p>The company wants cash, and has no earlier years to be judged by.</p>;
   return (
     <>
       <p>
-        Average receipts for {years(test.overYears)} were <strong>{dollars(test.average)}</strong>. That is{" "}
-        {test.passed ? "within" : "above"} the {year} limit of <strong>{dollars(test.limit)}</strong>, so the company{" "}
+        Average receipts for {years(test.overYears)} were <strong>{whole(test.average)}</strong>. That is{" "}
+        {test.passed ? "within" : "above"} the {year} limit of <strong>{whole(test.limit)}</strong>, so the company{" "}
         {test.passed ? "may use cash." : "has to use accrual."}
       </p>
       <Meter value={test.average} limit={test.limit} />

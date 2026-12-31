@@ -64,6 +64,7 @@ export interface ICompany {
 export interface ICompanyEntry {
   id: CompanyId;
   company: Company;
+  currency: string;
 }
 
 export interface ICreditNote {
@@ -93,6 +94,7 @@ export interface ICustomer {
 export interface IDecision {
   wanted: Basis;
   method: Method;
+  cashRule: CashAccess | null;
   test: TestResult | null;
 }
 
@@ -370,7 +372,7 @@ export type Awaiting = "AwaitingPayment" | "AwaitingWork";
 
 export type Basis = "CashBasis" | "AccrualBasis";
 
-export type Business = "Projects" | "Subscriptions" | "ProjectsAndSubscriptions";
+export type Business = "Projects" | "Subscriptions" | "LongSubscriptions" | "ProjectsAndSubscriptions";
 
 export type ByMethod = IByMethod;
 

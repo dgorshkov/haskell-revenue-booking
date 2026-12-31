@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCompaniesQuery, useInvoicesQuery } from "../api/api";
 import type { CompanyId, InvoiceEntry, Status } from "../api/types";
-import { cents, date, yearOf } from "../format";
+import { date, yearOf } from "../format";
+import { useMoney } from "../money";
 import { Top } from "../Top";
 import { Field, Loading, Trouble } from "../ui";
 import { GenerateYear } from "./GenerateYear";
@@ -106,6 +107,7 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
 }
 
 function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
+  const { exact } = useMoney();
   return (
     <div className="scroll">
       <table>
@@ -127,8 +129,8 @@ function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
               <td>{summary.customer}</td>
               <td>{summary.issuedOn ? date(summary.issuedOn) : "–"}</td>
               <td>{summary.dueOn ? date(summary.dueOn) : "–"}</td>
-              <td className="number">{cents(summary.gross)}</td>
-              <td className="number">{summary.outstanding === 0 ? "–" : cents(summary.outstanding)}</td>
+              <td className="number">{exact(summary.gross)}</td>
+              <td className="number">{summary.outstanding === 0 ? "–" : exact(summary.outstanding)}</td>
               <td>
                 {statuses[summary.status]}
                 {summary.editWaiting && ", change waiting"}

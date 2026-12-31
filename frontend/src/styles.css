@@ -90,9 +90,10 @@ tbody tr:last-child > * { border-bottom: 0; }
 .month:disabled { color: var(--ink-2); }
 .month:disabled::before { visibility: hidden; }
 .month:not(:disabled):hover { background: var(--page); }
-.tax-rule { grid-template-columns: 1.25rem 14rem 1fr 5rem 7rem; }
+.tax-rule { grid-template-columns: 1.25rem 16rem 1fr 5rem 7rem; }
 .opened { padding: 0 0 1rem 1.65rem; }
 .months .opened .scroll { padding: 0; }
+.tax { padding-left: 0.9rem; }
 .rules td, .rules th { white-space: normal; vertical-align: top; }
 .rules th { width: 14rem; }
 .months .scroll { padding: 0 0 1rem 1.25rem; }

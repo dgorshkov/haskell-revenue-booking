@@ -40,6 +40,9 @@ spec book = do
     it "does not let a company use cash, however small it is" $
       methodsIn (small Defer) `shouldBe` replicate 4 (Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned})
 
+    it "names the rule against cash" $
+      [r.decision.cashRule | r <- take 1 (reports (small Defer))] `shouldBe` [Map.lookup Corporation (rulesIn 2025).income.cashMethod]
+
     it "of a plan of three years is held back until it is earned" $
       salesIn (small Defer) `shouldBe` map Money [604380, 1198905, 1198905, 597810]
 
@@ -106,6 +109,8 @@ spec book = do
         ]
     ]
   plan = (terms (day 2025 7 1) (dollars 36000)) {work = Work (day 2025 7 1) (day 2028 6 30)}
+
+  rulesIn = either (error . show) id . rulesFor book canada
 
   -- There are no rules for 2028 yet, so those of 2027 stand in for them.
   longer = either (error . show) id $ do

@@ -12,24 +12,28 @@ Which year does an invoice count in? It depends on the accounting method, on the
 docker compose up
 ```
 
-Then open <http://localhost:3000>. The first start compiles the backend and its dependencies, which can take ten minutes or more. The database is filled with three companies and eight years of invoices:
+Then open <http://localhost:3000>. The first start compiles the backend and its dependencies, which can take ten minutes or more. The database is filled with four companies and eight years of invoices:
 
 | Company | What it shows |
 |---|---|
 | Fernhill Design | A small studio on the cash method: a job done in December and paid in February counts in the second year. |
 | Plainsail Software | Yearly plans paid up front, on accrual: income that is not earned yet waits, but not beyond the next year. |
 | Quickstep Systems | Wants the cash method, but outgrows the limit in 2025. It has to switch, and the difference is spread over four years. |
+| Tamarack Software | A Canadian company with plans of up to three years. It may not use cash at any size, and its income waits until it is earned. |
 
 Things to try:
 
 - On the revenue page of Quickstep Systems, compare 2024 with 2025.
 - Set "As it stood on" to June 30, 2025, to see the report as it was known then.
 - Issue an invoice for work in Washington that starts on September 30, 2025, and another for October 1. Only the second is taxed for IT services.
+- Open an invoice of Tamarack Software for a customer in Quebec (QC): GST and QST are worked out side by side.
 - Generate 2024 for Fernhill Design with sales of $200M. From 2025 on, it may not use cash any more.
 
 ## The rules
 
-One file per year, in [`backend/rules/US`](backend/rules/US), from 2019 to 2027. Each rule names its source, and each file says what changed.
+One file per year and country, in [`backend/rules`](backend/rules), from 2019 to 2027. Each rule names its source, and each file says what changed.
+
+### United States
 
 - **Who may use cash.** A corporation may, while its average receipts over the three years before stay within a limit: $26M in 2019, $33M in 2027.
 - **Accrual.** Income counts when the work is done, the payment falls due or the money arrives, whichever is first.
@@ -37,12 +41,25 @@ One file per year, in [`backend/rules/US`](backend/rules/US), from 2019 to 2027.
 - **Change of method.** What would be counted twice or never is worked out and adjusted: an increase over four years, a decrease at once.
 - **Sales tax.** Cloud software and IT services in California, Maryland, Washington and Chicago. The rate can change in the middle of a year. Depending on the place, the start of the service or the due date decides. In some places and years the rate is 0%.
 
-A new year is a new file. A new country is a new folder, as long as its rules fit the same shape: a limit for the cash method, a rule for prepayments, a way to spread adjustments, and tax rates by place and date.
+### Canada
+
+- **Who may use cash.** No corporation, whatever its size.
+- **Accrual.** Income counts when the work is done, or when the money arrives before that. Money that is only due does not count.
+- **Prepayments.** Income that is not earned yet may wait until it is, however many years that takes.
+- **Sales tax.** HST in Ontario and Nova Scotia, GST in Quebec, British Columbia, Manitoba and Alberta. Quebec adds its QST, and British Columbia and Manitoba tax cloud software on top. Most rates go by the date of the invoice.
+- **What changed.** Nova Scotia's HST went from 15% to 14% in April 2025. Manitoba started to tax cloud software in January 2026. No other change to these rules turned up, and none is announced for 2027 as of December 2026.
+
+Three of the sources are weaker than the rest. The tax agency's page on accounting methods is written for the self-employed, and applying it to corporations is a reading of it. Its bulletin on prepayments is from 1988 and archived. The rate of the QST comes from a summary by PwC, not from Revenu Québec.
+
+### Another year or country
+
+A new year is a new file. A new country is a new folder, as long as its rules fit the same shape: who may use cash, what counts as received, how long prepayments may wait, how adjustments are spread, and tax rates by place and date.
 
 ### Left out
 
-- Federal income tax itself, state income tax, and companies with audited financial statements, which follow another rule for prepayments.
+- Income tax itself, and US companies with audited financial statements, which follow another rule for prepayments.
 - Local sales tax, registration thresholds, exemptions, and transition rules for contracts signed before a rate changed.
+- In Canada: the other provinces and territories, customers abroad, small suppliers, and Manitoba's condition that the payment was also made before 2026. Unbilled work is valued at its price.
 - Tax shelters, and groups of companies that have to add up their receipts.
 - Logins and permissions. Anyone who can reach the app can use it.
 

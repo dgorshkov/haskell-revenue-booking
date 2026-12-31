@@ -1,18 +1,18 @@
 import type { Day, Method, Money } from "./api/types";
 
-const whole = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-const exact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const short = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
-/** Money arrives in whole cents. */
-export const dollars = (money: Money) => whole.format(money / 100);
-export const cents = (money: Money) => exact.format(money / 100);
-export const compact = (money: Money) => short.format(money / 100);
+/** Ways to write money, which arrives in whole cents. Without a currency only the number is shown. */
+export function moneyIn(currency: string | undefined) {
+  const style = currency ? ({ style: "currency", currency } as const) : {};
+  const write = (options: Intl.NumberFormatOptions) => {
+    const format = new Intl.NumberFormat("en-US", { ...style, ...options });
+    return (money: Money) => format.format(money / 100);
+  };
+  return {
+    whole: write({ maximumFractionDigits: 0 }),
+    exact: write({ minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    short: write({ notation: "compact", maximumFractionDigits: 1 }),
+  };
+}
 
 /** 100 basis points are 1%. */
 export const percent = (basisPoints: number) => `${basisPoints / 100}%`;
@@ -21,14 +21,14 @@ const dayFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZo
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 
 export const date = (day: Day) => dayFormat.format(new Date(day));
-/** For the pattern of an input: 1234, 1,234.50 or $20. */
-export const moneyPattern = String.raw`\s*\$?\d[\d,]*(\.\d{1,2})?\s*`;
+/** For the pattern of an input: 1234, 1,234.50, $20 or CA$20. */
+export const moneyPattern = String.raw`\s*([A-Z]{0,2}\$)?\d[\d,]*(\.\d{1,2})?\s*`;
 const moneyText = new RegExp(`^${moneyPattern}$`);
 
 /** Reads money as a person types it, without going through fractions. */
 export function parseMoney(text: string): Money | undefined {
   if (!moneyText.test(text)) return undefined;
-  const [units = "", hundredths = ""] = text.replace(/[\s$,]/g, "").split(".");
+  const [units = "", hundredths = ""] = text.replace(/[^\d.]/g, "").split(".");
   return Number(units) * 100 + Number(hundredths.padEnd(2, "0"));
 }
 

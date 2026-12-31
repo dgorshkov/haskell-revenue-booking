@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import type { Cause, Report, ReportLine } from "../api/types";
-import { cents, date, dollars, monthName } from "../format";
+import { date, monthName } from "../format";
+import { useMoney } from "../money";
 import { Section } from "../ui";
 
 const causes: Record<Cause, string> = {
@@ -14,6 +15,7 @@ const causes: Record<Cause, string> = {
 
 /** Sales by month. Each month opens to the bookings behind it. */
 export function Months({ report }: { report: Report }) {
+  const { whole } = useMoney();
   const [open, setOpen] = useState<number>();
   const linesIn = (month: number) => report.lines.filter((line) => Number(line.on.slice(5, 7)) === month);
   return (
@@ -33,7 +35,7 @@ export function Months({ report }: { report: Report }) {
               >
                 <span>{monthName(month)}</span>
                 <span className="quiet">{bookings(lines.length)}</span>
-                <span className="number">{dollars(sales)}</span>
+                <span className="number">{whole(sales)}</span>
               </button>
               {isOpen && <Lines lines={lines} />}
             </li>
@@ -47,6 +49,7 @@ export function Months({ report }: { report: Report }) {
 const bookings = (count: number) => (count === 0 ? "" : count === 1 ? "1 booking" : `${count} bookings`);
 
 function Lines({ lines }: { lines: ReportLine[] }) {
+  const { exact } = useMoney();
   return (
     <div className="scroll">
       <table>
@@ -66,7 +69,7 @@ function Lines({ lines }: { lines: ReportLine[] }) {
               <td><Link to={`/invoices/${line.invoice}`}>{line.number}</Link></td>
               <td>{line.customer}</td>
               <td>{causes[line.cause]}</td>
-              <td className="number">{cents(line.amount)}</td>
+              <td className="number">{exact(line.amount)}</td>
             </tr>
           ))}
         </tbody>
