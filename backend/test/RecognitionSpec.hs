@@ -7,6 +7,8 @@ import Booking.Rules (Deferral (..))
 import Data.Time (Day, addDays)
 import Data.Time.Calendar (toGregorian)
 import Data.Map.Strict qualified as Map
+import Control.Exception (evaluate)
+import System.Timeout (timeout)
 import Gen
 import Test.Hspec
 import Test.QuickCheck
@@ -44,6 +46,22 @@ spec = do
     it "counts income earlier when payment falls due before the work" $
       bookings accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 14} [])
         `shouldBe` [Booking (day 2024 12 15) (dollars 1000) PaymentFellDue]
+
+    it "takes work of a thousand years in its stride" $ do
+      -- Not one that can be made today, but an older version may have stored it.
+      let i =
+            LiveInvoice
+              { number = InvoiceNumber "2025-0001"
+              , issuedOn = day 2025 1 1
+              , revision = 1
+              , terms = over (day 2025 1 1) (day 3024 12 31) (dollars 1000000)
+              , taxes = []
+              , pendingEdit = Nothing
+              , payments = []
+              , credits = []
+              }
+      finished <- timeout 2000000 (evaluate (length (bookings untilEarned i)))
+      finished `shouldBe` Just 12000
 
     it "counts a deposit when it arrives, and the rest when the work is done" $
       bookings accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 60} [(day 2024 12 5, RecordPayment (dollars 440))])

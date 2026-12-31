@@ -126,11 +126,13 @@ receivedShare timing i d
 -- | The share of the work done by the end of this day. Work over a period is
 -- spread evenly by day, and counted at the end of each month.
 earnedShare :: LiveInvoice -> Day -> Rational
-earnedShare i d = case takeWhile (<= d) (earningDays work) of
-  [] -> 0
-  reached -> daysIn (last reached) / daysIn work.to
+earnedShare i d
+  | d >= work.to = 1
+  | monthsDone < work.from = 0
+  | otherwise = daysIn monthsDone / daysIn work.to
  where
   work = i.terms.work
+  monthsDone = lastMonthEnd d
   daysIn end = fromIntegral (diffDays end work.from + 1)
 
 -- | The month ends within the period, and its last day.
@@ -138,7 +140,15 @@ earningDays :: Work -> [Day]
 earningDays work = takeWhile (< work.to) (iterate nextMonthEnd (monthEnd work.from)) <> [work.to]
  where
   nextMonthEnd = monthEnd . addDays 1
-  monthEnd d = let YearMonthDay y m _ = d in periodLastDay (YearMonth y m)
+
+monthEnd :: Day -> Day
+monthEnd d = let YearMonthDay y m _ = d in periodLastDay (YearMonth y m)
+
+-- | The latest month end up to and including this day.
+lastMonthEnd :: Day -> Day
+lastMonthEnd d
+  | d == monthEnd d = d
+  | otherwise = let YearMonthDay y m _ = d in addDays (-1) (YearMonthDay y m 1)
 
 yearEnd :: Year -> Day
 yearEnd y = fromGregorian y 12 31

@@ -188,6 +188,11 @@ spec server book = around (withWorld server book) $ do
         `shouldReturn` (422, refused "Only 1,234.50 is left to settle on this invoice.")
       pay world invoice 2 "2027-01-01" 100
         `shouldReturn` (422, refused "2027-01-01 is in the future.")
+      let refusedDraft terms = post world ("/companies/" <> shown company <> "/invoices") (object ["on" .= ("2025-01-05" :: Text), "terms" .= terms])
+      refusedDraft (workOver "CA" "2025-01-01" "120266-12-31" 1000)
+        `shouldReturn` (422, refused "Work and payment have to be over by 2036-12-31.")
+      refusedDraft (work "2025-01-05" 1000000000001)
+        `shouldReturn` (422, refused "An invoice can come to at most 10,000,000,000.00 without tax.")
 
     it "say when something does not exist" $ \world -> do
       (status, body) <- get world "/invoices/999"
@@ -320,10 +325,13 @@ work :: Text -> Int -> Value
 work = workIn "CA"
 
 workIn :: Text -> Text -> Int -> Value
-workIn region on price =
+workIn region on = workOver region on on
+
+workOver :: Text -> Text -> Text -> Int -> Value
+workOver region from to price =
   object
     [ "customer" .= object ["name" .= ("Acme" :: Text), "region" .= region]
-    , "work" .= object ["from" .= on, "to" .= on]
+    , "work" .= object ["from" .= from, "to" .= to]
     , "lines" .= [object ["description" .= ("Work" :: Text), "category" .= ("itServices" :: Text), "net" .= price]]
     , "paymentDays" .= (30 :: Int)
     ]

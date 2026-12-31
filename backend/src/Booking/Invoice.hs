@@ -41,6 +41,7 @@ module Booking.Invoice
   , Command (..)
   , Context (..)
   , InvoiceError (..)
+  , mostPerInvoice
   , decide
   , Action (..)
   , possibleActions
@@ -58,7 +59,7 @@ import Data.Maybe (isJust)
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Time (Day, UTCTime, addDays)
+import Data.Time (Day, UTCTime, addDays, addGregorianYearsClip)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -288,6 +289,11 @@ data InvoiceError
   | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
+  | -- | Something would happen after this day, the last one that is allowed.
+    TooFarAhead Day
+  | TotalTooHigh Money
+  | CustomerMissing
+  | DescriptionMissing
   | RulesMissing RuleError
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Tagged InvoiceError
@@ -315,7 +321,7 @@ decide context on command current = do
   notTooEarly on
   case command of
     SaveDraft terms -> do
-      accept terms
+      accept on terms
       case current of
         Nothing -> Right (Drafted terms)
         Just (Draft _) -> Right (Saved terms)
@@ -323,16 +329,18 @@ decide context on command current = do
     Issue -> case current of
       Nothing -> Left NoInvoiceYet
       Just (Draft terms) -> do
+        accept on terms
         taxes <- taxFor on terms
         Right (Issued IssuedAs {number = context.nextNumber, terms, taxes})
       Just _ -> Left NotADraft
     Edit terms -> do
-      _ <- live
-      accept terms
+      invoice <- live
+      accept invoice.issuedOn terms
       Right (Edited terms)
     Reissue -> do
       invoice <- live
       terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
+      accept invoice.issuedOn terms
       taxes <- taxFor invoice.issuedOn terms
       when (netTotal terms <> totalTax taxes < settled invoice) $
         Left (BelowWhatIsSettled (settled invoice))
@@ -352,9 +360,12 @@ decide context on command current = do
  where
   taxFor issued terms = first RulesMissing (context.taxOn issued terms)
 
-  accept terms = do
+  accept issued terms = do
     checkTerms terms
     notTooEarly (workStarts terms)
+    when (max terms.work.to (dueOn issued terms) > latest) $ Left (TooFarAhead latest)
+
+  latest = addGregorianYearsClip 10 context.today
 
   notTooEarly date =
     when (yearOf date < context.booksOpenedIn) $ Left (BeforeTheBooksOpened context.booksOpenedIn)
@@ -371,8 +382,17 @@ decide context on command current = do
     when (amount <= mempty) $ Left AmountNotPositive
     when (amount > outstanding invoice) $ Left (MoreThanOutstanding (outstanding invoice))
 
+-- | The most that one invoice can come to, without tax.
+mostPerInvoice :: Money
+mostPerInvoice = Money 1000000000000
+
 checkTerms :: Terms -> Either InvoiceError ()
 checkTerms terms = do
   when (any ((<= mempty) . (.net)) terms.lines) $ Left AmountNotPositive
   when (terms.work.to < terms.work.from) $ Left WorkEndsBeforeItStarts
   when (terms.paymentDays < 0) $ Left PaymentDaysNegative
+  when (netTotal terms > mostPerInvoice) $ Left (TotalTooHigh mostPerInvoice)
+  when (blank terms.customer.name) $ Left CustomerMissing
+  when (any (blank . (.description)) terms.lines) $ Left DescriptionMissing
+ where
+  blank = Text.null . Text.strip

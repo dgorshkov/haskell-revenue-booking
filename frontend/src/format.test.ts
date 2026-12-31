@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { moneyIn, parseMoney, percent } from "./format";
+import { date, moneyIn, parseMoney, percent } from "./format";
 
 it.each([
   ["1234.5", 123_450],
@@ -34,4 +34,9 @@ it("tells Canadian dollars from those of the US", () => {
 
 it("leaves the currency out while it is not known", () => {
   expect(moneyIn(undefined).exact(123_450)).toBe("1,234.50");
+});
+
+it("shows a date that the browser cannot write as it is", () => {
+  expect(date("2025-02-23")).toBe("Feb 23, 2025");
+  expect(date("2739932-01-05")).toBe("2739932-01-05");
 });

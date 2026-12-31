@@ -101,11 +101,14 @@ export function MoneyField({ label, value, change }: InputProps) {
   );
 }
 
+/** The browser allows six digits for a year, unless the last day has four. */
+const lastDay = "9999-12-31";
+
 /** A day up to today, unless a later one makes sense. */
 export function DayField({ label, value, change, later = false }: InputProps & { later?: boolean }) {
   return (
     <Field label={label}>
-      <input type="date" required max={later ? undefined : today()} value={value} onChange={(event) => { change(event.target.value); }} />
+      <input type="date" required max={later ? lastDay : today()} value={value} onChange={(event) => { change(event.target.value); }} />
     </Field>
   );
 }

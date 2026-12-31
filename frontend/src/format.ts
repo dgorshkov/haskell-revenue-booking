@@ -20,7 +20,9 @@ export const percent = (basisPoints: number) => `${basisPoints / 100}%`;
 const dayFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 
-export const date = (day: Day) => dayFormat.format(new Date(day));
+/** A day far outside what the browser can write stays as it is. */
+export const date = (day: Day) => (isDay(day) ? dayFormat.format(new Date(day)) : day);
+
 /** For the pattern of an input: 1234, 1,234.50, $20 or CA$20. */
 export const moneyPattern = String.raw`\s*([A-Z]{0,2}\$)?\d[\d,]*(\.\d{1,2})?\s*`;
 const moneyText = new RegExp(`^${moneyPattern}$`);
