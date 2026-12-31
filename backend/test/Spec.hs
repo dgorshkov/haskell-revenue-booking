@@ -5,6 +5,7 @@ import InvoiceSpec qualified
 import MoneySpec qualified
 import RecognitionSpec qualified
 import RulesSpec qualified
+import SalesTaxSpec qualified
 import Test.Hspec
 
 main :: IO ()
@@ -14,3 +15,4 @@ main = hspec $ do
   describe "Rule book" (RulesSpec.spec book)
   describe "Invoice" InvoiceSpec.spec
   describe "Recognition" RecognitionSpec.spec
+  describe "Sales tax" (SalesTaxSpec.spec book)
