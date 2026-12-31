@@ -76,27 +76,26 @@ bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Noth
  where
   days = Set.toAscList (Set.fromList (decisiveDays method i))
 
-  step before d = case method of
-    Cash -> [Booking d (countedBy Cash i d `minus` maybe mempty (countedBy Cash i) before) cashCause]
-    -- Two things can happen on one day: more of the price is reached, and the
-    -- price itself drops. They are booked apart, so each has its own reason.
-    Accrual prepayments ->
-      let reachedBefore = maybe 0 (accruedShare prepayments i) before
-          reachedNow = accruedShare prepayments i d
-          priceBefore = maybe (net i) (priceAfterCredits i) before
-          priceNow = priceAfterCredits i d
-          reached = share reachedNow priceBefore
-       in [ Booking d (reached `minus` share reachedBefore priceBefore) (accrualCause d)
-          , Booking d (share reachedNow priceNow `minus` reached) CreditGiven
-          ]
+  -- Two things can happen on one day: more of the price is reached, and a credit
+  -- lowers the price. They are booked apart, so that each has its own reason.
+  step before d =
+    [ Booking d (reached `minus` maybe mempty (countedBy method i) before) (causeOn d)
+    , Booking d (countedBy method i d `minus` reached) CreditGiven
+    ]
    where
-    cashCause = if any ((== d) . (.on)) i.payments then PaymentArrived else CreditGiven
+    reached = countedBy method (withoutLaterCredits before) d
 
-  accrualCause d
-    | method == Accrual DeferToNextYear = if earnedShare i d >= accruedShare DeferToNextYear i d then WorkDone else DeferralEnded
-    | earnedShare i d >= receivedShare i d = WorkDone
-    | d == due i = PaymentFellDue
-    | otherwise = PaymentArrived
+  withoutLaterCredits before = i {credits = [c | c <- i.credits, Just c.on <= before]}
+
+  causeOn d = case method of
+    Cash -> PaymentArrived
+    Accrual IncludeOnReceipt
+      | earnedShare i d >= receivedShare i d -> WorkDone
+      | d == due i -> PaymentFellDue
+      | otherwise -> PaymentArrived
+    Accrual DeferToNextYear
+      | earnedShare i d >= accruedShare DeferToNextYear i d -> WorkDone
+      | otherwise -> DeferralEnded
 
 -- | The days on which the counted amount can change.
 decisiveDays :: Method -> LiveInvoice -> [Day]
