@@ -36,7 +36,7 @@ select, input { border: 1px solid var(--baseline); background: var(--surface); b
 .top select, .top input { font-size: 1rem; color: var(--ink); }
 .brand { margin-right: auto; align-self: center; font-size: 1.05rem; }
 
-.page { max-width: 72rem; margin: 0 auto; padding: 1.25rem 1.25rem 4rem; }
+.page { overflow-wrap: break-word; max-width: 72rem; margin: 0 auto; padding: 1.25rem 1.25rem 4rem; }
 .page[aria-busy="true"] { opacity: 0.6; transition: opacity 0.2s 0.15s; }
 .about { color: var(--ink-2); }
 .quiet { color: var(--ink-2); }

@@ -13,7 +13,7 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
   const company = useCompaniesQuery().data?.find((entry) => entry.id === invoice?.company)?.company;
   return (
     <InCurrencyOf company={invoice?.company}>
-      <Top company={invoice?.company} pageOf={(next) => `/companies/${next.id}/invoices`} />
+      <Top title={invoice ? nameOf(invoice) : "Invoice"} company={invoice?.company} pageOf={(next) => `/companies/${next.id}/invoices`} />
       <main className="page">
         {error ? (
           <Trouble error={error} retry={refetch} />
@@ -33,11 +33,14 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
   );
 }
 
-function Heading({ invoice: { summary, terms, draft } }: { invoice: InvoiceDetail }) {
+const nameOf = ({ summary }: InvoiceDetail) => (summary.number ? `Invoice ${summary.number}` : "Draft invoice");
+
+function Heading({ invoice }: { invoice: InvoiceDetail }) {
+  const { summary, terms, draft } = invoice;
   const { exact } = useMoney();
   return (
     <>
-      <h1>{summary.number ? `Invoice ${summary.number}` : "Draft invoice"}</h1>
+      <h1>{nameOf(invoice)}</h1>
       <p className="about">
         {terms.customer.name}, {terms.customer.region} · {statuses[summary.status]}
         {summary.issuedOn && ` · Issued ${date(summary.issuedOn)}`}

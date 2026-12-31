@@ -7,9 +7,12 @@ export function moneyIn(currency: string | undefined) {
     const format = new Intl.NumberFormat("en-US", { ...style, ...options });
     return (money: Money) => format.format(money / 100);
   };
+  const whole = write({ maximumFractionDigits: 0 });
+  const exact = write({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return {
-    whole: write({ maximumFractionDigits: 0 }),
-    exact: write({ minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+    /** Without cents, unless there is nothing else. */
+    whole: (money: Money) => (money !== 0 && Math.abs(money) < 100 ? exact(money) : whole(money)),
+    exact,
     short: write({ notation: "compact", maximumFractionDigits: 1 }),
   };
 }

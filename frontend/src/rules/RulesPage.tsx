@@ -14,7 +14,7 @@ export function RulesPage({ id, year }: { id: CompanyId; year: number }) {
   const company = companies.data?.find((entry) => entry.id === id)?.company;
   return (
     <>
-      <Top company={id} pageOf={(next) => `/companies/${next.id}/rules/${year}`} />
+      <Top title={`Rules ${year}`} company={id} pageOf={(next) => `/companies/${next.id}/rules/${year}`} />
       <main className="page">
         <h1>Rules for {year}</h1>
         {companies.error && <Trouble error={companies.error} retry={companies.refetch} />}
@@ -37,7 +37,7 @@ function Rules({ jurisdiction, company, year }: { jurisdiction: Jurisdiction; co
         <>
           <RuleChanges jurisdiction={jurisdiction} year={year} />
           <Income rules={rules.income} />
-          <SalesTaxRules key={year} company={company} year={year} />
+          <SalesTaxRules key={`${company} ${year}`} company={company} year={year} />
         </>
       ) : (
         <p>There are no rules for {year}.</p>

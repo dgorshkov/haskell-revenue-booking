@@ -15,7 +15,7 @@ export function NewInvoicePage({ id }: { id: CompanyId }) {
   };
   return (
     <>
-      <Top company={id} pageOf={(next) => `/companies/${next.id}/invoices/new`} />
+      <Top title="New invoice" company={id} pageOf={(next) => `/companies/${next.id}/invoices/new`} />
       <main className="page">
         <h1>New invoice</h1>
         <Section title="Draft">
