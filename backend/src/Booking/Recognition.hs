@@ -18,6 +18,7 @@ module Booking.Recognition
 import Booking.Invoice
 import Booking.Json
 import Booking.Money
+import Booking.Rules (yearOf)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Set qualified as Set
 import Data.Time (Day, addDays, diffDays, fromGregorian)
@@ -143,9 +144,6 @@ earningDays work = takeWhile (< work.to) (iterate nextMonthEnd (monthEnd work.fr
 
 yearEnd :: Year -> Day
 yearEnd y = fromGregorian y 12 31
-
-yearOf :: Day -> Year
-yearOf d = let YearMonthDay y _ _ = d in y
 
 due :: LiveInvoice -> Day
 due i = dueOn i.issuedOn i.terms

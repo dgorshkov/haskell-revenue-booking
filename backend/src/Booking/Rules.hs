@@ -30,6 +30,7 @@ module Booking.Rules
   , checkFileName
   , rulesFor
   , yearsCovered
+  , yearOf
   ) where
 
 import Booking.Json
@@ -50,7 +51,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Time (Day, addDays, fromGregorian)
+import Data.Time (Day, addDays, fromGregorian, toGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -234,3 +235,6 @@ rulesFor (RuleBook sets) place year =
 
 yearsCovered :: RuleBook -> Jurisdiction -> [Year]
 yearsCovered (RuleBook sets) place = [year | (j, year) <- Map.keys sets, j == place]
+
+yearOf :: Day -> Year
+yearOf d = let (y, _, _) = toGregorian d in y
