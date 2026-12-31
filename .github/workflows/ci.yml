@@ -20,6 +20,16 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: haskell-actions/setup@v2
@@ -27,6 +37,8 @@ jobs:
         with:
           ghc-version: "9.10.3"
           cabal-version: "3.16.1.0"
+      - name: Install the Postgres client library
+        run: sudo apt-get update -q && sudo apt-get install -yq libpq-dev
       - name: Treat warnings in this package as errors
         run: |
           printf 'package revenue-booking\n  ghc-options: -Werror\n' > cabal.project.local
@@ -53,3 +65,5 @@ jobs:
         run: cabal build all
       - name: Test
         run: cabal test all --test-show-details=direct
+      - name: Check that the TypeScript types are up to date
+        run: cabal run -v0 typescript | diff ../frontend/src/api/types.ts -
