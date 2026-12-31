@@ -121,10 +121,10 @@ export const rules2025: RuleSet = {
     methodChange: { increaseOverYears: 4, decreaseOverYears: 1, citation },
   },
   salesTax: [
-    { region: "CA", regionName: "California", category: "software", categoryName: "Cloud software", decidedBy: "PaymentDue", rates: [], citation },
-    { region: "CA", regionName: "California", category: "itServices", categoryName: "IT services", decidedBy: "PaymentDue", rates: [], citation },
-    { region: "WA", regionName: "Washington", category: "software", categoryName: "Cloud software", decidedBy: "ServiceStart", rates: [], citation },
-    { region: "WA", regionName: "Washington", category: "itServices", categoryName: "IT services", decidedBy: "ServiceStart", rates: [], citation },
+    { name: "Sales tax", region: "CA", regionName: "California", category: "software", categoryName: "Cloud software", decidedBy: "PaymentDue", rates: [], citation },
+    { name: "Sales tax", region: "CA", regionName: "California", category: "itServices", categoryName: "IT services", decidedBy: "PaymentDue", rates: [], citation },
+    { name: "Sales tax", region: "WA", regionName: "Washington", category: "software", categoryName: "Cloud software", decidedBy: "ServiceStart", rates: [], citation },
+    { name: "Sales tax", region: "WA", regionName: "Washington", category: "itServices", categoryName: "IT services", decidedBy: "ServiceStart", rates: [], citation },
   ],
 };
 
@@ -151,7 +151,7 @@ export const invoice70: InvoiceDetail = {
     paymentDays: 30,
   },
   draft: null,
-  taxes: [{ basisPoints: 660, amount: 330_000, decidedOn: "2025-02-10", citation }],
+  taxes: [[{ name: "Sales tax", basisPoints: 660, amount: 330_000, decidedOn: "2025-02-10", citation }]],
   payments: [{ on: "2025-03-01", amount: 5_330_000 }],
   credits: [],
   activity: [
@@ -202,6 +202,7 @@ export const draft: InvoiceDetail = {
 const entry = ({ id, summary }: InvoiceDetail): InvoiceEntry => ({ id, summary });
 
 const washington: SalesTaxRule = {
+  name: "Sales tax",
   region: "WA",
   regionName: "Washington",
   category: "itServices",

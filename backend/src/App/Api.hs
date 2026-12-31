@@ -159,7 +159,8 @@ data InvoiceDetail = InvoiceDetail
   -- ^ What the customer has, or the draft if nothing was sent yet.
   , draft :: Maybe Terms
   -- ^ A correction that has not been sent.
-  , taxes :: [LineTax]
+  , taxes :: [LineTaxes]
+  -- ^ For each line, in the same order.
   , payments :: [Payment]
   , credits :: [CreditNote]
   , activity :: [Activity]

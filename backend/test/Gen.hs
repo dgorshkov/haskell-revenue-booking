@@ -8,6 +8,7 @@ module Gen
   , usWithoutDeferral
   , genTiming
   , software
+  , taxRule
   , terms
   , testContext
   , run
@@ -24,6 +25,8 @@ import Booking.Recognition (Timing (..))
 import Booking.Rules
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
+import Data.Scientific (Scientific)
+import Data.Text (Text)
 import Data.Time
 import Test.QuickCheck hiding (replay)
 
@@ -51,6 +54,20 @@ genTiming = Timing <$> arbitrary <*> elements [minBound ..]
 software :: Category
 software = Category "software"
 
+-- | A tax on software for customers in California, with one rate for all of 2025.
+taxRule :: Text -> Scientific -> SalesTaxRule
+taxRule name basisPoints =
+  SalesTaxRule
+    { name
+    , region = Region "CA"
+    , regionName = "California"
+    , category = software
+    , categoryName = "Cloud software"
+    , decidedBy = InvoiceDate
+    , rates = [RatePeriod {from = day 2025 1 1, to = day 2025 12 31, basisPoints}]
+    , citation = Citation "test" ""
+    }
+
 -- | One line of software, delivered on one day, due in 30 days.
 terms :: Day -> Money -> Terms
 terms on price =
@@ -69,7 +86,7 @@ testContext now =
     , booksOpenedIn = 2019
     , nextNumber = InvoiceNumber "2025-0001"
     , taxOn = \on t ->
-        Right [LineTax 1000 (share (1 / 10) l.net) on (Citation "test" "") | l <- NonEmpty.toList t.lines]
+        Right [LineTaxes [LineTax "Sales tax" 1000 (share (1 / 10) l.net) on (Citation "test" "")] | l <- NonEmpty.toList t.lines]
     }
 
 -- | Send requests to an invoice one after another and return its final state.

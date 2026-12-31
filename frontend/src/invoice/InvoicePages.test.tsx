@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import type { InvoiceDetail } from "../api/types";
 import { draft, invoice70, unpaid } from "../test/examples";
 import { refusal } from "../test/fakeApi";
 import { address, open, section } from "../test/open";
@@ -122,6 +123,22 @@ describe("an invoice", () => {
       expect.stringContaining("Issued") as string,
       expect.stringContaining("$53,300.00") as string,
     ]);
+  });
+
+  it("shows each tax of a line by name, with its own rate and amount", async () => {
+    const [line] = invoice70.terms.lines;
+    if (!line) throw new Error("the example has a line");
+    const tax = (name: string, basisPoints: number, amount: number) => ({ name, basisPoints, amount, decidedOn: "2025-02-01", citation: { label: name, url: "https://example.test" } });
+    const twoTaxes: InvoiceDetail = {
+      ...invoice70,
+      terms: { ...invoice70.terms, lines: [{ ...line, net: 100_000 }] },
+      taxes: [[tax("GST", 500, 5_000), tax("QST", 997.5, 9_975)]],
+    };
+    open("/invoices/70", { "/invoices/70": twoTaxes });
+    const sold = await section("What was sold");
+    expect(within(sold).getByRole("row", { name: /GST/ })).toHaveTextContent("Website design$1,000.00GST5%$50.00");
+    expect(within(sold).getByRole("row", { name: /QST/ })).toHaveTextContent("QST9.975%$99.75");
+    expect(within(sold).getAllByText("Website design")).toHaveLength(1);
   });
 
   it("shows in which years it counts under each method", async () => {

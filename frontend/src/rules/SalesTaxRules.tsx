@@ -8,6 +8,7 @@ import { Loading, Section, Source, Trouble } from "../ui";
 const deciding: Record<DecidedBy, string> = {
   ServiceStart: "The day the service starts decides the rate.",
   PaymentDue: "The day the payment is due decides the rate.",
+  InvoiceDate: "The date of the invoice decides the rate.",
 };
 
 /** Each rule opens to the invoice lines it was used on. */
@@ -21,14 +22,16 @@ export function SalesTaxRules({ company, year }: { company: CompanyId; year: num
       {!uses && !error && <Loading />}
       <ul className="months">
         {uses?.map((use) => {
-          const key = `${use.rule.region} ${use.rule.category}`;
+          const key = `${use.rule.region} ${use.rule.category} ${use.rule.name}`;
           return (
             <li key={key}>
               <button type="button" className="month tax-rule" aria-expanded={open === key} onClick={() => { setOpen(open === key ? undefined : key); }}>
                 <span>
                   {use.rule.regionName}, {use.rule.categoryName}
                 </span>
-                <span>{rates(use.rule.rates)}</span>
+                <span>
+                  {use.rule.name} {rates(use.rule.rates)}
+                </span>
                 <span className="quiet">{used(use.lines.length)}</span>
                 <span className="number">{dollars(use.tax)}</span>
               </button>

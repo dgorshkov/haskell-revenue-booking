@@ -34,6 +34,13 @@ spec book = do
     it "rejects tax periods that leave the year" $
       rejectsPeriods [((2024, 1, 1), (2025, 1, 31))]
 
+    it "rejects the same tax twice for one place and product" $
+      withRules 2025 $ \r -> do
+        let with rules = () <$ ruleBook [r {salesTax = rules}]
+        with [taxRule "Federal" 500, taxRule "Provincial" 700] `shouldBe` Right ()
+        with [taxRule "Federal" 500, taxRule "Federal" 700]
+          `shouldBe` Left (SameTaxTwice 2025 (Region "CA") software "Federal")
+
     it "accepts periods that cover the year exactly" $
       withRules 2024 $ \r ->
         (() <$ ruleBook [withPeriods [((2024, 1, 1), (2024, 6, 30)), ((2024, 7, 1), (2024, 12, 31))] r])

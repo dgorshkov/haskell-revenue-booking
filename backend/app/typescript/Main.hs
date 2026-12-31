@@ -25,6 +25,7 @@ import Data.Aeson.TypeScript.Recursive (getTypeScriptDeclarationsRecursively)
 import Data.Aeson.TypeScript.TH
 import Data.List (nub, sort)
 import Data.Proxy (Proxy (..))
+import Data.Scientific (Scientific)
 import Data.Time (Day, UTCTime)
 
 -- Bare numbers and strings in JSON keep their own name in TypeScript.
@@ -64,6 +65,9 @@ instance TypeScript Region where
   getTypeScriptType _ = "Region"
   getTypeScriptDeclarations _ = alias "Region" "string"
 
+instance TypeScript Scientific where
+  getTypeScriptType _ = "number"
+
 instance TypeScript Category where
   getTypeScriptType _ = "Category"
   getTypeScriptDeclarations _ = alias "Category" "string"
@@ -101,6 +105,11 @@ concat
     , ''Terms
     , ''LineTax
     ]
+
+instance TypeScript LineTaxes where
+  getTypeScriptType _ = "LineTax[]"
+  getParentTypes _ = [TSType (Proxy @LineTax)]
+
 deriveTypeScript plainOptions ''Timing
 deriveTypeScript taggedOptions ''Method
 concat

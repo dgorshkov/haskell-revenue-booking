@@ -1,7 +1,7 @@
 module CompanySpec (spec) where
 
 import Booking.Company
-import Booking.Rules
+import Booking.Rules (EntityKind (..), RuleBook, RuleError (..))
 import Gen
 import Test.Hspec
 

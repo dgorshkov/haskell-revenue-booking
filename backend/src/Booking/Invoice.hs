@@ -18,6 +18,8 @@ module Booking.Invoice
   , ReissuedAs (..)
   , Credit (..)
   , LineTax (..)
+  , LineTaxes (..)
+  , totalTax
   , Recorded (..)
   , InvoiceNumber (..)
   , invoiceNumber
@@ -48,10 +50,12 @@ import Booking.Json
 import Booking.Money
 import Booking.Rules
 import Control.Monad (foldM, when)
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (FromJSON (..), ToJSON, Value (..))
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (isJust)
+import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day, UTCTime, addDays)
@@ -120,14 +124,15 @@ data Event
 data IssuedAs = IssuedAs
   { number :: InvoiceNumber
   , terms :: Terms
-  , taxes :: [LineTax]
+  , taxes :: [LineTaxes]
+  -- ^ For each line, in the same order.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain IssuedAs
 
 data ReissuedAs = ReissuedAs
   { terms :: Terms
-  , taxes :: [LineTax]
+  , taxes :: [LineTaxes]
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain ReissuedAs
@@ -140,9 +145,24 @@ data Credit = Credit
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain Credit
 
--- | Sales tax on one line, fixed when the invoice was issued.
+-- | The sales taxes on one line, fixed when the invoice was issued.
+newtype LineTaxes = LineTaxes [LineTax]
+  deriving stock (Eq, Show)
+  deriving newtype (ToJSON)
+
+-- | Events are never rewritten, so the form in which the first version stored
+-- them has to stay readable: one tax for each line, without a name.
+instance FromJSON LineTaxes where
+  parseJSON = \case
+    Object one -> LineTaxes . pure <$> parseJSON (Object (KeyMap.insertWith (\_ named -> named) "name" "Sales tax" one))
+    taxes -> LineTaxes <$> parseJSON taxes
+
+totalTax :: [LineTaxes] -> Money
+totalTax perLine = foldMap (.amount) (concat [taxes | LineTaxes taxes <- perLine])
+
 data LineTax = LineTax
-  { basisPoints :: Integer
+  { name :: Text
+  , basisPoints :: Scientific
   , amount :: Money
   , decidedOn :: Day
   , citation :: Citation
@@ -172,7 +192,7 @@ data LiveInvoice = LiveInvoice
   , issuedOn :: Day
   , revision :: Int
   , terms :: Terms
-  , taxes :: [LineTax]
+  , taxes :: [LineTaxes]
   , pendingEdit :: Maybe Terms
   , payments :: [Dated Money]
   , credits :: [Dated Money]
@@ -184,7 +204,7 @@ data Dated a = Dated {on :: Day, value :: a}
 
 net, tax, gross, settled, outstanding :: LiveInvoice -> Money
 net invoice = netTotal invoice.terms
-tax invoice = foldMap (.amount) invoice.taxes
+tax invoice = totalTax invoice.taxes
 gross invoice = net invoice <> tax invoice
 settled invoice = foldMap (.value) (invoice.payments <> invoice.credits)
 outstanding invoice = gross invoice `minus` settled invoice
@@ -249,8 +269,8 @@ data Context = Context
   , booksOpenedIn :: Year
   -- ^ The company's first year. Nothing can be dated before it.
   , nextNumber :: InvoiceNumber
-  , taxOn :: Day -> Terms -> Either RuleError [LineTax]
-  -- ^ Tax for each line of an invoice issued on this day.
+  , taxOn :: Day -> Terms -> Either RuleError [LineTaxes]
+  -- ^ Taxes for each line of an invoice issued on this day.
   }
 
 data InvoiceError
@@ -314,7 +334,7 @@ decide context on command current = do
       invoice <- live
       terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
       taxes <- taxFor invoice.issuedOn terms
-      when (netTotal terms <> foldMap (.amount) taxes < settled invoice) $
+      when (netTotal terms <> totalTax taxes < settled invoice) $
         Left (BelowWhatIsSettled (settled invoice))
       Right (Reissued ReissuedAs {terms, taxes})
     RecordPayment amount -> do

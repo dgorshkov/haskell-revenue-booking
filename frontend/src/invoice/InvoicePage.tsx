@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useCompaniesQuery, useInvoiceQuery } from "../api/api";
-import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Spread, Terms } from "../api/types";
+import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Spread, Terms, Line, LineTax } from "../api/types";
 import { cents, date, percent } from "../format";
 import { Top } from "../Top";
 import { Loading, Section, Source, Trouble } from "../ui";
@@ -66,30 +66,22 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
             <tr>
               <th scope="col">Description</th>
               <th scope="col" className="number">Price</th>
-              <th scope="col" className="number">Tax rate</th>
-              <th scope="col" className="number">Sales tax</th>
+              <th scope="col">Tax</th>
+              <th scope="col" className="number">Rate</th>
+              <th scope="col" className="number">Amount</th>
               <th scope="col">Rule</th>
             </tr>
           </thead>
           <tbody>
-            {terms.lines.map((line, index) => {
-              const tax = taxes[index];
-              return (
-                <tr key={index}>
-                  <td>{line.description}</td>
-                  <td className="number">{cents(line.net)}</td>
-                  <td className="number">{tax ? percent(tax.basisPoints) : "–"}</td>
-                  <td className="number">{tax ? cents(tax.amount) : "–"}</td>
-                  <td>{tax ? <Source citation={tax.citation} /> : "Decided when it is issued"}</td>
-                </tr>
-              );
-            })}
+            {terms.lines.map((line, index) => (
+              <LineRows key={index} line={line} taxes={taxes[index] ?? []} />
+            ))}
           </tbody>
           <tfoot>
             <tr>
               <th scope="row">Total</th>
               <td className="number">{cents(summary.net)}</td>
-              <td />
+              <td colSpan={2} />
               <td className="number">{cents(summary.tax)}</td>
               <td />
             </tr>
@@ -102,6 +94,36 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
     </Section>
   );
 }
+
+/** One row for each tax. The line itself is only named in the first. */
+function LineRows({ line, taxes: [first, ...others] }: { line: Line; taxes: LineTax[] }) {
+  const rows = others.length + 1;
+  return (
+    <>
+      <tr>
+        <td rowSpan={rows}>{line.description}</td>
+        <td rowSpan={rows} className="number">{cents(line.net)}</td>
+        {first ? <TaxCells tax={first} /> : <td colSpan={4}>Decided when it is issued</td>}
+      </tr>
+      {others.map((tax) => (
+        <tr key={tax.name}>
+          <TaxCells tax={tax} />
+        </tr>
+      ))}
+    </>
+  );
+}
+
+const TaxCells = ({ tax }: { tax: LineTax }) => (
+  <>
+    <td>{tax.name}</td>
+    <td className="number">{percent(tax.basisPoints)}</td>
+    <td className="number">{cents(tax.amount)}</td>
+    <td>
+      <Source citation={tax.citation} />
+    </td>
+  </>
+);
 
 function WhereItCounts({ counts, company }: { counts: ByMethod | null; company: CompanyId }) {
   return (

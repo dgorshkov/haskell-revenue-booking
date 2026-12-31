@@ -68,6 +68,7 @@
   },
   "salesTax": [
     {
+      "name": "Sales tax",
       "region": "CA",
       "regionName": "California",
       "category": "software",
@@ -86,6 +87,7 @@
       }
     },
     {
+      "name": "Sales tax",
       "region": "CA",
       "regionName": "California",
       "category": "itServices",
@@ -104,6 +106,7 @@
       }
     },
     {
+      "name": "Sales tax",
       "region": "MD",
       "regionName": "Maryland",
       "category": "software",
@@ -122,6 +125,7 @@
       }
     },
     {
+      "name": "Sales tax",
       "region": "MD",
       "regionName": "Maryland",
       "category": "itServices",
@@ -140,6 +144,7 @@
       }
     },
     {
+      "name": "Sales tax",
       "region": "WA",
       "regionName": "Washington",
       "category": "software",
@@ -158,6 +163,7 @@
       }
     },
     {
+      "name": "Sales tax",
       "region": "WA",
       "regionName": "Washington",
       "category": "itServices",
@@ -176,6 +182,7 @@
       }
     },
     {
+      "name": "Sales tax",
       "region": "IL-CHI",
       "regionName": "Chicago",
       "category": "software",
@@ -194,6 +201,7 @@
       }
     },
     {
+      "name": "Sales tax",
       "region": "IL-CHI",
       "regionName": "Chicago",
       "category": "itServices",

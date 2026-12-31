@@ -33,7 +33,7 @@ describe("the rule book", () => {
   it("shows the rates, what decides them, and the invoices they were used on", async () => {
     const { user } = open("/companies/3/rules/2025");
     const washington = await screen.findByRole("button", { name: /Washington, IT services/ });
-    expect(washington).toHaveTextContent("0% until Sep 30, 2025, then 6.5%");
+    expect(washington).toHaveTextContent("Sales tax 0% until Sep 30, 2025, then 6.5%");
     expect(washington).toHaveTextContent("2 lines");
     expect(washington).toHaveTextContent("$650");
     await user.click(washington);
