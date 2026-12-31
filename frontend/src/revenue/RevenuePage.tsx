@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCompaniesQuery, useOverviewQuery, useReportQuery } from "../api/api";
 import type { CompanyId, Report } from "../api/types";
@@ -35,7 +35,7 @@ export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
       <main className="page" aria-busy={report.isFetching}>
         {chosen && <p className="about">{chosen.company.about}</p>}
         <YearLinks years={years} chosen={year} pageOf={(next) => pageOf(id, next)} />
-        {year >= thisYear() && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
+        {year >= thisYear() && year <= lastStarted && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
         {asOf && (
           <p className="notice">
             As it stood on {date(asOf)}. Anything entered later is left out.{" "}
@@ -102,11 +102,22 @@ function Totals({ report: { year, totals } }: { report: Report }) {
   );
 }
 
-function AsItStood({ asOf, change }: { asOf: string | undefined; change: (day: string) => void }) {
+/** While a year is typed the browser reports the years 2, 20 and 202, so the page waits for four digits. */
+function AsItStood({ asOf = "", change }: { asOf: string | undefined; change: (day: string) => void }) {
+  const [shown, setShown] = useState(asOf);
+  const [last, setLast] = useState(asOf);
+  if (asOf !== last) {
+    setLast(asOf);
+    setShown(asOf);
+  }
+  const typed = (day: string) => {
+    setShown(day);
+    if (!day.startsWith("0")) change(day);
+  };
   return (
     <label>
       As it stood on
-      <input type="date" value={asOf ?? ""} max={today()} onChange={(event) => { change(event.target.value); }} />
+      <input type="date" value={shown} max={today()} onChange={(event) => { typed(event.target.value); }} />
     </label>
   );
 }
