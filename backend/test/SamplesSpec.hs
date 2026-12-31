@@ -25,7 +25,7 @@ spec book = do
 
     it "never asks for anything the rules refuse, whatever the plan" $
       forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used -> forAll (elements [us, canada]) $ \place ->
-        case sampleYear book company {jurisdiction = place} today used p of
+        case sampleYear book (companyIn place) today used p of
           Left e -> counterexample (show e) False
           Right histories ->
             conjoin
@@ -119,11 +119,14 @@ genPlan = do
   pure SampleYear {year, business, sales, invoices, seed}
 
 company :: Company
-company =
+company = companyIn us
+
+companyIn :: Jurisdiction -> Company
+companyIn jurisdiction =
   Company
     { name = "Test"
     , about = ""
-    , jurisdiction = us
+    , jurisdiction
     , kind = Corporation
     , startedIn = 2019
     , wants = CashBasis

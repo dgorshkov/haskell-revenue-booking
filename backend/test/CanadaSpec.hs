@@ -38,13 +38,13 @@ spec book = do
 
   describe "income" $ do
     it "does not let a company use cash, however small it is" $
-      methodsIn small `shouldBe` replicate 4 (Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned})
+      methodsIn (small Defer) `shouldBe` replicate 4 (Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned})
 
     it "of a plan of three years is held back until it is earned" $
-      salesIn small `shouldBe` map Money [604380, 1198905, 1198905, 597810]
+      salesIn (small Defer) `shouldBe` map Money [604380, 1198905, 1198905, 597810]
 
     it "counts when it is received if the company does not want to defer" $
-      salesIn small {prepayments = IncludeOnReceipt} `shouldBe` [dollars 36000, mempty, mempty, mempty]
+      salesIn (small IncludeOnReceipt) `shouldBe` [dollars 36000, mempty, mempty, mempty]
 
   describe "sales tax" $ do
     it "is the same as in the table of the requirements" $ do
@@ -85,7 +85,7 @@ spec book = do
         , paymentDays = 30
         }
 
-  small =
+  small prepayments =
     Company
       { name = "Small"
       , about = ""
@@ -93,7 +93,7 @@ spec book = do
       , kind = Corporation
       , startedIn = 2025
       , wants = CashBasis
-      , prepayments = Defer
+      , prepayments
       }
 
   -- 36,000 for three years from 1 July 2025, paid on the first day.
