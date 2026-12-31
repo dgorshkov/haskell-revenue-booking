@@ -173,7 +173,7 @@ methodChange rule counted invoices year method =
   MethodChange
     { total
     , perInvoice
-    , schedule = zip [year ..] (spreadEvenly parts total)
+    , schedule = if total == mempty then [] else zip [year ..] (spreadEvenly parts total)
     , citation = rule.citation
     }
  where
