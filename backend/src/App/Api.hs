@@ -35,6 +35,7 @@ import Booking.Rules
 import Booking.Samples
 import Booking.SalesTax (salesTaxFor)
 import Booking.Summary
+import Booking.TaxUse
 import Booking.Years (ByMethod, byMethod)
 import Control.Exception (Exception, throwIO, try)
 import Control.Monad (when)
@@ -96,6 +97,13 @@ data Api mode = Api
   , pay :: mode :- ChangeInvoice "payments" NewPayment PostCreated
   , credit :: mode :- ChangeInvoice "credits" NewCredit PostCreated
   , void :: mode :- ChangeInvoice "void" Voiding Post
+  , salesTax ::
+      mode
+        :- "companies"
+          :> Capture "company" CompanyId
+          :> "sales-tax"
+          :> Capture "year" Year
+          :> Get '[JSON] [RuleUse]
   , rules :: mode :- "rules" :> Capture "jurisdiction" Jurisdiction :> Get '[JSON] [RuleSet]
   }
   deriving stock (Generic)
@@ -242,6 +250,11 @@ server env =
     , pay = \key r -> change env key r.version r.on (const (RecordPayment r.amount))
     , credit = \key r -> change env key r.version r.on (const (GiveCredit Credit {amount = r.amount, reason = r.reason}))
     , void = \key r -> change env key r.version r.on (const (VoidInvoice r.reason))
+    , salesTax = \key year -> do
+        (company, histories) <- companyWithHistories env key
+        set <- orProblem fromRules (rulesFor env.book company.jurisdiction year)
+        current <- Map.traverseWithKey currentState histories
+        pure (usesOfSalesTax set [(invoice, i) | (invoice, Live i) <- Map.toList current])
     , rules = \place -> case [set | year <- yearsCovered env.book place, Right set <- [rulesFor env.book place year]] of
         [] -> stop (problem NotFound "There are no rules for this place.")
         sets -> pure sets

@@ -46,6 +46,7 @@ library
     Booking.SalesTax
     Booking.Samples
     Booking.Summary
+    Booking.TaxUse
     Booking.Years
   build-depends:
     , aeson             >=2.2
@@ -99,6 +100,7 @@ test-suite spec
     SalesTaxSpec
     SamplesSpec
     SummarySpec
+    TaxUseSpec
     YearsSpec
   build-depends:
     , aeson

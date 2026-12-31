@@ -14,6 +14,9 @@ export const dollars = (money: Money) => whole.format(money / 100);
 export const cents = (money: Money) => exact.format(money / 100);
 export const compact = (money: Money) => short.format(money / 100);
 
+/** 100 basis points are 1%. */
+export const percent = (basisPoints: number) => `${basisPoints / 100}%`;
+
 const dayFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 

@@ -239,6 +239,12 @@ export interface IRuleSet {
   salesTax: SalesTaxRule[];
 }
 
+export interface IRuleUse {
+  rule: SalesTaxRule;
+  tax: Money;
+  lines: TaxedLine[];
+}
+
 export interface ISalesTaxRule {
   region: Region;
   regionName: string;
@@ -279,6 +285,16 @@ export interface ISwitch {
   previously: Method;
   total: Money;
   citation: Citation;
+}
+
+export interface ITaxedLine {
+  invoice: InvoiceId;
+  number: InvoiceNumber;
+  customer: string;
+  decidedOn: Day;
+  net: Money;
+  basisPoints: number;
+  tax: Money;
 }
 
 export interface ITerms {
@@ -418,6 +434,8 @@ export type ReportLine = IReportLine;
 
 export type RuleSet = IRuleSet;
 
+export type RuleUse = IRuleUse;
+
 export type SalesTaxRule = ISalesTaxRule;
 
 export type SampleYear = ISampleYear;
@@ -429,6 +447,8 @@ export type Status = "NotSent" | "Unpaid" | "PartlyPaid" | "Overdue" | "Settled"
 export type Summary = ISummary;
 
 export type Switch = ISwitch;
+
+export type TaxedLine = ITaxedLine;
 
 export type Terms = ITerms;
 

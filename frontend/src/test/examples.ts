@@ -6,6 +6,8 @@ import type {
   InvoiceEntry,
   Report,
   RuleSet,
+  RuleUse,
+  SalesTaxRule,
   YearInShort,
 } from "../api/types";
 
@@ -111,7 +113,10 @@ export const rules2025: RuleSet = {
   ],
   income: {
     accrual: { citation },
-    cashMethod: {},
+    cashMethod: {
+      Corporation: { type: "UpTo", value: { limit: 3_100_000_000, averageOverYears: 3, citation } },
+      Individual: { type: "Always", value: { citation } },
+    },
     prepayments: { mayDefer: true, citation },
     methodChange: { increaseOverYears: 4, decreaseOverYears: 1, citation },
   },
@@ -196,6 +201,35 @@ export const draft: InvoiceDetail = {
 
 const entry = ({ id, summary }: InvoiceDetail): InvoiceEntry => ({ id, summary });
 
+const washington: SalesTaxRule = {
+  region: "WA",
+  regionName: "Washington",
+  category: "itServices",
+  categoryName: "IT services",
+  decidedBy: "ServiceStart",
+  rates: [
+    { from: "2025-01-01", to: "2025-09-30", basisPoints: 0 },
+    { from: "2025-10-01", to: "2025-12-31", basisPoints: 650 },
+  ],
+  citation: { label: "ESSB 5814", url: "https://example.test/wa" },
+};
+
+export const salesTax2025: RuleUse[] = [
+  {
+    rule: washington,
+    tax: 65_000,
+    lines: [
+      { invoice: 70, number: "2025-0004", customer: "Harbor Lights Hotel", decidedOn: "2025-02-10", net: 5_000_000, basisPoints: 0, tax: 0 },
+      { invoice: 71, number: "2025-0009", customer: "Inkwell Printing", decidedOn: "2025-10-05", net: 1_000_000, basisPoints: 650, tax: 65_000 },
+    ],
+  },
+  {
+    rule: { ...washington, region: "CA", regionName: "California", decidedBy: "PaymentDue", rates: [{ from: "2025-01-01", to: "2025-12-31", basisPoints: 0 }] },
+    tax: 0,
+    lines: [],
+  },
+];
+
 /** Everything the revenue page of company 3 asks for. */
 export const answers: Record<string, unknown> = {
   "/companies": companies,
@@ -218,6 +252,8 @@ export const answers: Record<string, unknown> = {
     entry(unpaid),
     entry(draft),
   ],
+  "/companies/3/sales-tax/2025": salesTax2025,
+  "/companies/3/sales-tax/2024": [],
   "/invoices/70": invoice70,
   "/invoices/71": unpaid,
   "/invoices/72": draft,

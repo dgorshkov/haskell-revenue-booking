@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { useCompaniesQuery, useOverviewQuery, useReportQuery } from "../api/api";
 import type { CompanyId, Report } from "../api/types";
+import { RuleChanges } from "../rules/RuleChanges";
 import { Top } from "../Top";
 import { date, dollars, isDay, thisYear, today } from "../format";
 import { Loading, Section, Trouble } from "../ui";
+import { YearLinks } from "../YearLinks";
 import { ChangeOfMethod } from "./ChangeOfMethod";
 import { CrossingInvoices } from "./CrossingInvoices";
 import { MethodComparison } from "./MethodComparison";
 import { Months } from "./Months";
-import { RuleChanges } from "./RuleChanges";
 import { WhyThisMethod } from "./WhyThisMethod";
 
 export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
@@ -20,6 +21,7 @@ export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
     `/companies/${company}/revenue/${inYear}${asOf ? `?asOf=${asOf}` : ""}`;
   const companies = useCompaniesQuery();
   const report = useReportQuery({ company: id, year, asOf });
+  const overview = useOverviewQuery({ company: id });
   const chosen = companies.data?.find((entry) => entry.id === id);
 
   return (
@@ -29,7 +31,7 @@ export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
       </Top>
       <main className="page" aria-busy={report.isFetching}>
         {chosen && <p className="about">{chosen.company.about}</p>}
-        <YearChoice id={id} year={year} pageOf={pageOf} />
+        <YearLinks years={overview.data?.map((row) => row.year) ?? []} chosen={year} pageOf={(next) => pageOf(id, next)} />
         {year >= thisYear() && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
         {asOf && (
           <p className="notice">
@@ -91,26 +93,11 @@ function Totals({ report: { year, totals } }: { report: Report }) {
   );
 }
 
-type PageOf = (company: CompanyId, year: number) => string;
-
 function AsItStood({ asOf, change }: { asOf: string | undefined; change: (day: string) => void }) {
   return (
     <label>
       As it stood on
       <input type="date" value={asOf ?? ""} max={today()} onChange={(event) => { change(event.target.value); }} />
     </label>
-  );
-}
-
-function YearChoice({ id, year, pageOf }: { id: CompanyId; year: number; pageOf: PageOf }) {
-  const overview = useOverviewQuery({ company: id });
-  return (
-    <nav aria-label="Year" className="years">
-      {overview.data?.map((row) => (
-        <Link key={row.year} to={pageOf(id, row.year)} aria-current={row.year === year ? "page" : undefined}>
-          {row.year}
-        </Link>
-      ))}
-    </nav>
   );
 }
