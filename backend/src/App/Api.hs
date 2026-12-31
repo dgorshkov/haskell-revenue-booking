@@ -10,17 +10,24 @@ module App.Api
     -- * What is sent and received
   , CompanyEntry (..)
   , NewInvoice (..)
-  , InvoiceRequest (..)
+  , DraftChange (..)
+  , Issuing (..)
+  , NewPayment (..)
+  , NewCredit (..)
+  , Voiding (..)
   , InvoiceEntry (..)
   , InvoiceDetail (..)
   ) where
 
 import App.Problem
 import App.Store
+import Booking.Activity (Activity, CreditNote, Payment, creditsIn, paymentsIn)
+import Booking.Activity qualified as Activity
 import Booking.Books (Policy (..))
 import Booking.Company
 import Booking.Invoice
 import Booking.Json
+import Booking.Money (Money)
 import Booking.Report
 import Booking.Rules
 import Booking.SalesTax (salesTaxFor)
@@ -72,16 +79,18 @@ data Api mode = Api
           :> QueryParam "asIfAlways" Basis
           :> Get '[JSON] [YearInShort]
   , invoice :: mode :- "invoices" :> Capture "invoice" InvoiceId :> Get '[JSON] InvoiceDetail
-  , command ::
-      mode
-        :- "invoices"
-          :> Capture "invoice" InvoiceId
-          :> "commands"
-          :> ReqBody '[JSON] InvoiceRequest
-          :> Post '[JSON] InvoiceDetail
+  , saveDraft :: mode :- ChangeInvoice "draft" DraftChange Put
+  , issue :: mode :- ChangeInvoice "issue" Issuing Post
+  , pay :: mode :- ChangeInvoice "payments" NewPayment PostCreated
+  , credit :: mode :- ChangeInvoice "credits" NewCredit PostCreated
+  , void :: mode :- ChangeInvoice "void" Voiding Post
   , rules :: mode :- "rules" :> Capture "jurisdiction" Jurisdiction :> Get '[JSON] [RuleSet]
   }
   deriving stock (Generic)
+
+-- | Every change to an invoice answers with the invoice as it is afterwards.
+type ChangeInvoice path body verb =
+  "invoices" :> Capture "invoice" InvoiceId :> path :> ReqBody '[JSON] body :> verb '[JSON] InvoiceDetail
 
 data CompanyEntry = CompanyEntry {id :: CompanyId, company :: Company}
   deriving stock (Eq, Show, Generic)
@@ -91,15 +100,31 @@ data NewInvoice = NewInvoice {on :: Day, terms :: Terms}
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain NewInvoice
 
--- | Something to do to an invoice. The client says how many events it has seen, so
--- a request based on an old state is refused.
-data InvoiceRequest = InvoiceRequest
-  { on :: Day
-  , eventsSeen :: Int
-  , command :: Command
-  }
+-- Changes to an invoice. Each one names the version it is based on, and is refused
+-- when somebody else has changed the invoice since.
+
+-- | The next version to send: the draft itself, or a correction to an invoice that
+-- the customer already has.
+data DraftChange = DraftChange {version :: Int, on :: Day, terms :: Terms}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain InvoiceRequest
+  deriving (FromJSON) via Plain DraftChange
+
+-- | Send the draft, for the first time or again.
+data Issuing = Issuing {version :: Int, on :: Day}
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON) via Plain Issuing
+
+data NewPayment = NewPayment {version :: Int, on :: Day, amount :: Money}
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON) via Plain NewPayment
+
+data NewCredit = NewCredit {version :: Int, on :: Day, amount :: Money, reason :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON) via Plain NewCredit
+
+data Voiding = Voiding {version :: Int, on :: Day, reason :: Text}
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON) via Plain Voiding
 
 data InvoiceEntry = InvoiceEntry {id :: InvoiceId, summary :: Summary}
   deriving stock (Eq, Show, Generic)
@@ -108,11 +133,16 @@ data InvoiceEntry = InvoiceEntry {id :: InvoiceId, summary :: Summary}
 data InvoiceDetail = InvoiceDetail
   { id :: InvoiceId
   , company :: CompanyId
+  , version :: Int
   , summary :: Summary
   , terms :: Terms
-  , pendingEdit :: Maybe Terms
+  -- ^ What the customer has, or the draft if nothing was sent yet.
+  , draft :: Maybe Terms
+  -- ^ A correction that has not been sent.
   , taxes :: [LineTax]
-  , history :: [Recorded]
+  , payments :: [Payment]
+  , credits :: [CreditNote]
+  , activity :: [Activity]
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain InvoiceDetail
@@ -159,24 +189,36 @@ server env =
         let lastYear = maximum (company.startedIn : yearsCovered env.book company.jurisdiction)
         orProblem fromReport (yearsInShort env.book company (policy asIfAlways) histories lastYear)
     , invoice = showInvoice env
-    , command = \invoice request -> do
-        inTransaction env $ \db -> do
-          (key, _) <- found "invoice" (findHistory db invoice)
-          company <- lift (lockCompany db key) *> found "company" (findCompany db key)
-          -- Read again now that nobody else can add to it.
-          (_, history) <- found "invoice" (findHistory db invoice)
-          when (length history /= request.eventsSeen) $
-            stop (problem Conflict "Somebody else has changed this invoice. Look at it again and retry.")
-          current <- currentState invoice history
-          event <- decideOn env db key company request.on request.command (Just current)
-          lift (append db invoice (length history + 1) event)
-        showInvoice env invoice
+    , saveDraft = \key r -> change env key r.version r.on $ \case
+        Draft _ -> SaveDraft r.terms
+        _ -> Edit r.terms
+    , issue = \key r -> change env key r.version r.on $ \case
+        Draft _ -> Issue
+        _ -> Reissue
+    , pay = \key r -> change env key r.version r.on (const (RecordPayment r.amount))
+    , credit = \key r -> change env key r.version r.on (const (GiveCredit Credit {amount = r.amount, reason = r.reason}))
+    , void = \key r -> change env key r.version r.on (const (VoidInvoice r.reason))
     , rules = \place -> case [set | year <- yearsCovered env.book place, Right set <- [rulesFor env.book place year]] of
         [] -> stop (problem NotFound "There are no rules for this place.")
         sets -> pure sets
     }
  where
   policy = maybe AsTheRulesSay AsIfAlways
+
+-- | Do something to an invoice. What exactly may depend on its current state.
+change :: Env -> InvoiceId -> Int -> Day -> (Invoice -> Command) -> Handler InvoiceDetail
+change env invoice version on toCommand = do
+  inTransaction env $ \db -> do
+    (key, _) <- found "invoice" (findHistory db invoice)
+    company <- lift (lockCompany db key) *> found "company" (findCompany db key)
+    -- Read again now that nobody else can add to it.
+    (_, history) <- found "invoice" (findHistory db invoice)
+    when (length history /= version) $
+      stop (problem Conflict "Somebody else has changed this invoice. Look at it again and retry.")
+    current <- currentState invoice history
+    event <- decideOn env db key company on (toCommand current) (Just current)
+    lift (append db invoice (length history + 1) event)
+  showInvoice env invoice
 
 -- | Check a request and turn it into an event, using the invoice's company for the
 -- first year, the next number and the rules.
@@ -199,8 +241,19 @@ showInvoice env key = do
   now <- liftIO env.now
   (company, history) <- found "invoice" (withResource env.pool (`findHistory` key))
   current <- currentState key history
-  let detail terms pendingEdit taxes =
-        InvoiceDetail {id = key, company, summary = summarise (utctDay now) current, terms, pendingEdit, taxes, history}
+  let detail terms draft taxes =
+        InvoiceDetail
+          { id = key
+          , company
+          , version = length history
+          , summary = summarise (utctDay now) current
+          , terms
+          , draft
+          , taxes
+          , payments = paymentsIn history
+          , credits = creditsIn history
+          , activity = Activity.activity history
+          }
       issued i = detail i.terms i.pendingEdit i.taxes
   pure $ case current of
     Draft terms -> detail terms Nothing []

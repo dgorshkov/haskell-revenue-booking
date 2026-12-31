@@ -5,6 +5,14 @@ export interface IAccrual {
   value: Prepayments;
 }
 
+export interface IActivity {
+  on: Day;
+  recordedAt: Moment;
+  what: What;
+  amount: Money | null;
+  note: string | null;
+}
+
 export interface IAlways {
   type: "Always";
   value: Cited;
@@ -44,14 +52,10 @@ export interface ICompanyEntry {
   company: Company;
 }
 
-export interface ICredit {
+export interface ICreditNote {
+  on: Day;
   amount: Money;
   reason: string;
-}
-
-export interface ICredited {
-  type: "Credited";
-  value: Credit;
 }
 
 export interface ICrossing {
@@ -78,24 +82,10 @@ export interface IDecision {
   test: TestResult | null;
 }
 
-export interface IDrafted {
-  type: "Drafted";
-  value: Terms;
-}
-
-export interface IEdit {
-  type: "Edit";
-  value: Terms;
-}
-
-export interface IEdited {
-  type: "Edited";
-  value: Terms;
-}
-
-export interface IGiveCredit {
-  type: "GiveCredit";
-  value: Credit;
+export interface IDraftChange {
+  version: number;
+  on: Day;
+  terms: Terms;
 }
 
 export interface IIncomeRules {
@@ -115,11 +105,14 @@ export interface IInstalment {
 export interface IInvoiceDetail {
   id: InvoiceId;
   company: CompanyId;
+  version: number;
   summary: Summary;
   terms: Terms;
-  pendingEdit: Terms | null;
+  draft: Terms | null;
   taxes: LineTax[];
-  history: Recorded[];
+  payments: Payment[];
+  credits: CreditNote[];
+  activity: Activity[];
 }
 
 export interface IInvoiceEntry {
@@ -127,25 +120,9 @@ export interface IInvoiceEntry {
   summary: Summary;
 }
 
-export interface IInvoiceRequest {
+export interface IIssuing {
+  version: number;
   on: Day;
-  eventsSeen: number;
-  command: Command;
-}
-
-export interface IIssue {
-  type: "Issue";
-}
-
-export interface IIssued {
-  type: "Issued";
-  value: IssuedAs;
-}
-
-export interface IIssuedAs {
-  number: InvoiceNumber;
-  terms: Terms;
-  taxes: LineTax[];
 }
 
 export interface ILine {
@@ -177,14 +154,27 @@ export interface INever {
   value: Cited;
 }
 
+export interface INewCredit {
+  version: number;
+  on: Day;
+  amount: Money;
+  reason: string;
+}
+
 export interface INewInvoice {
   on: Day;
   terms: Terms;
 }
 
-export interface IPaymentReceived {
-  type: "PaymentReceived";
-  value: Money;
+export interface INewPayment {
+  version: number;
+  on: Day;
+  amount: Money;
+}
+
+export interface IPayment {
+  on: Day;
+  amount: Money;
 }
 
 export interface IPrepaymentRule {
@@ -207,31 +197,6 @@ export interface IReceiptsTest {
   limit: Money;
   averageOverYears: number;
   citation: Citation;
-}
-
-export interface IRecordPayment {
-  type: "RecordPayment";
-  value: Money;
-}
-
-export interface IRecorded {
-  on: Day;
-  recordedAt: Moment;
-  event: Event;
-}
-
-export interface IReissue {
-  type: "Reissue";
-}
-
-export interface IReissued {
-  type: "Reissued";
-  value: ReissuedAs;
-}
-
-export interface IReissuedAs {
-  terms: Terms;
-  taxes: LineTax[];
 }
 
 export interface IReport {
@@ -271,16 +236,6 @@ export interface ISalesTaxRule {
   decidedBy: DecidedBy;
   rates: RatePeriod[];
   citation: Citation;
-}
-
-export interface ISaveDraft {
-  type: "SaveDraft";
-  value: Terms;
-}
-
-export interface ISaved {
-  type: "Saved";
-  value: Terms;
 }
 
 export interface ISummary {
@@ -329,14 +284,10 @@ export interface IUpTo {
   value: ReceiptsTest;
 }
 
-export interface IVoidInvoice {
-  type: "VoidInvoice";
-  value: string;
-}
-
-export interface IVoided {
-  type: "Voided";
-  value: string;
+export interface IVoiding {
+  version: number;
+  on: Day;
+  reason: string;
 }
 
 export interface IWork {
@@ -349,6 +300,8 @@ export interface IYearInShort {
   decision: Decision;
   totals: Totals;
 }
+
+export type Activity = IActivity;
 
 export type Awaiting = "AwaitingPayment" | "AwaitingWork";
 
@@ -364,13 +317,11 @@ export type Citation = ICitation;
 
 export type Cited = ICited;
 
-export type Command = ISaveDraft | IIssue | IEdit | IReissue | IRecordPayment | IGiveCredit | IVoidInvoice;
-
 export type Company = ICompany;
 
 export type CompanyEntry = ICompanyEntry;
 
-export type Credit = ICredit;
+export type CreditNote = ICreditNote;
 
 export type Crossing = ICrossing;
 
@@ -380,9 +331,9 @@ export type DecidedBy = "ServiceStart" | "PaymentDue";
 
 export type Decision = IDecision;
 
-export type EntityKind = "Corporation" | "Individual";
+export type DraftChange = IDraftChange;
 
-export type Event = IDrafted | ISaved | IIssued | IEdited | IReissued | IPaymentReceived | ICredited | IVoided;
+export type EntityKind = "Corporation" | "Individual";
 
 export type IncomeRules = IIncomeRules;
 
@@ -392,9 +343,7 @@ export type InvoiceDetail = IInvoiceDetail;
 
 export type InvoiceEntry = IInvoiceEntry;
 
-export type InvoiceRequest = IInvoiceRequest;
-
-export type IssuedAs = IIssuedAs;
+export type Issuing = IIssuing;
 
 export type Line = ILine;
 
@@ -406,7 +355,13 @@ export type MethodChangeRule = IMethodChangeRule;
 
 export type MonthTotal = IMonthTotal;
 
+export type NewCredit = INewCredit;
+
 export type NewInvoice = INewInvoice;
+
+export type NewPayment = INewPayment;
+
+export type Payment = IPayment;
 
 export type PrepaymentRule = IPrepaymentRule;
 
@@ -419,10 +374,6 @@ export type RatePeriod = IRatePeriod;
 export type Reason = "Unreadable" | "NotFound" | "Conflict" | "Refused" | "Broken";
 
 export type ReceiptsTest = IReceiptsTest;
-
-export type Recorded = IRecorded;
-
-export type ReissuedAs = IReissuedAs;
 
 export type Report = IReport;
 
@@ -443,6 +394,10 @@ export type Terms = ITerms;
 export type TestResult = ITestResult;
 
 export type Totals = ITotals;
+
+export type Voiding = IVoiding;
+
+export type What = "DraftSaved" | "Sent" | "ChangeSaved" | "SentAgain" | "Paid" | "Credited" | "Voided";
 
 export type Work = IWork;
 

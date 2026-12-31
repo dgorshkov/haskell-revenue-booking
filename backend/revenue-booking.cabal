@@ -33,6 +33,7 @@ library
     App.Api
     App.Problem
     App.Store
+    Booking.Activity
     Booking.Books
     Booking.Company
     Booking.Invoice

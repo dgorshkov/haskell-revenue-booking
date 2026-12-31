@@ -61,11 +61,11 @@ fromInvoice :: InvoiceError -> Problem
 fromInvoice = \case
   RulesMissing e -> fromRules e
   e -> problem Refused $ case e of
-    NotADraft -> "Only a draft can be saved or issued. Edit and reissue this invoice instead."
+    NotADraft -> "This invoice has already been sent."
     NotIssued -> "This invoice is still a draft. Issue it first."
     InvoiceIsVoid -> "This invoice is void and cannot change any more."
     NoInvoiceYet -> "Save a draft first."
-    NothingToReissue -> "There is no edit to reissue."
+    NothingToReissue -> "There are no changes to send."
     AmountNotPositive -> "Amounts have to be more than zero."
     MoreThanOutstanding left -> "Only " <> amount left <> " is left to settle on this invoice."
     BelowWhatIsSettled settledSoFar ->

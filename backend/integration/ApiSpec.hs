@@ -25,7 +25,7 @@ import Data.Text.Encoding (encodeUtf8)
 import Data.Time
 import Database.PostgreSQL.Simple
 import Network.HTTP.Types (Method, methodPost, methodPut, statusCode)
-import Network.Wai (defaultRequest, requestHeaders, requestMethod)
+import Network.Wai (requestHeaders, requestMethod)
 import Network.Wai.Test
 import Test.Hspec
 
@@ -126,7 +126,7 @@ spec server book = around (withWorld server book) $ do
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world invoice 1 "2025-01-05")
       statuses <- forConcurrently [1 .. 10 :: Int] $ \_ -> fst <$> pay world invoice 2 "2025-01-20" 100
-      sort statuses `shouldBe` 200 : replicate 9 409
+      sort statuses `shouldBe` 201 : replicate 9 409
       (_, body) <- get world ("/invoices/" <> shown invoice)
       (at ["version"] body, length (items (at ["payments"] body))) `shouldBe` (Number 3, 1)
 
@@ -159,7 +159,7 @@ spec server book = around (withWorld server book) $ do
       invoice <- newInvoice world company "2024-12-20" (work "2024-12-15" 100000)
       void (issue world invoice 1 "2024-12-20")
       void (pay world invoice 2 "2025-02-10" 100000)
-      let sales year query = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/" <> year <> query)
+      let sales year options = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/" <> year <> options)
       mapM (`sales` "") ["2024", "2025"] `shouldReturn` [Number 0, Number 100000]
       mapM (`sales` "?asIfAlways=accrual") ["2024", "2025"] `shouldReturn` [Number 100000, Number 0]
 
@@ -169,7 +169,7 @@ spec server book = around (withWorld server book) $ do
       void (issue world invoice 1 "2025-01-05")
       writeIORef world.clock (noonOn 2027 1 1)
       void (pay world invoice 2 "2025-02-10" 100000)
-      let sales query = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> query)
+      let sales options = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> options)
       sales "" `shouldReturn` Number 100000
       sales "?asOf=2026-12-31T23:00:00Z" `shouldReturn` Number 0
 

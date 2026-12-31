@@ -8,6 +8,7 @@ module Main (main) where
 import App.Api
 import App.Problem
 import App.Store
+import Booking.Activity (Activity, CreditNote, Payment, What)
 import Booking.Books
 import Booking.Company
 import Booking.Invoice
@@ -94,19 +95,23 @@ concat
     , ''Work
     , ''Terms
     , ''LineTax
-    , ''Credit
-    , ''IssuedAs
-    , ''ReissuedAs
     ]
-concat <$> traverse (deriveTypeScript taggedOptions) [''Event, ''Command, ''Method]
+deriveTypeScript taggedOptions ''Method
 concat
   <$> traverse
     (deriveTypeScript plainOptions)
-    [ ''Recorded
-    , ''Status
+    [ ''Status
+    , ''What
+    , ''Activity
+    , ''Payment
+    , ''CreditNote
     , ''Summary
     , ''NewInvoice
-    , ''InvoiceRequest
+    , ''DraftChange
+    , ''Issuing
+    , ''NewPayment
+    , ''NewCredit
+    , ''Voiding
     , ''InvoiceEntry
     , ''InvoiceDetail
     , ''Cause
@@ -136,7 +141,11 @@ main = do
       [ getTypeScriptDeclarationsRecursively (Proxy @RuleSet)
       , getTypeScriptDeclarationsRecursively (Proxy @CompanyEntry)
       , getTypeScriptDeclarationsRecursively (Proxy @NewInvoice)
-      , getTypeScriptDeclarationsRecursively (Proxy @InvoiceRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @DraftChange)
+      , getTypeScriptDeclarationsRecursively (Proxy @Issuing)
+      , getTypeScriptDeclarationsRecursively (Proxy @NewPayment)
+      , getTypeScriptDeclarationsRecursively (Proxy @NewCredit)
+      , getTypeScriptDeclarationsRecursively (Proxy @Voiding)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceEntry)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceDetail)
       , getTypeScriptDeclarationsRecursively (Proxy @Report)
