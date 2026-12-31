@@ -91,7 +91,6 @@ export function MoneyField({ label, value, change }: InputProps) {
     <Field label={label}>
       <input
         inputMode="decimal"
-        className="number"
         required
         pattern={moneyPattern}
         title="An amount like 1,234.50"
