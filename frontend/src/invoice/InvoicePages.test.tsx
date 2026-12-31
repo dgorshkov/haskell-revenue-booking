@@ -181,7 +181,14 @@ describe("an invoice", () => {
     const years = await section("Where it counts");
     expect(within(years).getByRole("row", { name: /Accrual/ })).toHaveTextContent("$30,000.00 in 2025$20,000.00 in 2026");
     expect(within(years).getByRole("row", { name: /Cash/ })).toHaveTextContent("$50,000.00 when it is paid");
-    expect(within(years).getByRole("link", { name: "2026" })).toHaveAttribute("href", "/companies/3/revenue/2026");
+    expect(await within(years).findByRole("link", { name: "2025" })).toHaveAttribute("href", "/companies/3/revenue/2025");
+  });
+
+  it("does not lead to a year that has no rules yet", async () => {
+    open("/invoices/71");
+    const years = await section("Where it counts");
+    await within(years).findByRole("link", { name: "2025" });
+    expect(within(years).queryByRole("link", { name: "2026" })).not.toBeInTheDocument();
   });
 
   it("offers only what is possible now", async () => {
@@ -244,6 +251,17 @@ describe("an invoice", () => {
     expect(await screen.findByText(/The customer has not received this change yet/)).toHaveTextContent("$40,000.00");
     expect(api.sent).toEqual([{ to: "PUT /invoices/71/draft", body: { version: 2, on: "2026-06-15", terms: cheaper } }]);
     expect(screen.getByRole("button", { name: "Issue again" })).toBeVisible();
+  });
+
+  it("can go back to what the customer has", async () => {
+    const changed: InvoiceDetail = { ...unpaid, draft: { ...unpaid.terms, paymentDays: 60 }, actions: ["SendInvoice", "DropChange"] };
+    const { api, user } = open("/invoices/71", { "/invoices/71": changed, "POST /invoices/71/discard": unpaid });
+    await user.click(await screen.findByRole("button", { name: "Discard the change" }));
+    expect(screen.getByText(/The customer keeps the version they have/)).toBeVisible();
+    api.answers["/invoices/71"] = unpaid;
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    await expect.poll(() => screen.queryByText(/has not received this change/)).toBeNull();
+    expect(api.sent).toEqual([{ to: "POST /invoices/71/discard", body: { version: 2, on: "2026-06-15" } }]);
   });
 
   it("shows a refusal next to the action, and keeps what was typed", async () => {

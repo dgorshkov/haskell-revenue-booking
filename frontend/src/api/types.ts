@@ -98,6 +98,11 @@ export interface IDecision {
   test: TestResult | null;
 }
 
+export interface IDiscarding {
+  version: number;
+  on: Day;
+}
+
 export interface IDraftChange {
   version: number;
   on: Day;
@@ -362,7 +367,7 @@ export interface IYearInShort {
 
 export type AccrualRule = IAccrualRule;
 
-export type Action = "ChangeTerms" | "SendInvoice" | "TakePayment" | "CreditCustomer" | "CancelInvoice";
+export type Action = "ChangeTerms" | "SendInvoice" | "DropChange" | "TakePayment" | "CreditCustomer" | "CancelInvoice";
 
 export type Activity = IActivity;
 
@@ -401,6 +406,8 @@ export type DecidedBy = "ServiceStart" | "PaymentDue" | "InvoiceDate";
 export type Decision = IDecision;
 
 export type Deferral = "NoDeferral" | "UntilEndOfNextYear" | "UntilEarned";
+
+export type Discarding = IDiscarding;
 
 export type DraftChange = IDraftChange;
 
@@ -478,7 +485,7 @@ export type Totals = ITotals;
 
 export type Voiding = IVoiding;
 
-export type What = "DraftSaved" | "Sent" | "ChangeSaved" | "SentAgain" | "Paid" | "Credited" | "Voided";
+export type What = "DraftSaved" | "Sent" | "ChangeSaved" | "ChangeDiscarded" | "SentAgain" | "Paid" | "Credited" | "Voided";
 
 export type Work = IWork;
 

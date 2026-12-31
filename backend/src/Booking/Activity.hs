@@ -29,7 +29,7 @@ data Activity = Activity
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Activity
 
-data What = DraftSaved | Sent | ChangeSaved | SentAgain | Paid | Credited | Voided
+data What = DraftSaved | Sent | ChangeSaved | ChangeDiscarded | SentAgain | Paid | Credited | Voided
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain What
 
@@ -49,6 +49,7 @@ activity = map $ \r ->
         Invoice.Saved _ -> entry DraftSaved Nothing Nothing
         Invoice.Issued _ -> entry Sent Nothing Nothing
         Invoice.Edited _ -> entry ChangeSaved Nothing Nothing
+        Invoice.EditDiscarded -> entry ChangeDiscarded Nothing Nothing
         Invoice.Reissued _ -> entry SentAgain Nothing Nothing
         Invoice.PaymentReceived amount -> entry Paid (Just amount) Nothing
         Invoice.Credited credit -> entry Credited (Just credit.amount) (Just credit.reason)

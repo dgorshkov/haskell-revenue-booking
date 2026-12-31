@@ -124,6 +124,7 @@ concat
     , ''NewInvoice
     , ''DraftChange
     , ''Issuing
+    , ''Discarding
     , ''NewPayment
     , ''NewCredit
     , ''Voiding
@@ -167,6 +168,7 @@ main = do
       , getTypeScriptDeclarationsRecursively (Proxy @NewInvoice)
       , getTypeScriptDeclarationsRecursively (Proxy @DraftChange)
       , getTypeScriptDeclarationsRecursively (Proxy @Issuing)
+      , getTypeScriptDeclarationsRecursively (Proxy @Discarding)
       , getTypeScriptDeclarationsRecursively (Proxy @NewPayment)
       , getTypeScriptDeclarationsRecursively (Proxy @NewCredit)
       , getTypeScriptDeclarationsRecursively (Proxy @Voiding)

@@ -49,7 +49,7 @@ spec = do
     (s.status, s.outstanding) `shouldBe` (Cancelled, mempty)
 
   it "says when an edit has not reached the customer" $
-    (at (day 2025 1 5) [issue, (day 2025 1 2, Edit basic)]).editWaiting `shouldBe` True
+    (at (day 2025 1 5) [issue, (day 2025 1 2, Edit basic {paymentDays = 60})]).editWaiting `shouldBe` True
  where
   at :: Day -> [(Day, Command)] -> Summary
   at today requests =

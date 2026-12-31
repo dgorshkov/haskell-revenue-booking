@@ -168,6 +168,7 @@ kind = \case
   Saved _ -> "Drafted"
   Issued _ -> "Issued"
   Edited _ -> "Edited"
+  EditDiscarded -> "EditDiscarded"
   Reissued _ -> "Reissued"
   PaymentReceived _ -> "Paid"
   Credited _ -> "Credited"
