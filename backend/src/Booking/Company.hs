@@ -9,8 +9,11 @@ module Booking.Company
 import Booking.Json
 import Booking.Recognition (Prepayments)
 import Booking.Rules
+import Control.Monad (void, when)
 import Data.Aeson (FromJSON, ToJSON)
+import Data.Bifunctor (first)
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -35,4 +38,6 @@ data CompanyError = NameMissing | NoRulesToStartWith RuleError
   deriving stock (Eq, Show)
 
 checkCompany :: RuleBook -> Company -> Either CompanyError ()
-checkCompany = error "not written yet"
+checkCompany book company = do
+  when (Text.null (Text.strip company.name)) $ Left NameMissing
+  first NoRulesToStartWith (void (rulesFor book company.jurisdiction company.startedIn))

@@ -264,9 +264,10 @@ data InvoiceError
 decide :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
 decide context on command current = do
   when (on > context.today) $ Left (InTheFuture on)
+  notTooEarly on
   case command of
     SaveDraft terms -> do
-      checkTerms terms
+      accept terms
       case current of
         Nothing -> Right (Drafted terms)
         Just (Draft _) -> Right (Saved terms)
@@ -279,7 +280,7 @@ decide context on command current = do
       Just _ -> Left NotADraft
     Edit terms -> do
       _ <- live
-      checkTerms terms
+      accept terms
       Right (Edited terms)
     Reissue -> do
       invoice <- live
@@ -302,6 +303,13 @@ decide context on command current = do
       Right (Voided reason)
  where
   taxFor issued terms = first RulesMissing (context.taxOn issued terms)
+
+  accept terms = do
+    checkTerms terms
+    notTooEarly (workStarts terms)
+
+  notTooEarly date =
+    when (yearOf date < context.booksOpenedIn) $ Left (BeforeTheBooksOpened context.booksOpenedIn)
 
   live = case current of
     Nothing -> Left NoInvoiceYet

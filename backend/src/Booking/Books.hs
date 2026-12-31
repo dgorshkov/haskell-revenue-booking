@@ -85,8 +85,8 @@ data Policy
 keepBooks :: (Ord key) => RuleBook -> Company -> Policy -> Map key LiveInvoice -> Year -> Either RuleError [YearBooks key]
 keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty mempty []
  where
-  firstYear = minimum (company.startedIn : concatMap yearsTouched (Map.elems invoices))
-  yearsTouched i = map yearOf [i.issuedOn, workStarts i.terms]
+  -- No invoice can be dated before this year: 'Booking.Invoice.decide' sees to that.
+  firstYear = company.startedIn
 
   -- Receipts so far by year, what has been counted per invoice, and the
   -- adjustments still being spread.
