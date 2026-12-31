@@ -6,6 +6,7 @@ import { InvoicePage } from "./invoice/InvoicePage";
 import { NewInvoicePage } from "./invoice/NewInvoicePage";
 import { InvoicesPage } from "./invoice/InvoicesPage";
 import { RevenuePage } from "./revenue/RevenuePage";
+import { RulesPage } from "./rules/RulesPage";
 import { firstYearToShow } from "./Top";
 import { Loading, Trouble } from "./ui";
 
@@ -13,7 +14,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<FirstCompany />} />
-      <Route path="/companies/:company/revenue/:year" element={<RevenueRoute />} />
+      <Route path="/companies/:company/revenue/:year" element={<YearRoute show={(id, year) => <RevenuePage id={id} year={year} />} />} />
+      <Route path="/companies/:company/rules/:year" element={<YearRoute show={(id, year) => <RulesPage id={id} year={year} />} />} />
       <Route path="/companies/:company/invoices" element={<CompanyRoute show={(id) => <InvoicesPage id={id} />} />} />
       <Route path="/companies/:company/invoices/new" element={<CompanyRoute show={(id) => <NewInvoicePage id={id} />} />} />
       <Route path="/invoices/:invoice" element={<InvoiceRoute />} />
@@ -31,11 +33,11 @@ function FirstCompany() {
   return <Navigate replace to={`/companies/${first.id}/revenue/${firstYearToShow(first.company)}`} />;
 }
 
-function RevenueRoute() {
+function YearRoute({ show }: { show: (id: CompanyId, year: number) => ReactNode }) {
   const { company, year } = useParams();
-  const key = wholeNumber(company);
+  const id = wholeNumber(company);
   const chosen = wholeNumber(year);
-  return key === undefined || chosen === undefined ? <NothingHere /> : <RevenuePage id={key} year={chosen} />;
+  return id === undefined || chosen === undefined ? <NothingHere /> : show(id, chosen);
 }
 
 function CompanyRoute({ show }: { show: (id: CompanyId) => ReactNode }) {

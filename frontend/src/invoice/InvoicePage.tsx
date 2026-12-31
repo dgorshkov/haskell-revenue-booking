@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { useCompaniesQuery, useInvoiceQuery } from "../api/api";
 import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Spread, Terms } from "../api/types";
-import { cents, date } from "../format";
+import { cents, date, percent } from "../format";
 import { Top } from "../Top";
 import { Loading, Section, Source, Trouble } from "../ui";
 import { Actions } from "./Actions";
@@ -78,7 +78,7 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
                 <tr key={index}>
                   <td>{line.description}</td>
                   <td className="number">{cents(line.net)}</td>
-                  <td className="number">{tax ? `${tax.basisPoints / 100}%` : "–"}</td>
+                  <td className="number">{tax ? percent(tax.basisPoints) : "–"}</td>
                   <td className="number">{tax ? cents(tax.amount) : "–"}</td>
                   <td>{tax ? <Source citation={tax.citation} /> : "Decided when it is issued"}</td>
                 </tr>

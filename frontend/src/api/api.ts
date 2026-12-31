@@ -14,6 +14,7 @@ import type {
   NewPayment,
   Report,
   RuleSet,
+  RuleUse,
   SampleYear,
   Voiding,
   YearInShort,
@@ -60,6 +61,10 @@ export const api = createApi({
         }),
         providesTags: ["Books"],
       }),
+      salesTax: build.query<RuleUse[], { company: CompanyId; year: number }>({
+        query: ({ company, year }) => `companies/${company}/sales-tax/${year}`,
+        providesTags: ["Books"],
+      }),
       invoices: build.query<InvoiceEntry[], CompanyId>({
         query: (company) => `companies/${company}/invoices`,
         providesTags: ["Books"],
@@ -87,6 +92,7 @@ export const {
   useRulesQuery,
   useReportQuery,
   useOverviewQuery,
+  useSalesTaxQuery,
   useInvoicesQuery,
   useInvoiceQuery,
   useCreateInvoiceMutation,

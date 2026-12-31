@@ -29,6 +29,7 @@ export function Top({ company, pageOf, children }: Props) {
           <nav aria-label="Pages">
             <Link to={`/companies/${chosen.id}/revenue/${firstYearToShow(chosen.company)}`} aria-current={here("revenue")}>Revenue</Link>
             <Link to={`/companies/${chosen.id}/invoices`} aria-current={here("invoices")}>Invoices</Link>
+            <Link to={`/companies/${chosen.id}/rules/${firstYearToShow(chosen.company)}`} aria-current={here("rules")}>Rules</Link>
           </nav>
         )}
         {companies.data && (

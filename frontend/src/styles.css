@@ -90,6 +90,11 @@ tbody tr:last-child > * { border-bottom: 0; }
 .month:disabled { color: var(--ink-2); }
 .month:disabled::before { visibility: hidden; }
 .month:not(:disabled):hover { background: var(--page); }
+.tax-rule { grid-template-columns: 1.25rem 14rem 1fr 5rem 7rem; }
+.opened { padding: 0 0 1rem 1.65rem; }
+.months .opened .scroll { padding: 0; }
+.rules td, .rules th { white-space: normal; vertical-align: top; }
+.rules th { width: 14rem; }
 .months .scroll { padding: 0 0 1rem 1.25rem; }
 
 .activity { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
@@ -129,6 +134,10 @@ summary { cursor: pointer; color: var(--accent); }
   .grid { left: 2.6rem; }
   .column .name { font-size: 0.8rem; }
   .wide { display: none; }
+  .tax-rule { grid-template-columns: 0.9rem 1fr auto; }
+  .tax-rule > :nth-child(-n + 2) { grid-column: 2 / -1; }
+  .tax-rule > :nth-child(3) { grid-column: 2; }
+  .rules th { width: 7.5rem; }
   .month { font-size: 0.9rem; grid-template-columns: 0.9rem 5.2rem 1fr auto; }
   .activity li { grid-template-columns: 7rem 1fr; }
   .activity li > :nth-child(n + 3) { grid-column: 2; text-align: left; }
