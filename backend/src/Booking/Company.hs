@@ -48,7 +48,7 @@ instance FromHttpApiData Basis where
     "accrual" -> Right AccrualBasis
     other -> Left ("expected cash or accrual, not " <> other)
 
-data CompanyError = NameMissing | NoRulesToStartWith RuleError
+data CompanyError = NameMissing | CompanyTextTooLong Int | NoRulesToStartWith RuleError
   deriving stock (Eq, Show)
 
 checkCompany :: RuleBook -> Company -> Either CompanyError ()

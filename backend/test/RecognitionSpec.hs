@@ -54,6 +54,7 @@ spec = do
               { number = InvoiceNumber "2025-0001"
               , issuedOn = day 2025 1 1
               , revision = 1
+              , versionOn = day 2025 1 1
               , terms = over (day 2025 1 1) (day 3024 12 31) (dollars 1000000)
               , taxes = []
               , pendingEdit = Nothing

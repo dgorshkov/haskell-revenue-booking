@@ -42,6 +42,7 @@ module Booking.Invoice
   , Context (..)
   , InvoiceError (..)
   , mostPerInvoice
+  , mostLines
   , decide
   , Action (..)
   , possibleActions
@@ -195,6 +196,8 @@ data LiveInvoice = LiveInvoice
   { number :: InvoiceNumber
   , issuedOn :: Day
   , revision :: Int
+  , versionOn :: Day
+  -- ^ The day the latest version was issued.
   , terms :: Terms
   , taxes :: [LineTaxes]
   , pendingEdit :: Maybe (Dated Terms)
@@ -242,6 +245,7 @@ apply invoice r = case (invoice, r.event) of
         { number = as.number
         , issuedOn = r.on
         , revision = 1
+        , versionOn = r.on
         , terms = as.terms
         , taxes = as.taxes
         , pendingEdit = Nothing
@@ -251,7 +255,7 @@ apply invoice r = case (invoice, r.event) of
   (Live i, Edited terms) -> Just (Live i {pendingEdit = Just (Dated r.on terms)})
   (Live i, EditDiscarded) -> Just (Live i {pendingEdit = Nothing})
   (Live i, Reissued as) ->
-    Just (Live i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, revision = i.revision + 1})
+    Just (Live i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, revision = i.revision + 1, versionOn = r.on})
   (Live i, PaymentReceived amount) -> Just (Live i {payments = i.payments <> [Dated r.on amount]})
   (Live i, Credited credit) -> Just (Live i {credits = i.credits <> [Dated r.on credit.amount]})
   (Live i, Voided _) -> Just (Void i)
@@ -294,6 +298,7 @@ data InvoiceError
   | InTheFuture Day
   | BeforeIssueDate Day
   | BeforeItWasSaved Day
+  | BeforeLatestVersion Day
   | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
@@ -302,6 +307,10 @@ data InvoiceError
   | TotalTooHigh Money
   | CustomerMissing
   | DescriptionMissing
+  | ReasonMissing
+  | -- | More characters than this.
+    TextTooLong Int
+  | TooManyLines Int
   | RulesMissing RuleError
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Tagged InvoiceError
@@ -404,6 +413,10 @@ decide context on command current = do
   checkSettlement invoice amount = do
     when (amount <= mempty) $ Left AmountNotPositive
     when (amount > outstanding invoice) $ Left (MoreThanOutstanding (outstanding invoice))
+
+-- | The most lines on one invoice.
+mostLines :: Int
+mostLines = 100
 
 -- | The most that one invoice can come to, without tax.
 mostPerInvoice :: Money

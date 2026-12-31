@@ -48,6 +48,7 @@ library
     Booking.Samples
     Booking.Summary
     Booking.TaxUse
+    Booking.Texts
     Booking.Years
   build-depends:
     , aeson             >=2.2

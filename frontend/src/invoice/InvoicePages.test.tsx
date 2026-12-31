@@ -277,6 +277,33 @@ describe("an invoice", () => {
     expect(screen.getByLabelText("Amount")).toHaveValue("99,999");
   });
 
+  it("does not replace what somebody else has changed", async () => {
+    const theirs = { ...unpaid, version: 3, draft: { ...unpaid.terms, customer: { name: "Theirs", region: "WA" } } };
+    const { api, user } = open("/invoices/71", { "PUT /invoices/71/draft": refusal(409, "Conflict", "Somebody else has changed this invoice.") });
+    await user.click(await screen.findByRole("button", { name: "Change" }));
+    await user.type(await screen.findByLabelText("Customer"), " mine");
+    api.answers["/invoices/71"] = theirs;
+    await user.click(screen.getByRole("button", { name: "Save change" }));
+    const restart = await screen.findByRole("button", { name: "Start again from the latest version" });
+    await user.click(screen.getByRole("button", { name: "Save change" }));
+    await expect.poll(() => api.sent.map(({ body }) => (body as { version: number }).version)).toEqual([2, 2]);
+    await user.click(restart);
+    expect(screen.getByLabelText("Customer")).toHaveValue("Theirs");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save change" }));
+    await expect.poll(() => api.sent.at(-1)?.body).toMatchObject({ version: 3 });
+  });
+
+  it("shows no tax before it is decided", async () => {
+    const { user } = open("/invoices/72");
+    const sold = await section("What was sold");
+    expect(within(sold).getByRole("row", { name: /Total/ })).toHaveTextContent(/^Total\$50,000\.00$/);
+    expect(sold).toHaveTextContent("Without tax: $50,000.00. Tax is added when the invoice is issued.");
+    expect(sold).not.toHaveTextContent("$0.00");
+    await user.click(screen.getByRole("link", { name: "Invoices" }));
+    expect(await screen.findByRole("row", { name: /Draft/ })).toHaveTextContent("$50,000.00 + tax–Draft");
+  });
+
   it("reads the invoice again when somebody else has changed it", async () => {
     const { api, user } = open("/invoices/71", {
       "POST /invoices/71/void": refusal(409, "Conflict", "Somebody else has changed this invoice."),

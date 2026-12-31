@@ -78,6 +78,7 @@ fromInvoice = \case
     InTheFuture on -> date on <> " is in the future."
     BeforeIssueDate issued -> "The invoice was issued on " <> date issued <> ". The date cannot be earlier."
     BeforeItWasSaved saved -> "This version was saved on " <> date saved <> ". The date cannot be earlier."
+    BeforeLatestVersion issued -> "The latest version was issued on " <> date issued <> ". The date cannot be earlier."
     BeforeTheBooksOpened year -> "The company's books start in " <> number year <> ". Dates cannot be earlier."
     WorkEndsBeforeItStarts -> "The work cannot end before it starts."
     PaymentDaysNegative -> "The number of days to pay cannot be negative."
@@ -85,11 +86,18 @@ fromInvoice = \case
     TotalTooHigh most -> "An invoice can come to at most " <> amount most <> " without tax."
     CustomerMissing -> "The invoice needs a customer."
     DescriptionMissing -> "Each line needs a description."
+    ReasonMissing -> "Give a reason."
+    TextTooLong most -> tooLongFor most
+    TooManyLines most -> "An invoice can have at most " <> number most <> " lines."
 
 fromCompany :: CompanyError -> Problem
 fromCompany = \case
   NameMissing -> problem Refused "The company needs a name."
+  CompanyTextTooLong most -> problem Refused (tooLongFor most)
   NoRulesToStartWith e -> fromRules e
+
+tooLongFor :: Int -> Text
+tooLongFor most = "A text can have at most " <> number most <> " characters."
 
 fromSample :: SampleError -> Problem
 fromSample = \case
