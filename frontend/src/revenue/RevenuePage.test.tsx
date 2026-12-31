@@ -150,9 +150,9 @@ describe("the revenue page", () => {
     expect(screen.queryByRole("region", { name: "Revenue in 2026" })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText(/is not over yet/)).not.toBeInTheDocument();
-    const offered = await screen.findByRole("navigation", { name: "Year" });
-    expect(within(offered).getAllByRole("link").map((link) => link.textContent)).toEqual(["2023", "2024"]);
-    await user.click(screen.getByRole("link", { name: "See 2024" }));
+    const lead = await screen.findByRole("link", { name: "See 2024" });
+    expect(within(screen.getByRole("navigation", { name: "Year" })).getAllByRole("link").map((link) => link.textContent)).toEqual(["2023", "2024"]);
+    await user.click(lead);
     expect(address()).toBe("/companies/3/revenue/2024?asOf=2024-06-30");
     expect(await screen.findByRole("region", { name: "Revenue in 2024" })).toBeVisible();
   });
