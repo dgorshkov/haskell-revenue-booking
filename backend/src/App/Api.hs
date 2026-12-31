@@ -25,7 +25,7 @@ import App.Problem
 import App.Store
 import Booking.Activity (Activity, CreditNote, Payment, creditsIn, paymentsIn)
 import Booking.Activity qualified as Activity
-import Booking.Books (Policy (..))
+import Booking.Books (Policy (..), timingFor)
 import Booking.Company
 import Booking.Invoice
 import Booking.Json
@@ -299,7 +299,12 @@ showInvoice env key = do
   (owner, history) <- found "invoice" (withResource env.pool (`findHistory` key))
   company <- found "company" (withResource env.pool (`findCompany` owner))
   current <- currentState key history
-  let detail terms draft taxes counts =
+  counts <- case current of
+    Live i -> do
+      set <- orProblem fromRules (rulesFor env.book company.jurisdiction (yearOf i.issuedOn))
+      pure (Just (byMethod (timingFor company set) i))
+    _ -> pure Nothing
+  let detail terms draft taxes =
         InvoiceDetail
           { id = key
           , company = owner
@@ -316,9 +321,9 @@ showInvoice env key = do
           }
       issued i = detail i.terms i.pendingEdit i.taxes
   pure $ case current of
-    Draft terms -> detail terms Nothing [] Nothing
-    Live i -> issued i (Just (byMethod company.prepayments i))
-    Void i -> issued i Nothing
+    Draft terms -> detail terms Nothing []
+    Live i -> issued i
+    Void i -> issued i
 
 companyWithHistories :: Env -> CompanyId -> Handler (Company, Map InvoiceId [Recorded])
 companyWithHistories env key = do

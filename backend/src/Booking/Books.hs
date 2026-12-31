@@ -11,6 +11,7 @@ module Booking.Books
   , Instalment (..)
   , Policy (..)
   , keepBooks
+  , timingFor
   ) where
 
 import Booking.Company
@@ -21,6 +22,7 @@ import Booking.Recognition
 import Booking.Rules
 import Data.Aeson (ToJSON)
 import Data.Foldable (fold)
+import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Time (fromGregorian)
@@ -95,11 +97,12 @@ keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty
     | otherwise = do
         rules <- rulesFor book company.jurisdiction year
         let decision = decide policy company rules firstYear receipts
-            sales = salesIn decision.method year
-            change = case previous of
-              Just method | method /= decision.method -> Just (changeMethod rules.income.methodChange year decision.method)
-              _ -> Nothing
-            changeMethod rule = methodChange rule counted invoices
+        change <- case previous of
+          Just method | method /= decision.method -> do
+            rule <- maybe (Left (NoMethodChangeRule company.jurisdiction year)) Right rules.income.methodChange
+            Right (Just (methodChange rule counted invoices year decision.method))
+          _ -> Right Nothing
+        let sales = salesIn decision.method year
             perInvoice = maybe Map.empty (.perInvoice) change
             countedNow = Map.unionsWith (<>) [counted, perInvoice, Map.fromListWith (<>) [(key, b.amount) | (key, b) <- sales]]
             changesNow = changes <> [(year, c) | Just c <- [change]]
@@ -116,13 +119,9 @@ keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty
   salesIn method year = Map.findWithDefault [] year (salesByYear method)
 
   -- Worked out once per method, and only for the methods that are used.
-  salesByYear = \case
-    Cash -> cashSales
-    Accrual IncludeOnReceipt -> includingSales
-    Accrual DeferToNextYear -> deferringSales
-  cashSales = group Cash
-  includingSales = group (Accrual IncludeOnReceipt)
-  deferringSales = group (Accrual DeferToNextYear)
+  salesByYear method = Map.findWithDefault Map.empty method salesByMethod
+  salesByMethod = Lazy.fromList [(method, group method) | method <- everyMethod]
+  everyMethod = Cash : [Accrual Timing {dueCountsAsReceived, deferral} | dueCountsAsReceived <- [False, True], deferral <- [minBound ..]]
   group method =
     Map.fromListWith (flip (<>)) [(yearOf b.on, [(key, b)]) | (key, i) <- Map.toList invoices, b <- bookings method i]
 
@@ -145,9 +144,17 @@ decide policy company rules firstYear receipts = case policy of
  where
   methodFor = \case
     CashBasis -> Cash
-    AccrualBasis
-      | rules.income.prepayments.mayDefer -> Accrual company.prepayments
-      | otherwise -> Accrual IncludeOnReceipt
+    AccrualBasis -> Accrual (timingFor company rules)
+
+-- | How accrual works for this company: what it chose, as far as the rules allow it.
+timingFor :: Company -> RuleSet -> Timing
+timingFor company rules =
+  Timing
+    { dueCountsAsReceived = rules.income.accrual.dueCountsAsReceived
+    , deferral = case company.prepayments of
+        IncludeOnReceipt -> NoDeferral
+        Defer -> rules.income.prepayments.deferral
+    }
 
 -- | Compare average receipts over the previous years with the limit. Years before
 -- the company existed are left out of the average.

@@ -76,6 +76,8 @@ concat
     , ''Cited
     , ''EntityKind
     , ''ReceiptsTest
+    , ''AccrualRule
+    , ''Deferral
     , ''PrepaymentRule
     , ''MethodChangeRule
     , ''DecidedBy
@@ -99,6 +101,7 @@ concat
     , ''Terms
     , ''LineTax
     ]
+deriveTypeScript plainOptions ''Timing
 deriveTypeScript taggedOptions ''Method
 concat
   <$> traverse

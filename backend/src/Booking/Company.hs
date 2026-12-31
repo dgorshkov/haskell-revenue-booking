@@ -2,12 +2,12 @@
 module Booking.Company
   ( Company (..)
   , Basis (..)
+  , Prepayments (..)
   , CompanyError (..)
   , checkCompany
   ) where
 
 import Booking.Json
-import Booking.Recognition (Prepayments)
 import Booking.Rules
 import Control.Monad (void, when)
 import Data.Aeson (FromJSON, ToJSON)
@@ -30,6 +30,12 @@ data Company = Company
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain Company
+
+-- | What the company does with money that arrives before the work is done. How
+-- long that income may wait is up to the rules.
+data Prepayments = IncludeOnReceipt | Defer
+  deriving stock (Eq, Show, Generic, Enum, Bounded)
+  deriving (ToJSON, FromJSON) via Plain Prepayments
 
 data Basis = CashBasis | AccrualBasis
   deriving stock (Eq, Show, Generic)

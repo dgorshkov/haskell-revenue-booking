@@ -131,7 +131,7 @@ genHistories = numbered <$> resize 6 (listOf genLife)
 
 -- | Wants cash, and may use it while it is small.
 studio :: Company
-studio = Company {name = "Studio", about = "", jurisdiction = us, kind = Corporation, startedIn = 2019, wants = CashBasis, prepayments = DeferToNextYear}
+studio = Company {name = "Studio", about = "", jurisdiction = us, kind = Corporation, startedIn = 2019, wants = CashBasis, prepayments = Defer}
 
 agency :: Company
-agency = Company {name = "Agency", about = "", jurisdiction = us, kind = Corporation, startedIn = 2019, wants = AccrualBasis, prepayments = DeferToNextYear}
+agency = Company {name = "Agency", about = "", jurisdiction = us, kind = Corporation, startedIn = 2019, wants = AccrualBasis, prepayments = Defer}
