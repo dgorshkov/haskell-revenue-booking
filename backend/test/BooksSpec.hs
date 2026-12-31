@@ -50,7 +50,7 @@ spec book = do
     -- $500,000 of work done in December 2024 and paid in February 2025.
     let straddling =
           issuedWith (day 2024 12 20) (terms (day 2024 12 15) (dollars 500000)) [(day 2025 2 10, RecordPayment (dollars 550000))]
-        invoices = Map.insert "straddling" straddling (growing [25, 33, 41])
+        invoices = Map.insert "straddling" straddling (growing [25, 33, 41, 45, 50])
         books = either (error . show) id (keepBooks book company AsTheRulesSay invoices 2027)
         in' y = Map.fromList [(b.year, b) | b <- books] Map.! y
 
@@ -80,6 +80,11 @@ spec book = do
         books = keepBooks book company AsTheRulesSay (Map.insert "early" early (growing [25, 33, 41])) 2025
     fmap ((fmap (.schedule) . (.change)) . last) books `shouldBe` Right (Just [(2025, dollars (-400000))])
 
+  it "goes back to cash once receipts have dropped, and books nothing when there is nothing to adjust" $ do
+    let books = keepBooks book company AsTheRulesSay (growing [25, 33, 41]) 2026
+    fmap (map (\b -> (b.year, b.decision.method, b.instalments)) . drop 6) books
+      `shouldBe` Right [(2025, Accrual DeferToNextYear, []), (2026, Cash, [])]
+
   it "stops at a year without rules" $
     (() <$ keepBooks book company AsTheRulesSay (growing [1, 1, 1]) 2028) `shouldBe` Left (NoRulesFor us 2028)
 
@@ -94,13 +99,15 @@ spec book = do
               counted === expected
  where
   methodIn = methodFor company
+  methodFor :: Company -> Integer -> Map Text LiveInvoice -> Either RuleError Method
   methodFor c y invoices = (.decision.method) . last <$> keepBooks book c AsTheRulesSay invoices y
   testIn = testFor company
+  testFor :: Company -> Integer -> Map Text LiveInvoice -> Maybe TestResult
   testFor c y invoices = either (const Nothing) ((.decision.test) . last) (keepBooks book c AsTheRulesSay invoices y)
 
-  -- Receipts in millions for the three years up to 2024.
+  -- Receipts in millions for 2022 and the years after it.
   growing :: [Integer] -> Map Text LiveInvoice
-  growing amounts = Map.fromList [("y" <> key, paidAtOnce y (millions n)) | (key, y, n) <- zip3 ["1", "2", "3"] [2022 ..] amounts]
+  growing amounts = Map.fromList [("y" <> key, paidAtOnce y (millions n)) | (key, y, n) <- zip3 ["1", "2", "3", "4", "5"] [2022 ..] amounts]
 
 millions, halfMillions :: Integer -> Money
 millions n = dollars (n * 1000000)

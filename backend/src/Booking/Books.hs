@@ -14,13 +14,16 @@ module Booking.Books
   ) where
 
 import Booking.Company
-import Booking.Invoice
+import Booking.Invoice hiding (decide)
 import Booking.Json
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules
 import Data.Aeson (ToJSON)
+import Data.Foldable (fold)
 import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Time (fromGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -80,4 +83,111 @@ data Policy
 
 -- | Keep the books from the company's first year up to and including this one.
 keepBooks :: (Ord key) => RuleBook -> Company -> Policy -> Map key LiveInvoice -> Year -> Either RuleError [YearBooks key]
-keepBooks = error "not written yet"
+keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty mempty []
+ where
+  firstYear = minimum (company.startedIn : concatMap yearsTouched (Map.elems invoices))
+  yearsTouched i = map yearOf [i.issuedOn, workStarts i.terms]
+
+  -- Receipts so far by year, what has been counted per invoice, and the
+  -- adjustments still being spread.
+  go year previous receipts counted changes
+    | year > lastYear = Right []
+    | otherwise = do
+        rules <- rulesFor book company.jurisdiction year
+        let decision = decide policy company rules firstYear receipts
+            sales = salesIn decision.method year
+            change = case previous of
+              Just method | method /= decision.method -> Just (changeMethod rules.income.methodChange year decision.method)
+              _ -> Nothing
+            changeMethod rule = methodChange rule counted invoices
+            perInvoice = maybe Map.empty (.perInvoice) change
+            countedNow = Map.unionsWith (<>) [counted, perInvoice, Map.fromListWith (<>) [(key, b.amount) | (key, b) <- sales]]
+            changesNow = changes <> [(year, c) | Just c <- [change]]
+            books =
+              YearBooks
+                { year
+                , decision
+                , sales
+                , change
+                , instalments = concatMap (instalmentsIn year) changesNow
+                }
+        (books :) <$> go (year + 1) (Just decision.method) (Map.insert year (foldMap ((.amount) . snd) sales) receipts) countedNow changesNow
+
+  salesIn method year = Map.findWithDefault [] year (salesByYear method)
+
+  -- Worked out once per method, and only for the methods that are used.
+  salesByYear = \case
+    Cash -> cashSales
+    Accrual IncludeOnReceipt -> includingSales
+    Accrual DeferToNextYear -> deferringSales
+  cashSales = group Cash
+  includingSales = group (Accrual IncludeOnReceipt)
+  deferringSales = group (Accrual DeferToNextYear)
+  group method =
+    Map.fromListWith (flip (<>)) [(yearOf b.on, [(key, b)]) | (key, i) <- Map.toList invoices, b <- bookings method i]
+
+-- | Which method applies this year.
+decide :: Policy -> Company -> RuleSet -> Year -> Map Year Money -> Decision
+decide policy company rules firstYear receipts = case policy of
+  AsIfAlways basis -> Decision {wanted = basis, method = methodFor basis, test = Nothing}
+  AsTheRulesSay -> case company.wants of
+    AccrualBasis -> Decision {wanted = AccrualBasis, method = methodFor AccrualBasis, test = Nothing}
+    CashBasis -> case Map.lookup company.kind rules.income.cashMethod of
+      Just (Always _) -> Decision {wanted = CashBasis, method = Cash, test = Nothing}
+      Just (UpTo receiptsTest) ->
+        let result = testReceipts receiptsTest rules.year firstYear receipts
+         in Decision
+              { wanted = CashBasis
+              , method = methodFor (if result.passed then CashBasis else AccrualBasis)
+              , test = Just result
+              }
+      _ -> Decision {wanted = CashBasis, method = methodFor AccrualBasis, test = Nothing}
+ where
+  methodFor = \case
+    CashBasis -> Cash
+    AccrualBasis
+      | rules.income.prepayments.mayDefer -> Accrual company.prepayments
+      | otherwise -> Accrual IncludeOnReceipt
+
+-- | Compare average receipts over the previous years with the limit. Years before
+-- the company existed are left out of the average.
+testReceipts :: ReceiptsTest -> Year -> Year -> Map Year Money -> TestResult
+testReceipts rule year firstYear receipts =
+  TestResult
+    { average = share (1 / count) received
+    , limit = rule.limit
+    , overYears = years
+    , -- Compared before rounding, so that one cent above the limit is above it.
+      passed = fromInteger received.cents <= count * fromInteger rule.limit.cents
+    , citation = rule.citation
+    }
+ where
+  years = [max firstYear (year - fromIntegral rule.averageOverYears) .. year - 1]
+  received = mconcat [Map.findWithDefault mempty y receipts | y <- years]
+  count = max 1 (fromIntegral (length years)) :: Rational
+
+-- | What the new method would have counted by the end of last year, less what was
+-- counted. Without this, an invoice could be missed or counted twice.
+methodChange :: (Ord key) => MethodChangeRule -> Map key Money -> Map key LiveInvoice -> Year -> Method -> MethodChange key
+methodChange rule counted invoices year method =
+  MethodChange
+    { total
+    , perInvoice
+    , schedule = zip [year ..] (spreadEvenly parts total)
+    , citation = rule.citation
+    }
+ where
+  lastDay = fromGregorian (year - 1) 12 31
+  perInvoice = Map.filter (/= mempty) (Map.mapWithKey difference invoices)
+  difference key i = countedBy method i lastDay `minus` Map.findWithDefault mempty key counted
+  total = fold perInvoice
+  parts
+    | total > mempty = rule.increaseOverYears
+    | otherwise = rule.decreaseOverYears
+
+instalmentsIn :: Year -> (Year, MethodChange key) -> [Instalment]
+instalmentsIn year (changedIn, change) =
+  [ Instalment {changedIn, part, parts = length change.schedule, amount}
+  | (part, (due, amount)) <- zip [1 ..] change.schedule
+  , due == year
+  ]
