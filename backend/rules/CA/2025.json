@@ -1,0 +1,367 @@
+{
+  "jurisdiction": "CA",
+  "year": 2025,
+  "currency": "CAD",
+  "changes": [
+    {
+      "title": "Nova Scotia: HST 15% to 14%",
+      "detail": "For cloud software and IT services, on invoices from April 1.",
+      "citation": {
+        "label": "CRA Notice 342, Nova Scotia",
+        "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/notice342/nova-scotia-hst-rate-decrease-questions-answers-general-transitional-rules-personal-property-services.html"
+      }
+    }
+  ],
+  "income": {
+    "accrual": {
+      "dueCountsAsReceived": false,
+      "citation": {
+        "label": "CRA IT-457R (archived), work in progress",
+        "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/it457r/archived-election-professionals-exclude-work-progress-income.html"
+      }
+    },
+    "cashMethod": {
+      "Corporation": {
+        "type": "Never",
+        "value": {
+          "citation": {
+            "label": "CRA: accounting methods",
+            "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/accounting-methods.html"
+          }
+        }
+      },
+      "Individual": {
+        "type": "Never",
+        "value": {
+          "citation": {
+            "label": "CRA: accounting methods",
+            "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/sole-proprietorships-partnerships/accounting-methods.html"
+          }
+        }
+      }
+    },
+    "prepayments": {
+      "deferral": "UntilEarned",
+      "citation": {
+        "label": "CRA IT-154R (archived), special reserves",
+        "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/it154r/archived-special-reserves.html"
+      }
+    }
+  },
+  "salesTax": [
+    {
+      "name": "HST",
+      "region": "ON",
+      "regionName": "Ontario",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 1300
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "HST",
+      "region": "ON",
+      "regionName": "Ontario",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 1300
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "HST",
+      "region": "NS",
+      "regionName": "Nova Scotia",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-03-31",
+          "basisPoints": 1500
+        },
+        {
+          "from": "2025-04-01",
+          "to": "2025-12-31",
+          "basisPoints": 1400
+        }
+      ],
+      "citation": {
+        "label": "CRA Notice 342, Nova Scotia",
+        "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/notice342/nova-scotia-hst-rate-decrease-questions-answers-general-transitional-rules-personal-property-services.html"
+      }
+    },
+    {
+      "name": "HST",
+      "region": "NS",
+      "regionName": "Nova Scotia",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-03-31",
+          "basisPoints": 1500
+        },
+        {
+          "from": "2025-04-01",
+          "to": "2025-12-31",
+          "basisPoints": 1400
+        }
+      ],
+      "citation": {
+        "label": "CRA Notice 342, Nova Scotia",
+        "url": "https://www.canada.ca/en/revenue-agency/services/forms-publications/publications/notice342/nova-scotia-hst-rate-decrease-questions-answers-general-transitional-rules-personal-property-services.html"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "QC",
+      "regionName": "Quebec",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "QST",
+      "region": "QC",
+      "regionName": "Quebec",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 997.5
+        }
+      ],
+      "citation": {
+        "label": "PwC: Canada, other taxes",
+        "url": "https://taxsummaries.pwc.com/canada/corporate/other-taxes"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "QC",
+      "regionName": "Quebec",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "QST",
+      "region": "QC",
+      "regionName": "Quebec",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 997.5
+        }
+      ],
+      "citation": {
+        "label": "PwC: Canada, other taxes",
+        "url": "https://taxsummaries.pwc.com/canada/corporate/other-taxes"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "BC",
+      "regionName": "British Columbia",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "PST",
+      "region": "BC",
+      "regionName": "British Columbia",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 700
+        }
+      ],
+      "citation": {
+        "label": "BC PST bulletin on software",
+        "url": "https://www2.gov.bc.ca/gov/content/taxes/sales-taxes/pst/publications/software"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "BC",
+      "regionName": "British Columbia",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "MB",
+      "regionName": "Manitoba",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "RST",
+      "region": "MB",
+      "regionName": "Manitoba",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "ServiceStart",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 0
+        }
+      ],
+      "citation": {
+        "label": "Manitoba RST Bulletin 033",
+        "url": "https://www.gov.mb.ca/finance/taxation/pubs/bulletins/033.pdf"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "MB",
+      "regionName": "Manitoba",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "AB",
+      "regionName": "Alberta",
+      "category": "software",
+      "categoryName": "Cloud software",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    },
+    {
+      "name": "GST",
+      "region": "AB",
+      "regionName": "Alberta",
+      "category": "itServices",
+      "categoryName": "IT services",
+      "decidedBy": "InvoiceDate",
+      "rates": [
+        {
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "basisPoints": 500
+        }
+      ],
+      "citation": {
+        "label": "CRA: GST/HST rates by province",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/charge-collect-place-supply.html"
+      }
+    }
+  ]
+}

@@ -19,7 +19,7 @@ spec book = do
     (() <$ rulesFor book us 2031) `shouldBe` Left (NoRulesFor us 2031)
 
   it "refuses a jurisdiction without rules" $
-    (() <$ rulesFor book (Jurisdiction "CA") 2025) `shouldBe` Left (NoRulesFor (Jurisdiction "CA") 2025)
+    (() <$ rulesFor book (Jurisdiction "XX") 2025) `shouldBe` Left (NoRulesFor (Jurisdiction "XX") 2025)
 
   describe "building a rule book" $ do
     it "rejects two rule sets for the same year" $

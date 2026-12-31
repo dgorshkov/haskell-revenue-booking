@@ -2,6 +2,7 @@ module Main (main) where
 
 import Booking.RuleFiles (loadRuleBook)
 import BooksSpec qualified
+import CanadaSpec qualified
 import CompanySpec qualified
 import InvoiceSpec qualified
 import MoneySpec qualified
@@ -30,3 +31,4 @@ main = hspec $ do
   describe "Books" (BooksSpec.spec book)
   describe "Report" (ReportSpec.spec book)
   describe "Samples" (SamplesSpec.spec book)
+  describe "The Canadian rules" (CanadaSpec.spec book)

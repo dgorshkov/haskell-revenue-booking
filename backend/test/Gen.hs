@@ -4,6 +4,7 @@ module Gen
   , day
   , noon
   , us
+  , canada
   , usTiming
   , usWithoutDeferral
   , genTiming
@@ -41,6 +42,9 @@ noon d = UTCTime d (12 * 60 * 60)
 
 us :: Jurisdiction
 us = Jurisdiction "US"
+
+canada :: Jurisdiction
+canada = Jurisdiction "CA"
 
 -- | Accrual in the US, for a company that defers prepayments and for one that does not.
 usTiming, usWithoutDeferral :: Timing
