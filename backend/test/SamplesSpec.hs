@@ -11,7 +11,7 @@ import Booking.Samples
 import Data.List (sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Time (Day, UTCTime (utctDay))
+import Data.Time
 import Gen
 import Test.Hspec
 import Test.QuickCheck hiding (replay)
@@ -60,6 +60,11 @@ spec book = do
       length [() | h <- histories, length (payments h) > 1] `shouldSatisfy` (> 10)
       length [() | h <- histories, Right (Live i) <- [replay h], any (> dueOn i.issuedOn i.terms) (payments h)] `shouldSatisfy` (> 10)
       length [() | h <- histories, null (payments h)] `shouldSatisfy` (> 10)
+
+    it "stand on the same day for people in Vancouver and in Auckland" $ do
+      let endOf d zone = localTimeToUTC (hoursToTimeZone zone) (LocalTime d (TimeOfDay 23 59 59))
+          onItsDay r zone = r.recordedAt > endOf (addDays (-1) r.on) zone && r.recordedAt <= endOf r.on zone
+      [r | r <- concat (concatMap (concat . snd) demo), not (all (onItsDay r) [-8, 13])] `shouldBe` []
 
     it "are three from the US and one from Canada" $
       map ((.jurisdiction) . fst) demo `shouldBe` [us, us, us, canada]
