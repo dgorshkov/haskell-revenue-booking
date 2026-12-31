@@ -113,10 +113,10 @@ spec = do
         `shouldBe` Left WorkEndsBeforeItStarts
 
     it "rejects work that ends more than ten years ahead" $ do
-      let until end = history [saveDraft basic {work = Work (day 2025 1 1) end}]
-      until (day 2040 1 1) `shouldSatisfy` isRight
-      until (day 2040 1 2) `shouldBe` Left (TooFarAhead (day 2040 1 1))
-      until (day 120266 12 31) `shouldBe` Left (TooFarAhead (day 2040 1 1))
+      let endingOn end = history [saveDraft basic {work = Work (day 2025 1 1) end}]
+      endingOn (day 2040 1 1) `shouldSatisfy` isRight
+      endingOn (day 2040 1 2) `shouldBe` Left (TooFarAhead (day 2040 1 1))
+      endingOn (day 120266 12 31) `shouldBe` Left (TooFarAhead (day 2040 1 1))
 
     it "rejects a payment that falls due more than ten years ahead" $ do
       let payableIn days = history [saveDraft basic {paymentDays = days}]
