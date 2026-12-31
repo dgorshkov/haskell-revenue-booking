@@ -4,6 +4,7 @@ module App.Problem
   , Reason (..)
   , problem
   , toServerError
+  , jsonHeaders
   , fromInvoice
   , fromCompany
   , fromReport
@@ -23,6 +24,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
 import GHC.Generics (Generic)
+import Network.HTTP.Types (Header)
 import Servant (ServerError (..), err400, err404, err409, err422, err500)
 
 data Problem = Problem
@@ -50,7 +52,7 @@ problem = Problem
 
 toServerError :: Problem -> ServerError
 toServerError p =
-  base {errBody = encode p, errHeaders = [("Content-Type", "application/json;charset=utf-8")]}
+  base {errBody = encode p, errHeaders = jsonHeaders}
  where
   base = case p.reason of
     Unreadable -> err400
@@ -58,6 +60,9 @@ toServerError p =
     Conflict -> err409
     Refused -> err422
     Broken -> err500
+
+jsonHeaders :: [Header]
+jsonHeaders = [("Content-Type", "application/json;charset=utf-8")]
 
 fromInvoice :: InvoiceError -> Problem
 fromInvoice = \case

@@ -23,6 +23,7 @@ module App.Api
   ) where
 
 import App.Problem
+import App.Refusals (refuseLarge)
 import App.StorableJson (StorableJson)
 import App.Store
 import Booking.Activity (Activity, CreditNote, Payment, creditsIn, paymentsIn)
@@ -197,7 +198,7 @@ data Env = Env
   }
 
 application :: Env -> Application
-application env = serveWithContext (Proxy @("api" :> NamedRoutes Api)) (formatters :. EmptyContext) (server env)
+application env = refuseLarge $ serveWithContext (Proxy @("api" :> NamedRoutes Api)) (formatters :. EmptyContext) (server env)
 
 -- | It is not the same day everywhere on earth. An invoice is overdue only when the
 -- day it was due is over everywhere, and a date is in the future only when that day
