@@ -214,6 +214,15 @@ spec server book = around (withWorld server book) $ do
       (_, body) <- get world ("/companies/" <> shown company <> "/overview")
       map (at ["year"]) (items body) `shouldBe` map toJSON [2020 .. 2027 :: Int]
 
+  it "shows which invoices a sales tax rule was used on" $ \world -> do
+    company <- newCompany world "CashBasis"
+    invoice <- newInvoice world company "2025-11-01" (workIn "WA" "2025-11-01" 100000)
+    void (issue world invoice 1 "2025-11-01")
+    (_, body) <- get world ("/companies/" <> shown company <> "/sales-tax/2025")
+    [(at ["rule", "regionName"] u, at ["tax"] u, map (at ["invoice"]) (items (at ["lines"] u))) | u <- items body, at ["lines"] u /= toJSON ([] :: [Int])]
+      `shouldBe` [("Washington", Number 6500, [invoice])]
+    fst <$> get world ("/companies/" <> shown company <> "/sales-tax/2035") `shouldReturn` 422
+
   it "shows the rule book" $ \world -> do
     (_, body) <- get world "/rules/US"
     map (at ["year"]) (items body) `shouldBe` map toJSON [2019 .. 2027 :: Int]
