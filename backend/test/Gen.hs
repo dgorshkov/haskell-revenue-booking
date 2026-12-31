@@ -10,6 +10,7 @@ module Gen
   , run
   , runEvents
   , genLife
+  , genLive
   , genTerms
   ) where
 
@@ -115,3 +116,9 @@ genLife = do
       , (2, pure Reissue)
       , (1, pure (VoidInvoice "mistake"))
       ]
+
+-- | A random invoice that has been issued and not voided.
+genLive :: Gen LiveInvoice
+genLive = (replay <$> genLife) `suchThatMap` \case
+  Right (Live i) -> Just i
+  _ -> Nothing

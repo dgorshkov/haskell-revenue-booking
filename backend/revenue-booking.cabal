@@ -32,6 +32,7 @@ library
     Booking.Invoice
     Booking.Json
     Booking.Money
+    Booking.Recognition
     Booking.RuleFiles
     Booking.Rules
   build-depends:
@@ -49,6 +50,7 @@ test-suite spec
     Gen
     InvoiceSpec
     MoneySpec
+    RecognitionSpec
     RulesSpec
   build-depends:
     , aeson

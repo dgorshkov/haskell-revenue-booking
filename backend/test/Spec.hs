@@ -3,6 +3,7 @@ module Main (main) where
 import Booking.RuleFiles (loadRuleBook)
 import InvoiceSpec qualified
 import MoneySpec qualified
+import RecognitionSpec qualified
 import RulesSpec qualified
 import Test.Hspec
 
@@ -12,3 +13,4 @@ main = hspec $ do
   book <- runIO (loadRuleBook "rules" >>= either fail pure)
   describe "Rule book" (RulesSpec.spec book)
   describe "Invoice" InvoiceSpec.spec
+  describe "Recognition" RecognitionSpec.spec
