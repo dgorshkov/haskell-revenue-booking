@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { report2024, report2025 } from "../test/examples";
 import { address, open, section } from "../test/open";
@@ -101,6 +101,22 @@ describe("the revenue page", () => {
     expect(address()).toBe("/companies/3/revenue/2025?asOf=2025-06-30");
     await user.click(screen.getByRole("button", { name: "Back to today" }));
     expect(await screen.findByText("$175,000")).toBeVisible();
+    expect(screen.getByLabelText("As it stood on")).toHaveValue("");
+  });
+
+  it("waits for a whole year while a date is typed", async () => {
+    open("/companies/3/revenue/2025", { "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.000Z": report2025 });
+    const field = await screen.findByLabelText("As it stood on");
+    // What the browser reports after each digit of the year.
+    for (const value of ["0002-06-30", "0020-06-30", "0202-06-30"]) {
+      fireEvent.change(field, { target: { value } });
+      expect(field).toHaveValue(value);
+      expect(address()).toBe("/companies/3/revenue/2025");
+    }
+    fireEvent.change(field, { target: { value: "2025-06-30" } });
+    expect(address()).toBe("/companies/3/revenue/2025?asOf=2025-06-30");
+    fireEvent.change(field, { target: { value: "" } });
+    expect(address()).toBe("/companies/3/revenue/2025");
   });
 
   it("keeps the earlier date when the year or the company changes", async () => {
@@ -127,12 +143,13 @@ describe("the revenue page", () => {
   });
 
   it("has no report for a year that had not started on the chosen day, and leads to one that had", async () => {
-    const { user } = open("/companies/3/revenue/2025?asOf=2024-06-30", {
+    const { user } = open("/companies/3/revenue/2026?asOf=2024-06-30", {
       "/companies/3/reports/2024?asOf=2024-06-30T23%3A59%3A59.000Z": report2024,
     });
-    expect(await screen.findByText(/2025 had not started on Jun 30, 2024/)).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Revenue in 2025" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/2026 had not started on Jun 30, 2024/)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Revenue in 2026" })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/is not over yet/)).not.toBeInTheDocument();
     const offered = await screen.findByRole("navigation", { name: "Year" });
     expect(within(offered).getAllByRole("link").map((link) => link.textContent)).toEqual(["2023", "2024"]);
     await user.click(screen.getByRole("link", { name: "See 2024" }));
