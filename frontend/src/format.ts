@@ -23,8 +23,11 @@ const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: 
 /** A day far outside what the browser can write stays as it is. */
 export const date = (day: Day) => (isDay(day) ? dayFormat.format(new Date(day)) : day);
 
-/** For the pattern of an input: 1234, 1,234.50, $20 or CA$20. */
-export const moneyPattern = String.raw`\s*([A-Z]{0,2}\$)?\d[\d,]*(\.\d{1,2})?\s*`;
+/**
+ * For the pattern of an input: 1234, 1,234.50, $20 or CA$20. A comma has to
+ * separate thousands, because elsewhere people write 1000,50 for 1000.50.
+ */
+export const moneyPattern = String.raw`\s*([A-Z]{0,2}\$)?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?\s*`;
 const moneyText = new RegExp(`^${moneyPattern}$`);
 
 /** Reads money as a person types it, without going through fractions. */

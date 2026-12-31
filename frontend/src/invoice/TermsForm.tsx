@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRulesQuery } from "../api/api";
 import type { Day, Jurisdiction, SalesTaxRule, Terms } from "../api/types";
 import { editable, parseMoney, today } from "../format";
@@ -13,6 +13,8 @@ interface Props {
   error: QueryError | undefined;
   onSubmit: (on: Day, terms: Terms) => unknown;
   onCancel?: () => void;
+  /** Another button. */
+  extra?: ReactNode;
 }
 
 /** What an invoice says. The places and kinds on offer are the ones that have rules. */
