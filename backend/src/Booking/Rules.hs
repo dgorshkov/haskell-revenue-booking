@@ -1,0 +1,199 @@
+-- | Accounting rules as data: one 'RuleSet' per jurisdiction and year.
+--
+-- Nothing here knows about a particular country. The rules themselves live in
+-- @rules/\<jurisdiction\>/\<year\>.json@, so a new year is a new file.
+module Booking.Rules
+  ( -- * Rule sets
+    Jurisdiction (..)
+  , RuleSet (..)
+  , Change (..)
+  , Citation (..)
+  , IncomeRules (..)
+  , Cited (..)
+  , EntityKind (..)
+  , CashAccess (..)
+  , ReceiptsTest (..)
+  , PrepaymentRule (..)
+  , MethodChangeRule (..)
+
+    -- * Sales tax
+  , Region (..)
+  , Category (..)
+  , SalesTaxRule (..)
+  , DecidedBy (..)
+  , RatePeriod (..)
+
+    -- * The rule book
+  , RuleBook
+  , RuleError (..)
+  , ruleBook
+  , checkFileName
+  , rulesFor
+  , yearsCovered
+  , jurisdictions
+  , yearOf
+  ) where
+
+import Booking.Json
+import Booking.Money
+import Data.Aeson (FromJSON, FromJSONKey, ToJSON, ToJSONKey)
+import Data.Foldable (for_, traverse_)
+import Data.List (sortOn)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Text (Text)
+import Data.Text qualified as Text
+import Data.Time (Day, addDays, fromGregorian, toGregorian)
+import Data.Time.Calendar (Year)
+import GHC.Generics (Generic)
+
+newtype Jurisdiction = Jurisdiction Text
+  deriving stock (Show)
+  deriving newtype (Eq, Ord, ToJSON, FromJSON)
+
+-- | Everything that applies in one jurisdiction in one calendar year.
+data RuleSet = RuleSet
+  { jurisdiction :: Jurisdiction
+  , year :: Year
+  , currency :: Text
+  , changes :: [Change]
+  -- ^ What differs from the year before, in words.
+  , income :: IncomeRules
+  , salesTax :: [SalesTaxRule]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain RuleSet
+
+data Change = Change
+  { title :: Text
+  , detail :: Text
+  , citation :: Citation
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Change
+
+data Citation = Citation
+  { label :: Text
+  , url :: Text
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Citation
+
+data IncomeRules = IncomeRules
+  { accrual :: Cited
+  , cashMethod :: Map EntityKind CashAccess
+  -- ^ Who may use the cash method. A kind that is not listed may not.
+  , prepayments :: PrepaymentRule
+  , methodChange :: MethodChangeRule
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain IncomeRules
+
+newtype Cited = Cited {citation :: Citation}
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Cited
+
+data EntityKind = Corporation | Individual
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain EntityKind
+  deriving anyclass (ToJSONKey, FromJSONKey)
+
+data CashAccess
+  = Always Cited
+  | UpTo ReceiptsTest
+  | Never Cited
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Tagged CashAccess
+
+-- | Average receipts over the previous years must not exceed a limit.
+data ReceiptsTest = ReceiptsTest
+  { limit :: Money
+  , averageOverYears :: Int
+  , citation :: Citation
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain ReceiptsTest
+
+data PrepaymentRule = PrepaymentRule
+  { mayDefer :: Bool
+  -- ^ Whether income not yet earned may wait until the following year.
+  , citation :: Citation
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain PrepaymentRule
+
+-- | Over how many years the one-off adjustment for a change of method is spread.
+data MethodChangeRule = MethodChangeRule
+  { increaseOverYears :: Int
+  , decreaseOverYears :: Int
+  , citation :: Citation
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain MethodChangeRule
+
+-- | Where the customer is, as far as sales tax is concerned.
+newtype Region = Region Text
+  deriving stock (Show)
+  deriving newtype (Eq, Ord, ToJSON, FromJSON)
+
+-- | What kind of thing is sold. Open-ended, because rule files define it.
+newtype Category = Category Text
+  deriving stock (Show)
+  deriving newtype (Eq, Ord, ToJSON, FromJSON)
+
+data SalesTaxRule = SalesTaxRule
+  { region :: Region
+  , regionName :: Text
+  , category :: Category
+  , categoryName :: Text
+  , decidedBy :: DecidedBy
+  , rates :: [RatePeriod]
+  , citation :: Citation
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain SalesTaxRule
+
+-- | Which date picks the rate when it changes.
+data DecidedBy = ServiceStart | PaymentDue
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain DecidedBy
+
+-- | A rate and the first and last day it applies.
+data RatePeriod = RatePeriod
+  { from :: Day
+  , to :: Day
+  , basisPoints :: Integer
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain RatePeriod
+
+-- | Rule sets that have been checked, looked up by jurisdiction and year.
+newtype RuleBook = RuleBook (Map (Jurisdiction, Year) RuleSet)
+
+data RuleError
+  = NoRulesFor Jurisdiction Year
+  | TwoRuleSetsFor Jurisdiction Year
+  | FileNameMismatch FilePath
+  | RatesDoNotCoverYear Year Region Category
+  | NoSalesTaxRule Region Category Year
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON) via Tagged RuleError
+
+ruleBook :: [RuleSet] -> Either RuleError RuleBook
+ruleBook = error "not written yet"
+
+-- | A rule file has to be stored under its own jurisdiction and year.
+checkFileName :: FilePath -> FilePath -> RuleSet -> Either RuleError ()
+checkFileName = error "not written yet"
+
+rulesFor :: RuleBook -> Jurisdiction -> Year -> Either RuleError RuleSet
+rulesFor = error "not written yet"
+
+yearsCovered :: RuleBook -> Jurisdiction -> [Year]
+yearsCovered = error "not written yet"
+
+jurisdictions :: RuleBook -> [Jurisdiction]
+jurisdictions = error "not written yet"
+
+yearOf :: Day -> Year
+yearOf d = let (y, _, _) = toGregorian d in y
