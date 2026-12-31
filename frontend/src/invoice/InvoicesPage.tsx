@@ -129,8 +129,8 @@ function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
               <td>{summary.customer}</td>
               <td>{summary.issuedOn ? date(summary.issuedOn) : "–"}</td>
               <td>{summary.dueOn ? date(summary.dueOn) : "–"}</td>
-              <td className="number">{exact(summary.gross)}</td>
-              <td className="number">{summary.outstanding === 0 ? "–" : exact(summary.outstanding)}</td>
+              <td className="number">{summary.number === null ? `${exact(summary.net)} + tax` : exact(summary.gross)}</td>
+              <td className="number">{summary.number === null || summary.outstanding === 0 ? "–" : exact(summary.outstanding)}</td>
               <td>
                 {statuses[summary.status]}
                 {summary.editWaiting && ", change waiting"}
