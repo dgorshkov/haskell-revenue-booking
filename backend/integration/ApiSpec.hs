@@ -48,6 +48,14 @@ spec server book = around (withWorld server book) $ do
     it "can be set up twice without harm" $ \world ->
       withResource world.env.pool (`migrate` "db")
 
+    it "can close its connections without anybody noticing" $ \world -> do
+      let together = forConcurrently [1 .. 6 :: Int] . const
+      void $ together (withResource world.env.pool (\db -> query_ db "select pg_sleep(0.1)::text" :: IO [Only Text]))
+      closed <- withResource world.env.pool $ \db ->
+        query_ db "select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()"
+      closed `shouldBe` replicate 5 (Only True)
+      map fst <$> together (get world "/companies") `shouldReturn` replicate 6 200
+
     it "brings companies from an earlier version up to date" $ \world -> do
       withResource world.env.pool $ \db -> do
         void $ execute_ db "insert into companies (details) values \
@@ -236,6 +244,14 @@ spec server book = around (withWorld server book) $ do
       company <- newCompany world "CashBasis"
       (status', body') <- get world ("/companies/" <> shown company <> "/reports/2025?asIfAlways=barter")
       (status', at ["reason"] body') `shouldBe` (400, "Unreadable")
+
+    it "have the same shape when the request does not fit the address" $ \world -> do
+      let refusal method headers =
+            answer world (srequest (SRequest (setPath defaultRequest {requestMethod = method, requestHeaders = headers} (url "/companies")) "{}"))
+          unreadable status message = (status, object ["reason" .= ("Unreadable" :: Text), "message" .= (message :: Text)])
+      refusal "DELETE" [] `shouldReturn` unreadable 405 "This address cannot be used with DELETE."
+      refusal "POST" [("Content-Type", "text/plain")] `shouldReturn` unreadable 415 "Requests have to be JSON, with the content type application/json."
+      refusal "GET" [("Accept", "text/html")] `shouldReturn` unreadable 406 "Answers are always application/json."
 
     it "refuse a character that cannot be stored, wherever it is" $ \world -> do
       company <- newCompany world "CashBasis"

@@ -19,6 +19,11 @@ describe("the rule book", () => {
     expect(await within(changes).findByRole("link", { name: "Bulletin 56" })).toBeVisible();
   });
 
+  it("says how its sales tax differs from that on the revenue page", async () => {
+    open("/companies/3/rules/2025");
+    expect(await section("Sales tax")).toHaveTextContent("The revenue page counts sales tax in the year of the invoice, less credits.");
+  });
+
   it("says who may use cash, and how income is counted", async () => {
     open("/companies/3/rules/2025");
     const income = await section("Income");

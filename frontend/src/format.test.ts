@@ -33,6 +33,11 @@ it("tells Canadian dollars from those of the US", () => {
   expect(moneyIn("CAD").short(450_000_000)).toBe("CA$4.5M");
 });
 
+it("shows the cents of amounts below one dollar", () => {
+  const { whole } = moneyIn("USD");
+  expect([40, -40, 99, 0, 100, 149].map(whole)).toEqual(["$0.40", "-$0.40", "$0.99", "$0", "$1", "$1"]);
+});
+
 it("leaves the currency out while it is not known", () => {
   expect(moneyIn(undefined).exact(123_450)).toBe("1,234.50");
 });
