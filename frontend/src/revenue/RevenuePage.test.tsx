@@ -1,5 +1,5 @@
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { report2025 } from "../test/examples";
 import { address, open, section } from "../test/open";
 
@@ -91,7 +91,7 @@ describe("the revenue page", () => {
 
   it("shows the report as it stood on an earlier date", async () => {
     const { user } = open("/companies/3/revenue/2025", {
-      "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59Z": {
+      "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.000Z": {
         ...report2025,
         totals: { ...report2025.totals, revenue: 990_000 },
       },
@@ -104,7 +104,7 @@ describe("the revenue page", () => {
   });
 
   it("keeps the earlier date when the year or the company changes", async () => {
-    const at = "?asOf=2025-06-30T23%3A59%3A59Z";
+    const at = "?asOf=2025-06-30T23%3A59%3A59.000Z";
     const { user } = open("/companies/3/revenue/2025?asOf=2025-06-30", {
       [`/companies/3/reports/2025${at}`]: report2025,
       [`/companies/3/reports/2024${at}`]: { ...report2025, year: 2024 },
@@ -116,6 +116,14 @@ describe("the revenue page", () => {
     expect(address()).toBe("/companies/3/revenue/2024?asOf=2025-06-30");
     await user.selectOptions(screen.getByLabelText("Company"), "Fernhill Design");
     expect(address()).toBe("/companies/1/revenue/2024?asOf=2025-06-30");
+  });
+
+  it("counts what was entered until midnight on the person's own clock", async () => {
+    vi.stubEnv("TZ", "America/Vancouver");
+    open("/companies/3/revenue/2025?asOf=2025-06-30", {
+      "/companies/3/reports/2025?asOf=2025-07-01T06%3A59%3A59.000Z": { ...report2025, totals: { ...report2025.totals, revenue: 990_000 } },
+    });
+    expect(await screen.findByText("$9,900")).toBeVisible();
   });
 
   it("ignores an earlier date that is not a date", async () => {

@@ -16,11 +16,11 @@ interface Props {
 }
 
 /** What an invoice says. The places and kinds on offer are the ones that have rules. */
-export function TermsForm({ jurisdiction, ...props }: Props) {
+export function TermsForm({ jurisdiction, busy, ...props }: Props) {
   const rules = useRulesQuery(jurisdiction);
   if (rules.error) return <Trouble error={rules.error} retry={rules.refetch} />;
   const known = rules.data?.at(-1)?.salesTax;
-  return known ? <Fields known={known} {...props} /> : <Loading />;
+  return known ? <Fields known={known} busy={busy || rules.isFetching} {...props} /> : <Loading />;
 }
 
 interface LineInput {
@@ -44,6 +44,9 @@ function Fields({ known, terms, onSubmit, ...form }: Omit<Props, "jurisdiction">
   const [lines, setLines] = useState<LineInput[]>(
     terms?.lines.map((line, key) => ({ key, description: line.description, category: line.category, price: editable(line.net) })) ?? [newLine(0)],
   );
+  // What was chosen may not be on offer, because the company can change to one in another country.
+  const offered = (options: Map<string, string>, chosen: string) => (options.has(chosen) ? chosen : ([...options.keys()][0] ?? ""));
+  const place = offered(places, region);
   const setLine = (key: number, change: Partial<LineInput>) => {
     setLines(lines.map((line) => (line.key === key ? { ...line, ...change } : line)));
   };
@@ -51,17 +54,17 @@ function Fields({ known, terms, onSubmit, ...form }: Omit<Props, "jurisdiction">
   const submit = () => {
     const read = lines.flatMap(({ description, category, price }) => {
       const net = parseMoney(price);
-      return net === undefined ? [] : [{ description, category, net }];
+      return net === undefined ? [] : [{ description, category: offered(kinds, category), net }];
     });
     if (read.length < lines.length) return;
-    return onSubmit(on, { customer: { name: customer, region }, work: { from, to }, lines: read, paymentDays: Number(paymentDays) });
+    return onSubmit(on, { customer: { name: customer, region: place }, work: { from, to }, lines: read, paymentDays: Number(paymentDays) });
   };
 
   return (
     <Form {...form} onSubmit={submit}>
       <div className="fields">
         <TextField label="Customer" value={customer} change={setCustomer} />
-        <Choice label="Place" options={places} value={region} change={setRegion} />
+        <Choice label="Place" options={places} value={place} change={setRegion} />
         <DayField label="Work starts" later value={from} change={setFrom} />
         <DayField label="Work ends" later value={to} change={setTo} />
         <Field label="Days to pay">
@@ -73,7 +76,7 @@ function Fields({ known, terms, onSubmit, ...form }: Omit<Props, "jurisdiction">
         <fieldset key={line.key} className="fields">
           <legend>Line {index + 1}</legend>
           <TextField label="Description" value={line.description} change={(description) => { setLine(line.key, { description }); }} />
-          <Choice label="Kind" options={kinds} value={line.category} change={(category) => { setLine(line.key, { category }); }} />
+          <Choice label="Kind" options={kinds} value={offered(kinds, line.category)} change={(category) => { setLine(line.key, { category }); }} />
           <MoneyField label="Price without tax" value={line.price} change={(price) => { setLine(line.key, { price }); }} />
           {lines.length > 1 && (
             <button type="button" aria-label={`Remove line ${index + 1}`} onClick={() => { setLines(lines.filter((other) => other !== line)); }}>

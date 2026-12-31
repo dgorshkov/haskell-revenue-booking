@@ -194,6 +194,22 @@ spec server book = around (withWorld server book) $ do
       refusedDraft (work "2025-01-05" 1000000000001)
         `shouldReturn` (422, refused "An invoice can come to at most 10,000,000,000.00 without tax.")
 
+    it "accept the day it already is somewhere on earth, and no later one" $ \world -> do
+      company <- newCompany world "CashBasis"
+      writeIORef world.clock (UTCTime (fromGregorian 2026 12 31) (hours 11.5)) -- Half an hour into the new year in Auckland.
+      let status on = fst <$> post world ("/companies/" <> shown company <> "/invoices") (object ["on" .= (on :: Text), "terms" .= work "2025-01-05" 1000])
+      mapM status ["2027-01-01", "2027-01-02"] `shouldReturn` [201, 422]
+
+    it "call an invoice overdue once the day it was due is over everywhere" $ \world -> do
+      company <- newCompany world "CashBasis"
+      invoice <- newInvoice world company "2026-12-01" (work "2026-12-01" 1000)
+      void (issue world invoice 1 "2026-12-01")
+      let statusAt time = do
+            writeIORef world.clock time
+            at ["summary", "status"] . snd <$> get world ("/invoices/" <> shown invoice)
+      statusAt (UTCTime (fromGregorian 2027 1 1) (hours 2.5)) `shouldReturn` "Unpaid" -- December 31 in Vancouver.
+      statusAt (UTCTime (fromGregorian 2027 1 1) (hours 12)) `shouldReturn` "Overdue"
+
     it "say when something does not exist" $ \world -> do
       (status, body) <- get world "/invoices/999"
       (status, at ["reason"] body) `shouldBe` (404, "NotFound")
@@ -221,7 +237,7 @@ spec server book = around (withWorld server book) $ do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world invoice 1 "2025-01-05")
-      writeIORef world.clock (noonOn 2027 1 1)
+      writeIORef world.clock (morningOf 2027 1 1)
       void (pay world invoice 2 "2025-02-10" 100000)
       let sales options = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> options)
       sales "" `shouldReturn` Number 100000
@@ -251,7 +267,7 @@ withWorld server book run = do
   let onServer statement = bracket (connectPostgreSQL (Bytes.pack server)) close (\db -> void (execute_ db (fromString statement)))
       connectToTest = connectPostgreSQL (databaseUrl name)
   bracket_ (onServer ("create database " <> name)) (onServer ("drop database " <> name <> " with (force)")) $ do
-    clock <- newIORef (noonOn 2026 12 31)
+    clock <- newIORef (morningOf 2026 12 31)
     bracket (newPool (defaultPoolConfig connectToTest close 30 8)) destroyAllResources $ \pool -> do
       withResource pool (`migrate` "db")
       run World {env = Env {pool, book, now = readIORef clock}, clock}
@@ -259,8 +275,11 @@ withWorld server book run = do
   -- The same server, another database.
   databaseUrl name = Bytes.pack (reverse (drop 1 (dropWhile (/= '/') (reverse server))) <> "/" <> name)
 
-noonOn :: Integer -> Int -> Int -> UTCTime
-noonOn y m d = UTCTime (fromGregorian y m d) (12 * 60 * 60)
+morningOf :: Integer -> Int -> Int -> UTCTime
+morningOf y m d = UTCTime (fromGregorian y m d) (hours 9)
+
+hours :: Rational -> DiffTime
+hours = fromRational . (* 3600)
 
 -- Requests
 

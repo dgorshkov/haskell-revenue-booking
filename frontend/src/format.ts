@@ -37,8 +37,17 @@ export function parseMoney(text: string): Money | undefined {
 /** Money as text that can be edited. */
 export const editable = (money: Money) => (money / 100).toFixed(2);
 
-export const today = (): Day => new Date().toISOString().slice(0, 10);
-export const thisYear = () => new Date().getUTCFullYear();
+const twoDigits = (part: number) => String(part).padStart(2, "0");
+
+/** The day on the person's own clock. */
+export const today = (): Day => {
+  const now = new Date();
+  return [now.getFullYear(), twoDigits(now.getMonth() + 1), twoDigits(now.getDate())].join("-");
+};
+export const thisYear = () => new Date().getFullYear();
+
+/** The moment a day ends on the person's own clock. */
+export const endOf = (day: Day) => new Date(`${day}T23:59:59`).toISOString();
 
 export const monthName = (month: number) => monthFormat.format(new Date(Date.UTC(2000, month - 1)));
 

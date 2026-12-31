@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { date, moneyIn, parseMoney, percent } from "./format";
+import { expect, it, vi } from "vitest";
+import { date, moneyIn, parseMoney, percent, thisYear, today } from "./format";
 
 it.each([
   ["1234.5", 123_450],
@@ -39,4 +39,14 @@ it("leaves the currency out while it is not known", () => {
 it("shows a date that the browser cannot write as it is", () => {
   expect(date("2025-02-23")).toBe("Feb 23, 2025");
   expect(date("2739932-01-05")).toBe("2739932-01-05");
+});
+
+it.each([
+  ["America/Vancouver", "2027-01-01T02:30:00Z", "2026-12-31", 2026],
+  ["Pacific/Auckland", "2026-12-31T11:30:00Z", "2027-01-01", 2027],
+])("takes today from the clock of a person in %s", (zone, now, day, year) => {
+  vi.stubEnv("TZ", zone);
+  vi.setSystemTime(new Date(now));
+  expect(today()).toBe(day);
+  expect(thisYear()).toBe(year);
 });
