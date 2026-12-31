@@ -4,9 +4,10 @@ import Booking.Invoice
 import Booking.Json ()
 import Booking.Money
 import Booking.Rules
-import Data.Aeson (eitherDecode, encode)
+import Data.Aeson (eitherDecode, encode, object, (.=))
 import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Text (Text)
 import Gen
 import Test.Hspec
 import Test.QuickCheck hiding (replay)
@@ -112,6 +113,21 @@ spec = do
         `shouldBe` Left WorkEndsBeforeItStarts
 
   describe "stored events" $ do
+    it "can still be read when they were stored with one tax per line" $ do
+      let issuedTerms = terms (day 2025 11 1) (dollars 1000)
+          source = Citation "WAC" ""
+          stored =
+            object
+              [ "type" .= ("Reissued" :: Text)
+              , "value"
+                  .= object
+                    [ "terms" .= issuedTerms
+                    , "taxes" .= [object ["basisPoints" .= (650 :: Int), "amount" .= (6500 :: Int), "decidedOn" .= day 2025 11 1, "citation" .= source]]
+                    ]
+              ]
+          oneTax = LineTax {name = "Sales tax", basisPoints = 650, amount = dollars 65, decidedOn = day 2025 11 1, citation = source}
+      eitherDecode (encode stored) `shouldBe` Right (Reissued ReissuedAs {terms = issuedTerms, taxes = [LineTaxes [oneTax]]})
+
     it "survive a round trip through JSON" $
       forAll genLife $ \events -> eitherDecode (encode events) === Right events
 

@@ -5,6 +5,7 @@ import Booking.Money
 import Booking.Rules
 import Booking.SalesTax
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time (Day)
 import Gen
@@ -38,12 +39,43 @@ spec book = do
 
   describe "the amount" $ do
     it "is worked out line by line, each with its own rate" $
-      fmap (map (.amount)) (salesTaxFor book us (day 2025 11 1) twoLines)
+      fmap (map (totalTax . pure)) (salesTaxFor book us (day 2025 11 1) twoLines)
         `shouldBe` Right [Money 6500, Money 65]
 
     it "is zero for a line that is known to be untaxed" $
-      fmap (map (.amount)) (salesTaxFor book us (day 2025 2 1) (invoiceIn "CA" "software" (day 2025 2 1)))
+      fmap (map (totalTax . pure)) (salesTaxFor book us (day 2025 2 1) (invoiceIn "CA" "software" (day 2025 2 1)))
         `shouldBe` Right [mempty]
+
+  describe "several taxes on one line" $ do
+    let rules = [taxRule "Federal" 500, taxRule "Provincial" 997.5]
+    it "are each worked out on the price without tax, and rounded by themselves" $ do
+      fmap (map amounts) (taxesUnder rules (day 2025 5 1) (invoiceIn "CA" "software" (day 2025 5 1)))
+        `shouldBe` Right [[("Federal", dollars 5), ("Provincial", Money 998)]]
+      fmap (map amounts) (taxesUnder rules (day 2025 5 1) (terms (day 2025 5 1) (dollars 1000)))
+        `shouldBe` Right [[("Federal", dollars 50), ("Provincial", Money 9975)]]
+
+    it "can go by different dates" $ do
+      let fromJuly = [RatePeriod (day 2025 1 1) (day 2025 6 30) 0, RatePeriod (day 2025 7 1) (day 2025 12 31) 700]
+          mixed = [taxRule "Federal" 500, (taxRule "Provincial" 0) {decidedBy = ServiceStart, rates = fromJuly}]
+          taxed issuedOn start = map amounts <$> taxesUnder mixed issuedOn (invoiceIn "CA" "software" start)
+      taxed (day 2025 7 5) (day 2025 6 30) `shouldBe` Right [[("Federal", dollars 5), ("Provincial", mempty)]]
+      taxed (day 2025 6 20) (day 2025 7 1) `shouldBe` Right [[("Federal", dollars 5), ("Provincial", dollars 7)]]
+
+  describe "decided by the date of the invoice" $ do
+    let fromApril = [RatePeriod (day 2025 1 1) (day 2025 3 31) 1500, RatePeriod (day 2025 4 1) (day 2025 12 31) 1400]
+        rules = [(taxRule "Harmonized" 0) {rates = fromApril}]
+        rateOn issuedOn = map (map (.basisPoints) . taxesOf) <$> taxesUnder rules issuedOn (invoiceIn "CA" "software" (day 2025 6 1)) {paymentDays = 30}
+    it "changes with the invoice of the first new day, whatever the service and due dates" $ do
+      rateOn (day 2025 3 31) `shouldBe` Right [[1500]]
+      rateOn (day 2025 4 1) `shouldBe` Right [[1400]]
+
+    it "keeps the rate of the original invoice when it is issued again" $ do
+      let world = (testContext (day 2030 1 1)) {taxOn = salesTaxFor (bookWith rules) us}
+          before = invoiceIn "CA" "software" (day 2025 6 1)
+          story = [(day 2025 3 31, SaveDraft before), (day 2025 3 31, Issue), (day 2025 4 10, Edit before {lines = Line "Work" software (dollars 200) :| []}), (day 2025 4 10, Reissue)]
+      case run world story of
+        Right (Live i) -> tax i `shouldBe` dollars 30
+        other -> expectationFailure (show other)
 
   describe "missing rules" $ do
     it "are an error for an unknown place or product" $ do
@@ -56,9 +88,17 @@ spec book = do
       rateFor "CA" "software" (day 2031 1 1) (day 2031 1 1) `shouldBe` Left (NoRulesFor us 2031)
  where
   -- The rate for a service that starts on one day and is due for payment on another.
-  rateFor :: Text -> Text -> Day -> Day -> Either RuleError Integer
+  rateFor :: Text -> Text -> Day -> Day -> Either RuleError Scientific
   rateFor region category start due =
-    sum . map (.basisPoints) <$> salesTaxFor book us due (invoiceIn region category start) {paymentDays = 0}
+    sum . map (.basisPoints) . concatMap taxesOf <$> salesTaxFor book us due (invoiceIn region category start) {paymentDays = 0}
+
+  taxesOf (LineTaxes taxes) = taxes
+  amounts (LineTaxes taxes) = [(t.name, t.amount) | t <- taxes]
+
+  taxesUnder rules = salesTaxFor (bookWith rules) us
+  bookWith rules = either (error . show) id $ do
+    r <- rulesFor book us 2025
+    ruleBook [r {salesTax = rules}]
 
   invoiceIn region category start =
     (terms start (dollars 100))

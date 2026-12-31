@@ -57,6 +57,7 @@ library
     , postgresql-simple
     , random
     , resource-pool
+    , scientific
     , servant-server
     , transformers
     , text
@@ -82,6 +83,7 @@ executable typescript
   build-depends:
     , aeson-typescript
     , revenue-booking
+    , scientific
 
 test-suite spec
   import:         shared
@@ -108,6 +110,7 @@ test-suite spec
     , hspec
     , QuickCheck
     , revenue-booking
+    , scientific
     , text
 
 -- Needs Postgres: set TEST_DATABASE_URL to a server where databases can be created.

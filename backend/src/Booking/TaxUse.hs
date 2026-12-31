@@ -12,6 +12,7 @@ import Booking.Report (InvoiceId)
 import Booking.Rules
 import Data.Aeson (ToJSON)
 import Data.Foldable (toList)
+import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time (Day)
 import GHC.Generics (Generic)
@@ -26,14 +27,14 @@ data RuleUse = RuleUse
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain RuleUse
 
--- | One line of an invoice, with the rate that the rule gave it.
+-- | One line of an invoice, with the tax that the rule put on it.
 data TaxedLine = TaxedLine
   { invoice :: InvoiceId
   , number :: InvoiceNumber
   , customer :: Text
   , decidedOn :: Day
   , net :: Money
-  , basisPoints :: Integer
+  , basisPoints :: Scientific
   , tax :: Money
   }
   deriving stock (Eq, Show, Generic)
@@ -50,7 +51,8 @@ usesOfSalesTax rules invoices = map use rules.salesTax
   decidedThisYear =
     [ (i.terms.customer.region, line.category, taxedLine key i line tax)
     | (key, i) <- invoices
-    , (line, tax) <- zip (toList i.terms.lines) i.taxes
+    , (line, LineTaxes taxes) <- zip (toList i.terms.lines) i.taxes
+    , tax <- taxes
     , yearOf tax.decidedOn == rules.year
     ]
 

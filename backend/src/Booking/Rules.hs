@@ -51,6 +51,7 @@ import Data.Foldable (for_, traverse_)
 import Data.List (sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day, addDays, fromGregorian, toGregorian)
@@ -171,8 +172,11 @@ newtype Category = Category Text
   deriving stock (Show)
   deriving newtype (Eq, Ord, ToJSON, FromJSON)
 
+-- | One tax on one kind of product in one place. Several can apply to the same line.
 data SalesTaxRule = SalesTaxRule
-  { region :: Region
+  { name :: Text
+  -- ^ What the tax is called on an invoice.
+  , region :: Region
   , regionName :: Text
   , category :: Category
   , categoryName :: Text
@@ -184,7 +188,7 @@ data SalesTaxRule = SalesTaxRule
   deriving (ToJSON, FromJSON) via Plain SalesTaxRule
 
 -- | Which date picks the rate when it changes.
-data DecidedBy = ServiceStart | PaymentDue
+data DecidedBy = ServiceStart | PaymentDue | InvoiceDate
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain DecidedBy
 
@@ -192,7 +196,8 @@ data DecidedBy = ServiceStart | PaymentDue
 data RatePeriod = RatePeriod
   { from :: Day
   , to :: Day
-  , basisPoints :: Integer
+  , basisPoints :: Scientific
+  -- ^ Hundredths of a percent. Some rates have a fraction of one, like 997.5.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain RatePeriod
@@ -204,6 +209,7 @@ data RuleError
   = NoRulesFor Jurisdiction Year
   | TwoRuleSetsFor Jurisdiction Year
   | FileNameMismatch FilePath
+  | SameTaxTwice Year Region Category Text
   | RatesDoNotCoverYear Year Region Category
   | NoSalesTaxRule Region Category Year
   | NoMethodChangeRule Jurisdiction Year

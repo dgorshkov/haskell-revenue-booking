@@ -13,7 +13,7 @@ import Data.Time (Day)
 --
 -- A place and product without a rule is an error. An invoice that is known to be
 -- untaxed has a rule that says 0%.
-salesTaxFor :: RuleBook -> Jurisdiction -> Day -> Terms -> Either RuleError [LineTax]
+salesTaxFor :: RuleBook -> Jurisdiction -> Day -> Terms -> Either RuleError [LineTaxes]
 salesTaxFor book place issuedOn terms = traverse taxOnLine (toList terms.lines)
  where
   taxOnLine line = do
@@ -22,17 +22,21 @@ salesTaxFor book place issuedOn terms = traverse taxOnLine (toList terms.lines)
     let decidedOn = case rule.decidedBy of
           ServiceStart -> workStarts terms
           PaymentDue -> dueOn issuedOn terms
+          InvoiceDate -> workStarts terms
     ruleThen <- ruleOn decidedOn line.category
     period <-
       maybe (Left (missing decidedOn line.category)) Right $
         find (\p -> p.from <= decidedOn && decidedOn <= p.to) ruleThen.rates
-    pure
-      LineTax
-        { basisPoints = period.basisPoints
-        , amount = share (fromInteger period.basisPoints / 10000) line.net
-        , decidedOn
-        , citation = ruleThen.citation
-        }
+    pure $
+      LineTaxes
+        [ LineTax
+            { name = ruleThen.name
+            , basisPoints = period.basisPoints
+            , amount = share (toRational period.basisPoints / 10000) line.net
+            , decidedOn
+            , citation = ruleThen.citation
+            }
+        ]
 
   ruleOn date category = do
     rules <- rulesFor book place (yearOf date)
