@@ -40,7 +40,7 @@ spec book = do
 
   -- Issued under the real rules, unlike the invoices from 'Gen'.
   issued :: Day -> Terms -> LiveInvoice
-  issued on t = case run context [(on, SaveDraft t), (on, Issue)] of
+  issued on t = case run realRules [(on, SaveDraft t), (on, Issue)] of
     Right (Live i) -> i
     other -> error (show other)
-  context = (testContext (day 2030 1 1)) {taxOn = salesTaxFor book us}
+  realRules = (testContext (day 2030 1 1)) {taxOn = salesTaxFor book us}
