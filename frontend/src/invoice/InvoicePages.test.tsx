@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { InvoiceDetail } from "../api/types";
-import { draft, invoice70, unpaid } from "../test/examples";
+import { canadianRules2025, draft, invoice70, rules2025, unpaid } from "../test/examples";
 import { refusal } from "../test/fakeApi";
 import { address, open, section } from "../test/open";
 
@@ -13,6 +13,13 @@ const listed = () =>
 
 const setDate = (label: string, value: string) => {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
+
+/** Rules for Canada with a single place, Ontario. */
+const inOntario = {
+  "/rules/CA": [
+    { ...canadianRules2025, salesTax: rules2025.salesTax.slice(0, 1).map((rule) => ({ ...rule, region: "ON", regionName: "Ontario" })) },
+  ],
 };
 
 describe("the list of invoices", () => {
@@ -55,7 +62,10 @@ describe("the list of invoices", () => {
     await user.type(screen.getByLabelText("Number of invoices"), "40");
     await user.click(screen.getByRole("button", { name: "Generate" }));
     expect(await screen.findByText("40 invoices were added.")).toBeVisible();
-    expect(api.sent).toEqual([
+    api.answers["POST /companies/3/sample-years"] = { added: 1 };
+    await user.click(screen.getByRole("button", { name: "Generate" }));
+    expect(await screen.findByText("1 invoice was added.")).toBeVisible();
+    expect(api.sent.slice(0, 1)).toEqual([
       {
         to: "POST /companies/3/sample-years",
         body: { year: 2025, business: "Subscriptions", sales: 50_000_000, invoices: 40, seed: expect.any(Number) as number },
@@ -100,6 +110,22 @@ describe("a new invoice", () => {
     ]);
   });
 
+  it("saves the place on the screen after a switch to a company in another country", async () => {
+    const { api, user } = open("/companies/3/invoices/new", { ...inOntario, "POST /companies/4/invoices": draft });
+    await user.type(await screen.findByLabelText("Customer"), "Fable Toys");
+    await user.selectOptions(screen.getByLabelText("Place"), "Washington");
+    await user.selectOptions(screen.getByLabelText("Company"), "Tamarack Software");
+    expect(await screen.findByRole("option", { name: "Ontario" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Place")).toHaveDisplayValue("Ontario");
+    await user.type(screen.getByLabelText("Description"), "Plan");
+    await user.type(screen.getByLabelText("Price without tax"), "100");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByRole("heading", { name: "Draft invoice" })).toBeVisible();
+    expect(api.sent).toMatchObject([
+      { to: "POST /companies/4/invoices", body: { terms: { customer: { name: "Fable Toys", region: "ON" }, lines: [{ category: "software" }] } } },
+    ]);
+  });
+
   it("is not sent while a price cannot be read", async () => {
     const { api, user } = open("/companies/3/invoices/new");
     await user.type(await screen.findByLabelText("Customer"), "Fable Toys");
@@ -112,6 +138,15 @@ describe("a new invoice", () => {
 });
 
 describe("an invoice", () => {
+  it("that was saved with a place from another country is corrected by saving it again", async () => {
+    const wrong = { ...draft, company: 4 };
+    const { api, user } = open("/invoices/72", { ...inOntario, "/invoices/72": wrong, "PUT /invoices/72/draft": { ...wrong, version: 2 } });
+    await user.click(await screen.findByRole("button", { name: "Change" }));
+    expect(await screen.findByLabelText("Place")).toHaveDisplayValue("Ontario");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(api.sent).toMatchObject([{ body: { terms: { customer: { region: "ON" } } } }]);
+  });
+
   it("shows what was sold, the tax with its source, and what happened", async () => {
     open("/invoices/70");
     const sold = await section("What was sold");
