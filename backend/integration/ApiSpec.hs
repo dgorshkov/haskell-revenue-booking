@@ -25,7 +25,7 @@ import Data.Text.Encoding (encodeUtf8)
 import Data.Time
 import Database.PostgreSQL.Simple
 import Network.HTTP.Types (Method, methodPost, methodPut, statusCode)
-import Network.Wai (requestHeaders, requestMethod)
+import Network.Wai (RequestBodyLength (..), requestBodyLength, requestHeaders, requestMethod)
 import Network.Wai.Test
 import Test.Hspec
 
@@ -251,6 +251,17 @@ spec server book = around (withWorld server book) $ do
       change world invoice "void" 2 "2025-01-08" ["reason" .= ("\0" :: Text)] `shouldReturn` unreadable
       -- These characters look like it when they are written down.
       saveDraft world invoice 2 "2025-01-08" (withCustomer "\\u0000 \t é 🎉") >>= (`shouldBe` 200) . fst
+
+    it "refuse more than a megabyte before reading it" $ \world -> do
+      let sized path headers bytes =
+            answer world . srequest $
+              SRequest
+                (setPath defaultRequest {requestMethod = methodPost, requestHeaders = headers, requestBodyLength = KnownLength (fromIntegral (Lazy.length bytes))} (url path))
+                bytes
+          json = [("Content-Type", "application/json")]
+      sized "/companies" json (encode (Text.replicate 1100000 "x"))
+        `shouldReturn` (413, object ["reason" .= ("Unreadable" :: Text), "message" .= ("A request can have at most 1 MB." :: Text)])
+      fst <$> sized "/companies" json (encode (companyWith "CashBasis" 2020)) `shouldReturn` 201
 
   describe "reports" $ do
     it "follow the company's method, and compare with the other one" $ \world -> do

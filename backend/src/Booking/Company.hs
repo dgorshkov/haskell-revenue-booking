@@ -9,11 +9,11 @@ module Booking.Company
 
 import Booking.Json
 import Booking.Rules
+import Booking.Texts
 import Control.Monad (void, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
 import Data.Text (Text)
-import Data.Text qualified as Text
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 import Web.HttpApiData (FromHttpApiData (..))
@@ -48,10 +48,11 @@ instance FromHttpApiData Basis where
     "accrual" -> Right AccrualBasis
     other -> Left ("expected cash or accrual, not " <> other)
 
-data CompanyError = NameMissing | NoRulesToStartWith RuleError
+data CompanyError = NameMissing | CompanyTextTooLong Int | NoRulesToStartWith RuleError
   deriving stock (Eq, Show)
 
 checkCompany :: RuleBook -> Company -> Either CompanyError ()
 checkCompany book company = do
-  when (Text.null (Text.strip company.name)) $ Left NameMissing
+  when (blank company.name) $ Left NameMissing
+  when (tooLong company.name || tooLong company.about) $ Left (CompanyTextTooLong mostCharacters)
   first NoRulesToStartWith (void (rulesFor book company.jurisdiction company.startedIn))

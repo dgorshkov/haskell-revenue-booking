@@ -42,6 +42,7 @@ module Booking.Invoice
   , Context (..)
   , InvoiceError (..)
   , mostPerInvoice
+  , mostLines
   , decide
   , Action (..)
   , possibleActions
@@ -50,10 +51,12 @@ module Booking.Invoice
 import Booking.Json
 import Booking.Money
 import Booking.Rules
+import Booking.Texts
 import Control.Monad (foldM, when)
 import Data.Aeson (FromJSON (..), ToJSON, Value (..))
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Bifunctor (first)
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (isJust)
 import Data.Scientific (Scientific)
@@ -195,6 +198,8 @@ data LiveInvoice = LiveInvoice
   { number :: InvoiceNumber
   , issuedOn :: Day
   , revision :: Int
+  , versionOn :: Day
+  -- ^ The day the latest version was issued.
   , terms :: Terms
   , taxes :: [LineTaxes]
   , pendingEdit :: Maybe (Dated Terms)
@@ -242,6 +247,7 @@ apply invoice r = case (invoice, r.event) of
         { number = as.number
         , issuedOn = r.on
         , revision = 1
+        , versionOn = r.on
         , terms = as.terms
         , taxes = as.taxes
         , pendingEdit = Nothing
@@ -251,10 +257,10 @@ apply invoice r = case (invoice, r.event) of
   (Live i, Edited terms) -> Just (Live i {pendingEdit = Just (Dated r.on terms)})
   (Live i, EditDiscarded) -> Just (Live i {pendingEdit = Nothing})
   (Live i, Reissued as) ->
-    Just (Live i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, revision = i.revision + 1})
+    Just (Live i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, revision = i.revision + 1, versionOn = r.on})
   (Live i, PaymentReceived amount) -> Just (Live i {payments = i.payments <> [Dated r.on amount]})
   (Live i, Credited credit) -> Just (Live i {credits = i.credits <> [Dated r.on credit.amount]})
-  (Live i, Voided _) -> Just (Void i)
+  (Live i, Voided _) -> Just (Void i {pendingEdit = Nothing})
   _ -> Nothing
 
 data Command
@@ -294,6 +300,7 @@ data InvoiceError
   | InTheFuture Day
   | BeforeIssueDate Day
   | BeforeItWasSaved Day
+  | BeforeLatestVersion Day
   | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
@@ -302,6 +309,10 @@ data InvoiceError
   | TotalTooHigh Money
   | CustomerMissing
   | DescriptionMissing
+  | ReasonMissing
+  | -- | More characters than this.
+    TextTooLong Int
+  | TooManyLines Int
   | RulesMissing RuleError
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Tagged InvoiceError
@@ -332,7 +343,9 @@ decide context on command current = do
       accept on terms
       case current of
         Nothing -> Right (Drafted terms)
-        Just (Draft _) -> Right (Saved terms)
+        Just (Draft saved)
+          | saved == Dated on terms -> Left NothingChanged
+          | otherwise -> Right (Saved terms)
         Just _ -> Left NotADraft
     Issue -> case current of
       Nothing -> Left NoInvoiceYet
@@ -344,6 +357,7 @@ decide context on command current = do
       Just _ -> Left NotADraft
     Edit terms -> do
       invoice <- live
+      notBeforeVersion invoice
       accept invoice.issuedOn terms
       let asTheCustomerHasIt = terms == invoice.terms
       case invoice.pendingEdit of
@@ -372,10 +386,14 @@ decide context on command current = do
       Right (PaymentReceived amount)
     GiveCredit credit -> do
       invoice <- live
+      checkReason credit.reason
       checkSettlement invoice credit.amount
       Right (Credited credit)
     VoidInvoice reason -> do
       invoice <- live
+      checkReason reason
+      notBeforeVersion invoice
+      for_ invoice.pendingEdit $ \edit -> notBefore edit.on
       when (settled invoice /= mempty) $ Left AlreadySettledInPart
       Right (Voided reason)
  where
@@ -387,6 +405,9 @@ decide context on command current = do
     when (max terms.work.to (dueOn issued terms) > latest) $ Left (TooFarAhead latest)
 
   notBefore saved = when (on < saved) $ Left (BeforeItWasSaved saved)
+
+  notBeforeVersion invoice =
+    when (on < invoice.versionOn) $ Left (BeforeLatestVersion invoice.versionOn)
 
   latest = addGregorianYearsClip 10 context.today
 
@@ -405,6 +426,10 @@ decide context on command current = do
     when (amount <= mempty) $ Left AmountNotPositive
     when (amount > outstanding invoice) $ Left (MoreThanOutstanding (outstanding invoice))
 
+-- | The most lines on one invoice.
+mostLines :: Int
+mostLines = 100
+
 -- | The most that one invoice can come to, without tax.
 mostPerInvoice :: Money
 mostPerInvoice = Money 1000000000000
@@ -415,7 +440,13 @@ checkTerms terms = do
   when (terms.work.to < terms.work.from) $ Left WorkEndsBeforeItStarts
   when (terms.paymentDays < 0) $ Left PaymentDaysNegative
   when (netTotal terms > mostPerInvoice) $ Left (TotalTooHigh mostPerInvoice)
+  when (length terms.lines > mostLines) $ Left (TooManyLines mostLines)
   when (blank terms.customer.name) $ Left CustomerMissing
   when (any (blank . (.description)) terms.lines) $ Left DescriptionMissing
- where
-  blank = Text.null . Text.strip
+  when (tooLong terms.customer.name || any (tooLong . (.description)) terms.lines) $
+    Left (TextTooLong mostCharacters)
+
+checkReason :: Text -> Either InvoiceError ()
+checkReason reason = do
+  when (blank reason) $ Left ReasonMissing
+  when (tooLong reason) $ Left (TextTooLong mostCharacters)

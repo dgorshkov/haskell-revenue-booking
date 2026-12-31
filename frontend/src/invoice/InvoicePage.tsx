@@ -56,6 +56,7 @@ const priceOf = (terms: Terms) => terms.lines.reduce((total, line) => total + li
 
 function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceDetail }) {
   const { exact } = useMoney();
+  const isDraft = summary.number === null;
   return (
     <Section title="What was sold">
       <p className="quiet">
@@ -84,15 +85,23 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
             <tr>
               <th scope="row">Total</th>
               <td className="number">{exact(summary.net)}</td>
-              <td colSpan={2} />
-              <td className="number">{exact(summary.tax)}</td>
-              <td />
+              {isDraft ? (
+                <td colSpan={4} />
+              ) : (
+                <>
+                  <td colSpan={2} />
+                  <td className="number">{exact(summary.tax)}</td>
+                  <td />
+                </>
+              )}
             </tr>
           </tfoot>
         </table>
       </div>
       <p>
-        With tax: {exact(summary.gross)}. Left to settle: {exact(summary.outstanding)}.
+        {isDraft
+          ? `Without tax: ${exact(summary.net)}. Tax is added when the invoice is issued.`
+          : `With tax: ${exact(summary.gross)}. Left to settle: ${exact(summary.outstanding)}.`}
       </p>
     </Section>
   );

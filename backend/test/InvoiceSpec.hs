@@ -8,6 +8,7 @@ import Data.Aeson (eitherDecode, encode, object, (.=))
 import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
+import Data.Text qualified as Text
 import Gen
 import Test.Hspec
 import Test.QuickCheck hiding (replay)
@@ -71,6 +72,17 @@ spec = do
       history (changedOn (day 2025 1 11) <> [dropIt]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
       history (changedOn (day 2025 1 11) <> [(day 2025 1 10, Edit bigger), reissue]) `shouldSatisfy` isRight
 
+  describe "the day of the latest version" $ do
+    it "is the first on which the next change can be saved, or the invoice voided" $ do
+      let twice = [saveDraft basic, issue, edit bigger, reissue]
+      history (twice <> [(day 2025 1 9, Edit basic)]) `shouldBe` Left (BeforeLatestVersion (day 2025 1 10))
+      history (twice <> [(day 2025 1 9, VoidInvoice "twice")]) `shouldBe` Left (BeforeLatestVersion (day 2025 1 10))
+      history (twice <> [(day 2025 1 10, Edit basic), reissue]) `shouldSatisfy` isRight
+
+    it "does not hold back payments and credits, which are often entered late" $ do
+      history [saveDraft basic, issue, edit bigger, reissue, pay (day 2025 1 5) (dollars 10), credit (day 2025 1 6) (dollars 10)]
+        `shouldSatisfy` isRight
+
   describe "settling" $ do
     it "accepts part payments up to the total and no further" $ do
       fmap left (history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 600), pay (day 2025 1 6) (dollars 500)])
@@ -97,6 +109,15 @@ spec = do
     it "is refused once something has been paid" $
       history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 1), voided]
         `shouldBe` Left AlreadySettledInPart
+
+    it "drops a change that was waiting, and does not go back before it" $ do
+      history [saveDraft basic, issue, edit bigger, voided] `shouldBe` history [saveDraft basic, issue, voided]
+      history [saveDraft basic, issue, edit bigger, (day 2025 1 1, VoidInvoice "twice")]
+        `shouldBe` Left (BeforeItWasSaved (day 2025 1 2))
+
+    it "needs a reason, like a credit" $ do
+      history [saveDraft basic, issue, (day 2025 1 20, VoidInvoice "  ")] `shouldBe` Left ReasonMissing
+      history [saveDraft basic, issue, (day 2025 1 20, GiveCredit (Credit (dollars 1) ""))] `shouldBe` Left ReasonMissing
 
   describe "possible actions" $ do
     it "are changing and sending a draft" $
@@ -153,6 +174,21 @@ spec = do
     it "needs a customer and a description that are more than spaces" $ do
       history [saveDraft basic {customer = Customer " " (Region "CA")}] `shouldBe` Left CustomerMissing
       history [saveDraft basic {lines = Line "" software (dollars 1) :| []}] `shouldBe` Left DescriptionMissing
+
+    it "has texts and lines within limits" $ do
+      let long = Text.replicate 500 "x"
+          longer = long <> "x"
+          with n = basic {lines = Line "work" software (dollars 1) :| replicate (n - 1) (Line "work" software (dollars 1))}
+      history [saveDraft basic {customer = Customer long (Region "CA"), lines = Line long software (dollars 1) :| []}] `shouldSatisfy` isRight
+      history [saveDraft basic {customer = Customer longer (Region "CA")}] `shouldBe` Left (TextTooLong 500)
+      history [saveDraft basic {lines = Line longer software (dollars 1) :| []}] `shouldBe` Left (TextTooLong 500)
+      history [saveDraft basic, issue, (day 2025 1 20, VoidInvoice longer)] `shouldBe` Left (TextTooLong 500)
+      history [saveDraft (with 100)] `shouldSatisfy` isRight
+      history [saveDraft (with 101)] `shouldBe` Left (TooManyLines 100)
+
+    it "has to differ from the draft that is there" $ do
+      history [saveDraft basic, saveDraft basic] `shouldBe` Left NothingChanged
+      history [saveDraft basic, (day 2025 1 2, SaveDraft basic)] `shouldBe` Right (Draft (Dated (day 2025 1 2) basic))
 
     it "looks again when a draft or a change from an older version is issued" $ do
       let endless = basic {work = Work (day 2025 1 1) (day 120266 12 31)}

@@ -8,11 +8,12 @@ it.each([
   [" 12 ", 1200],
   ["8.29", 829],
   ["CA$1,234.50", 123_450],
+  ["1,234,567", 123_456_700],
 ])("reads %s as money", (text, money) => {
   expect(parseMoney(text)).toBe(money);
 });
 
-it.each(["", "abc", "1.234", "-5", "1e3", "$", "."])("does not read %j as money", (text) => {
+it.each(["", "abc", "1.234", "-5", "1e3", "$", ".", "1000,50", "1,5", "1,2345", "12,34,567", "1000,", ",100"])("does not read %j as money", (text) => {
   expect(parseMoney(text)).toBeUndefined();
 });
 

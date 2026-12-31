@@ -32,6 +32,7 @@ library
   exposed-modules:
     App.Api
     App.Problem
+    App.Refusals
     App.StorableJson
     App.Store
     Booking.Activity
@@ -48,6 +49,7 @@ library
     Booking.Samples
     Booking.Summary
     Booking.TaxUse
+    Booking.Texts
     Booking.Years
   build-depends:
     , aeson             >=2.2
@@ -55,6 +57,7 @@ library
     , directory
     , filepath
     , http-api-data
+    , http-types
     , postgresql-simple
     , random
     , resource-pool
@@ -62,6 +65,8 @@ library
     , servant-server
     , transformers
     , text
+    , wai
+    , wai-extra
 
 executable revenue-booking
   import:         shared

@@ -32,7 +32,7 @@ export function Loading() {
 }
 
 /** A form with its buttons, and the reason when the server refuses it. */
-export function Form({ title, submit, busy, error, onSubmit, onCancel, children }: FormProps) {
+export function Form({ title, submit, busy, error, onSubmit, onCancel, extra, children }: FormProps) {
   return (
     <form
       aria-label={title}
@@ -56,6 +56,7 @@ export function Form({ title, submit, busy, error, onSubmit, onCancel, children 
             Cancel
           </button>
         )}
+        {extra}
       </p>
     </form>
   );
@@ -68,6 +69,8 @@ interface FormProps {
   error: QueryError | undefined;
   onSubmit: () => unknown;
   onCancel?: () => void;
+  /** Another button. */
+  extra?: ReactNode;
   children: ReactNode;
 }
 
@@ -116,7 +119,7 @@ export function DayField({ label, value, change, later = false }: InputProps & {
 export function TextField({ label, value, change }: InputProps) {
   return (
     <Field label={label}>
-      <input required value={value} onChange={(event) => { change(event.target.value); }} />
+      <input required maxLength={500} value={value} onChange={(event) => { change(event.target.value); }} />
     </Field>
   );
 }

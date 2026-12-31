@@ -4,6 +4,7 @@ module App.Problem
   , Reason (..)
   , problem
   , toServerError
+  , jsonHeaders
   , fromInvoice
   , fromCompany
   , fromReport
@@ -23,6 +24,7 @@ import Data.Text (Text)
 import Data.Text qualified as Text
 import Data.Time (Day)
 import GHC.Generics (Generic)
+import Network.HTTP.Types (Header)
 import Servant (ServerError (..), err400, err404, err409, err422, err500)
 
 data Problem = Problem
@@ -50,7 +52,7 @@ problem = Problem
 
 toServerError :: Problem -> ServerError
 toServerError p =
-  base {errBody = encode p, errHeaders = [("Content-Type", "application/json;charset=utf-8")]}
+  base {errBody = encode p, errHeaders = jsonHeaders}
  where
   base = case p.reason of
     Unreadable -> err400
@@ -58,6 +60,9 @@ toServerError p =
     Conflict -> err409
     Refused -> err422
     Broken -> err500
+
+jsonHeaders :: [Header]
+jsonHeaders = [("Content-Type", "application/json;charset=utf-8")]
 
 fromInvoice :: InvoiceError -> Problem
 fromInvoice = \case
@@ -78,6 +83,7 @@ fromInvoice = \case
     InTheFuture on -> date on <> " is in the future."
     BeforeIssueDate issued -> "The invoice was issued on " <> date issued <> ". The date cannot be earlier."
     BeforeItWasSaved saved -> "This version was saved on " <> date saved <> ". The date cannot be earlier."
+    BeforeLatestVersion issued -> "The latest version was issued on " <> date issued <> ". The date cannot be earlier."
     BeforeTheBooksOpened year -> "The company's books start in " <> number year <> ". Dates cannot be earlier."
     WorkEndsBeforeItStarts -> "The work cannot end before it starts."
     PaymentDaysNegative -> "The number of days to pay cannot be negative."
@@ -85,11 +91,18 @@ fromInvoice = \case
     TotalTooHigh most -> "An invoice can come to at most " <> amount most <> " without tax."
     CustomerMissing -> "The invoice needs a customer."
     DescriptionMissing -> "Each line needs a description."
+    ReasonMissing -> "Give a reason."
+    TextTooLong most -> tooLongFor most
+    TooManyLines most -> "An invoice can have at most " <> number most <> " lines."
 
 fromCompany :: CompanyError -> Problem
 fromCompany = \case
   NameMissing -> problem Refused "The company needs a name."
+  CompanyTextTooLong most -> problem Refused (tooLongFor most)
   NoRulesToStartWith e -> fromRules e
+
+tooLongFor :: Int -> Text
+tooLongFor most = "A text can have at most " <> number most <> " characters."
 
 fromSample :: SampleError -> Problem
 fromSample = \case

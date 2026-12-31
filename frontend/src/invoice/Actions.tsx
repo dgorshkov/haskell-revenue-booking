@@ -54,10 +54,18 @@ interface Props {
   close: () => void;
 }
 
-function ChangeTerms({ invoice: { id, version, terms, draft, summary }, title, close, jurisdiction }: Props & { jurisdiction: Jurisdiction }) {
-  const [save, { isLoading, error }] = useSaveDraftMutation();
+/** Sticks to the version that the form was filled from, so that it cannot replace a newer one unseen. */
+function ChangeTerms({ invoice, title, close, jurisdiction }: Props & { jurisdiction: Jurisdiction }) {
+  const [start, setStart] = useState(invoice);
+  const { id, version, terms, draft, summary } = start;
+  const [save, { isLoading, error, reset }] = useSaveDraftMutation();
+  const startAgain = () => {
+    setStart(invoice);
+    reset();
+  };
   return (
     <TermsForm
+      key={version}
       title={title}
       submit={summary.number === null ? "Save draft" : "Save change"}
       jurisdiction={jurisdiction}
@@ -65,6 +73,13 @@ function ChangeTerms({ invoice: { id, version, terms, draft, summary }, title, c
       busy={isLoading}
       error={error}
       onCancel={close}
+      extra={
+        error && invoice.version !== version && (
+          <button type="button" onClick={startAgain}>
+            Start again from the latest version
+          </button>
+        )
+      }
       onSubmit={async (on, next) => {
         if ((await save({ id, body: { version, on, terms: next } })).data) close();
       }}
