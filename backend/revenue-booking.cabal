@@ -44,6 +44,7 @@ library
     Booking.RuleFiles
     Booking.Rules
     Booking.SalesTax
+    Booking.Samples
     Booking.Summary
   build-depends:
     , aeson             >=2.2
@@ -94,6 +95,7 @@ test-suite spec
     ReportSpec
     RulesSpec
     SalesTaxSpec
+    SamplesSpec
     SummarySpec
   build-depends:
     , aeson
