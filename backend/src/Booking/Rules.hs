@@ -48,7 +48,7 @@ import Data.Aeson
   , genericToJSONKey
   )
 import Data.Foldable (for_, traverse_)
-import Data.List (sortOn)
+import Data.List (nubBy, sortOn, (\\))
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Scientific (Scientific)
@@ -220,6 +220,7 @@ data RuleError
 ruleBook :: [RuleSet] -> Either RuleError RuleBook
 ruleBook sets = do
   traverse_ checkRates sets
+  traverse_ checkNames sets
   RuleBook <$> foldM add Map.empty sets
  where
   add found r
@@ -242,6 +243,13 @@ checkRates rules = for_ rules.salesTax $ \rule ->
   go expected = \case
     [] -> expected == addDays 1 lastDay
     p : rest -> p.from == expected && p.to >= p.from && go (addDays 1 p.to) rest
+
+-- | On an invoice line, two taxes with the same name could not be told apart.
+checkNames :: RuleSet -> Either RuleError ()
+checkNames rules = for_ (rules.salesTax \\ nubBy same rules.salesTax) $ \rule ->
+  Left (SameTaxTwice rules.year rule.region rule.category rule.name)
+ where
+  same a b = (a.region, a.category, a.name) == (b.region, b.category, b.name)
 
 -- | A rule file has to be stored under its own jurisdiction and year.
 checkFileName :: FilePath -> FilePath -> RuleSet -> Either RuleError ()

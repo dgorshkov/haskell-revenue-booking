@@ -123,7 +123,7 @@ export interface IInvoiceDetail {
   summary: Summary;
   terms: Terms;
   draft: Terms | null;
-  taxes: LineTax[];
+  taxes: LineTax[][];
   payments: Payment[];
   credits: CreditNote[];
   activity: Activity[];
@@ -148,6 +148,7 @@ export interface ILine {
 }
 
 export interface ILineTax {
+  name: string;
   basisPoints: number;
   amount: Money;
   decidedOn: Day;
@@ -251,6 +252,7 @@ export interface IRuleUse {
 }
 
 export interface ISalesTaxRule {
+  name: string;
   region: Region;
   regionName: string;
   category: Category;
@@ -392,7 +394,7 @@ export type Crossing = ICrossing;
 
 export type Customer = ICustomer;
 
-export type DecidedBy = "ServiceStart" | "PaymentDue";
+export type DecidedBy = "ServiceStart" | "PaymentDue" | "InvoiceDate";
 
 export type Decision = IDecision;
 

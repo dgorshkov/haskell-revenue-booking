@@ -50,7 +50,8 @@ import Booking.Json
 import Booking.Money
 import Booking.Rules
 import Control.Monad (foldM, when)
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (FromJSON (..), ToJSON, Value (..))
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (isJust)
@@ -147,10 +148,17 @@ data Credit = Credit
 -- | The sales taxes on one line, fixed when the invoice was issued.
 newtype LineTaxes = LineTaxes [LineTax]
   deriving stock (Eq, Show)
-  deriving newtype (ToJSON, FromJSON)
+  deriving newtype (ToJSON)
+
+-- | Events are never rewritten, so the form in which the first version stored
+-- them has to stay readable: one tax for each line, without a name.
+instance FromJSON LineTaxes where
+  parseJSON = \case
+    Object one -> LineTaxes . pure <$> parseJSON (Object (KeyMap.insertWith (\_ named -> named) "name" "Sales tax" one))
+    taxes -> LineTaxes <$> parseJSON taxes
 
 totalTax :: [LineTaxes] -> Money
-totalTax lines = foldMap (.amount) (concat [taxes | LineTaxes taxes <- lines])
+totalTax perLine = foldMap (.amount) (concat [taxes | LineTaxes taxes <- perLine])
 
 data LineTax = LineTax
   { name :: Text

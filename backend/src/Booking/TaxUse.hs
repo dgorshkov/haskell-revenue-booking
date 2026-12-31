@@ -46,10 +46,10 @@ usesOfSalesTax rules invoices = map use rules.salesTax
  where
   use rule = RuleUse {rule, tax = foldMap (.tax) lines, lines}
    where
-    lines = [taxed | (region, category, taxed) <- decidedThisYear, region == rule.region, category == rule.category]
+    lines = [taxed | (region, category, name, taxed) <- decidedThisYear, region == rule.region, category == rule.category, name == rule.name]
 
   decidedThisYear =
-    [ (i.terms.customer.region, line.category, taxedLine key i line tax)
+    [ (i.terms.customer.region, line.category, tax.name, taxedLine key i line tax)
     | (key, i) <- invoices
     , (line, LineTaxes taxes) <- zip (toList i.terms.lines) i.taxes
     , tax <- taxes
