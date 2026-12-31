@@ -1,6 +1,6 @@
 module ApiSpec (spec) where
 
-import App.Api (Env (..), application)
+import App.Api (Env (..), addDemo, application)
 import App.Store (migrate)
 import Booking.Rules (RuleBook)
 import Control.Concurrent.Async (forConcurrently)
@@ -119,7 +119,7 @@ spec server book = around (withWorld server book) $ do
       company <- newCompany world "CashBasis"
       drafts <- mapM (\_ -> newInvoice world company "2025-01-05" (work "2025-01-05" 100)) [1 .. 20 :: Int]
       numbers <- forConcurrently drafts $ \invoice -> at ["summary", "number"] . snd <$> issue world invoice 1 "2025-01-05"
-      sort numbers `shouldBe` [String ("2025-00" <> Text.justifyRight 2 '0' (shown n)) | n <- [1 .. 20 :: Int]]
+      sort numbers `shouldBe` [numbered 2025 n | n <- [1 .. 20]]
 
     it "take only one of several requests made from the same state" $ \world -> do
       company <- newCompany world "CashBasis"
@@ -129,6 +129,31 @@ spec server book = around (withWorld server book) $ do
       sort statuses `shouldBe` 201 : replicate 9 409
       (_, body) <- get world ("/invoices/" <> shown invoice)
       (at ["version"] body, length (items (at ["payments"] body))) `shouldBe` (Number 3, 1)
+
+  describe "a sample year" $ do
+    it "adds invoices that continue the numbering" $ \world -> do
+      company <- newCompany world "CashBasis"
+      invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
+      void (issue world invoice 1 "2025-01-05")
+      post world ("/companies/" <> shown company <> "/sample-years") (sampleOf 2025 40)
+        `shouldReturn` (201, object ["added" .= (40 :: Int)])
+      (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
+      sort (map (at ["summary", "number"]) (items list)) `shouldBe` [numbered 2025 n | n <- [1 .. 41]]
+
+    it "is refused for a year that has not started" $ \world -> do
+      company <- newCompany world "CashBasis"
+      post world ("/companies/" <> shown company <> "/sample-years") (sampleOf 2027 40)
+        `shouldReturn` (422, refused "Choose a year from 2020 to 2026.")
+
+  describe "the demo companies" $
+    it "are added to an empty database, and only then" $ \world -> do
+      addDemo world.env
+      addDemo world.env
+      (_, body) <- get world "/companies"
+      map (at ["company", "name"]) (items body) `shouldBe` ["Fernhill Design", "Plainsail Software", "Quickstep Systems"]
+      (_, rows) <- get world ("/companies/" <> shown (at ["id"] (last (items body))) <> "/overview")
+      [at ["decision", "method", "type"] y | y <- items rows, at ["year"] y `elem` [Number 2024, Number 2025]]
+        `shouldBe` ["Cash", "Accrual"]
 
   describe "problems" $ do
     it "say what is wrong with a request that breaks a rule" $ \world -> do
@@ -269,6 +294,19 @@ workIn region on price =
     , "lines" .= [object ["description" .= ("Work" :: Text), "category" .= ("itServices" :: Text), "net" .= price]]
     , "paymentDays" .= (30 :: Int)
     ]
+
+sampleOf :: Int -> Int -> Value
+sampleOf year invoices =
+  object
+    [ "year" .= year
+    , "business" .= ("ProjectsAndSubscriptions" :: Text)
+    , "sales" .= (50000000 :: Int)
+    , "invoices" .= invoices
+    , "seed" .= (7 :: Int)
+    ]
+
+numbered :: Int -> Int -> Value
+numbered year n = String (shown year <> "-" <> Text.justifyRight 4 '0' (shown n))
 
 refused :: Text -> Value
 refused message = object ["reason" .= ("Refused" :: Text), "message" .= message]

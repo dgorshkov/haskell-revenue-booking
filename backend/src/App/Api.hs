@@ -6,6 +6,7 @@ module App.Api
   ( Api (..)
   , Env (..)
   , application
+  , addDemo
 
     -- * What is sent and received
   , CompanyEntry (..)
@@ -15,6 +16,7 @@ module App.Api
   , NewPayment (..)
   , NewCredit (..)
   , Voiding (..)
+  , Added (..)
   , InvoiceEntry (..)
   , InvoiceDetail (..)
   ) where
@@ -30,6 +32,7 @@ import Booking.Json
 import Booking.Money (Money)
 import Booking.Report
 import Booking.Rules
+import Booking.Samples
 import Booking.SalesTax (salesTaxFor)
 import Booking.Summary
 import Control.Exception (Exception, throwIO, try)
@@ -62,6 +65,13 @@ data Api mode = Api
           :> "invoices"
           :> ReqBody '[JSON] NewInvoice
           :> PostCreated '[JSON] InvoiceDetail
+  , addSampleYear ::
+      mode
+        :- "companies"
+          :> Capture "company" CompanyId
+          :> "sample-years"
+          :> ReqBody '[JSON] SampleYear
+          :> PostCreated '[JSON] Added
   , report ::
       mode
         :- "companies"
@@ -147,6 +157,11 @@ data InvoiceDetail = InvoiceDetail
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain InvoiceDetail
 
+-- | How many invoices were added.
+newtype Added = Added {added :: Int}
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON) via Plain Added
+
 data Env = Env
   { pool :: Pool Connection
   , book :: RuleBook
@@ -155,6 +170,10 @@ data Env = Env
 
 application :: Env -> Application
 application env = serveWithContext (Proxy @("api" :> NamedRoutes Api)) (formatters :. EmptyContext) (server env)
+
+-- | Fill an empty database with the demo companies.
+addDemo :: Env -> IO ()
+addDemo = error "not written yet"
 
 server :: Env -> Api AsServer
 server env =
@@ -180,6 +199,7 @@ server env =
           lift (append db invoice 1 event)
           pure invoice
         showInvoice env invoice
+    , addSampleYear = error "not written yet"
     , report = \key year asOf asIfAlways -> do
         (company, histories) <- companyWithHistories env key
         orProblem fromReport $
