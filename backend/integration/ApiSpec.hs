@@ -75,6 +75,17 @@ spec server book = around (withWorld server book) $ do
       (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
       map (at ["summary"]) (items list) `shouldBe` [at ["summary"] paid]
 
+    it "say what can be done with them, and in which years they count" $ \world -> do
+      company <- newCompany world "CashBasis"
+      invoice <- newInvoice world company "2024-12-20" (work "2024-12-15" 100000)
+      (_, draft) <- get world ("/invoices/" <> shown invoice)
+      (at ["actions"] draft, at ["counts"] draft) `shouldBe` (toJSON ["ChangeTerms", "SendInvoice" :: Text], Null)
+      void (issue world invoice 1 "2024-12-20")
+      (_, paid) <- pay world invoice 2 "2025-02-10" 100000
+      at ["actions"] paid `shouldBe` toJSON ["ChangeTerms" :: Text]
+      let whole year = object ["years" .= [object ["year" .= (year :: Int), "amount" .= (100000 :: Int)]], "waiting" .= (0 :: Int)]
+      at ["counts"] paid `shouldBe` object ["cash" .= whole 2025, "accrual" .= whole 2024]
+
     it "are corrected by changing the draft and issuing again" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)

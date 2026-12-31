@@ -35,6 +35,7 @@ import Booking.Rules
 import Booking.Samples
 import Booking.SalesTax (salesTaxFor)
 import Booking.Summary
+import Booking.Years (ByMethod, byMethod)
 import Control.Exception (Exception, throwIO, try)
 import Control.Monad (when)
 import Control.Monad.IO.Class (MonadIO, liftIO)
@@ -154,6 +155,10 @@ data InvoiceDetail = InvoiceDetail
   , payments :: [Payment]
   , credits :: [CreditNote]
   , activity :: [Activity]
+  , actions :: [Action]
+  -- ^ What can be done with the invoice now.
+  , counts :: Maybe ByMethod
+  -- ^ In which years it counts. A draft or a void invoice counts in none.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain InvoiceDetail
@@ -278,12 +283,13 @@ decideOn env db key company on request current = do
 showInvoice :: Env -> InvoiceId -> Handler InvoiceDetail
 showInvoice env key = do
   now <- liftIO env.now
-  (company, history) <- found "invoice" (withResource env.pool (`findHistory` key))
+  (owner, history) <- found "invoice" (withResource env.pool (`findHistory` key))
+  company <- found "company" (withResource env.pool (`findCompany` owner))
   current <- currentState key history
-  let detail terms draft taxes =
+  let detail terms draft taxes counts =
         InvoiceDetail
           { id = key
-          , company
+          , company = owner
           , version = length history
           , summary = summarise (utctDay now) current
           , terms
@@ -292,12 +298,14 @@ showInvoice env key = do
           , payments = paymentsIn history
           , credits = creditsIn history
           , activity = Activity.activity history
+          , actions = possibleActions current
+          , counts
           }
       issued i = detail i.terms i.pendingEdit i.taxes
   pure $ case current of
-    Draft terms -> detail terms Nothing []
-    Live i -> issued i
-    Void i -> issued i
+    Draft terms -> detail terms Nothing [] Nothing
+    Live i -> issued i (Just (byMethod company.prepayments i))
+    Void i -> issued i Nothing
 
 companyWithHistories :: Env -> CompanyId -> Handler (Company, Map InvoiceId [Recorded])
 companyWithHistories env key = do

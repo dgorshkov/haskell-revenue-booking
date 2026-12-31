@@ -40,6 +40,8 @@ module Booking.Invoice
   , Context (..)
   , InvoiceError (..)
   , decide
+  , Action (..)
+  , possibleActions
   ) where
 
 import Booking.Json
@@ -268,6 +270,15 @@ data InvoiceError
   | RulesMissing RuleError
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Tagged InvoiceError
+
+-- | Something a person can do with an invoice.
+data Action = ChangeTerms | SendInvoice | TakePayment | CreditCustomer | CancelInvoice
+  deriving stock (Eq, Show, Enum, Bounded, Generic)
+  deriving (ToJSON) via Plain Action
+
+-- | What makes sense now. The details of a request can still be refused.
+possibleActions :: Invoice -> [Action]
+possibleActions = error "not written yet"
 
 -- | Check a request and say what happened, or why it cannot happen.
 decide :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
