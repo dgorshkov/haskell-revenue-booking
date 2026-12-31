@@ -180,7 +180,7 @@ describe("an invoice", () => {
   it("can be changed, which waits until it is issued again", async () => {
     const { api, user } = open("/invoices/71");
     await user.click(await screen.findByRole("button", { name: "Change" }));
-    const price = screen.getByLabelText("Price without tax");
+    const price = await screen.findByLabelText("Price without tax");
     expect(price).toHaveValue("50000.00");
     await user.clear(price);
     await user.type(price, "40000");
