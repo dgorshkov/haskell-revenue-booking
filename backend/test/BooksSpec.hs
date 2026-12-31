@@ -94,7 +94,8 @@ spec book = do
 
   it "defers as long as the rules allow, and only if the company wants to" $ do
     let timing rule c = timingFor c <$> (withDeferral rule <$> rulesFor book us 2025)
-        withDeferral rule r = r {income = r.income {prepayments = PrepaymentRule rule r.income.prepayments.citation}}
+        withDeferral rule r = r {income = withRule rule r.income}
+        withRule rule (IncomeRules a c p m) = IncomeRules a c (PrepaymentRule rule p.citation) m
     timing UntilEarned company `shouldBe` Right (Timing True UntilEarned)
     timing NoDeferral company `shouldBe` Right usWithoutDeferral
     timing UntilEarned (companyThat IncludeOnReceipt) `shouldBe` Right usWithoutDeferral
