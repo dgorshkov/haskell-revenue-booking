@@ -28,7 +28,8 @@ jobs:
           ghc-version: "9.10.3"
           cabal-version: "3.16.1.0"
       - name: Treat warnings in this package as errors
-        run: printf 'package revenue-booking\n  ghc-options: -Werror\n' > cabal.project.local
+        run: |
+          printf 'package revenue-booking\n  ghc-options: -Werror\n' > cabal.project.local
       - name: Plan the build
         run: cabal build all --dry-run
       - name: Restore dependencies
