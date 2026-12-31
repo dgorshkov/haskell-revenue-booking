@@ -41,6 +41,7 @@ import Control.Monad.IO.Class (MonadIO, liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, runExceptT, throwE)
 import Data.Aeson (FromJSON, ToJSON)
+import Data.Foldable (for_)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Pool (Pool, withResource)
@@ -173,7 +174,22 @@ application env = serveWithContext (Proxy @("api" :> NamedRoutes Api)) (formatte
 
 -- | Fill an empty database with the demo companies.
 addDemo :: Env -> IO ()
-addDemo = error "not written yet"
+addDemo env = do
+  today <- utctDay <$> env.now
+  result <- withResource env.pool $ \db -> withTransaction db . runExceptT $ do
+    existing <- lift (allCompanies db)
+    when (null existing) $
+      for_ (demoCompanies (yearOf today)) $ \(company, years) -> do
+        key <- lift (addCompany db company)
+        for_ years (addSample env db today key)
+  either (fail . Text.unpack . (.message)) pure result
+
+addSample :: Env -> Connection -> Day -> CompanyId -> SampleYear -> ExceptT Problem IO ()
+addSample env db today key plan = do
+  company <- lift (lockCompany db key) *> found "company" (findCompany db key)
+  used <- lift (issuedIn db key plan.year)
+  histories <- orProblem fromSample (sampleYear env.book company today used plan)
+  lift (addHistories db key histories)
 
 server :: Env -> Api AsServer
 server env =
@@ -199,7 +215,10 @@ server env =
           lift (append db invoice 1 event)
           pure invoice
         showInvoice env invoice
-    , addSampleYear = error "not written yet"
+    , addSampleYear = \key plan -> do
+        today <- utctDay <$> liftIO env.now
+        inTransaction env $ \db -> addSample env db today key plan
+        pure (Added plan.invoices)
     , report = \key year asOf asIfAlways -> do
         (company, histories) <- companyWithHistories env key
         orProblem fromReport $

@@ -17,6 +17,7 @@ import Booking.Money
 import Booking.Recognition
 import Booking.Report
 import Booking.Rules
+import Booking.Samples (Business, SampleYear)
 import Booking.Summary
 import Data.Aeson.TypeScript.Recursive (getTypeScriptDeclarationsRecursively)
 import Data.Aeson.TypeScript.TH
@@ -112,6 +113,9 @@ concat
     , ''NewPayment
     , ''NewCredit
     , ''Voiding
+    , ''Business
+    , ''SampleYear
+    , ''Added
     , ''InvoiceEntry
     , ''InvoiceDetail
     , ''Cause
@@ -146,6 +150,8 @@ main = do
       , getTypeScriptDeclarationsRecursively (Proxy @NewPayment)
       , getTypeScriptDeclarationsRecursively (Proxy @NewCredit)
       , getTypeScriptDeclarationsRecursively (Proxy @Voiding)
+      , getTypeScriptDeclarationsRecursively (Proxy @SampleYear)
+      , getTypeScriptDeclarationsRecursively (Proxy @Added)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceEntry)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceDetail)
       , getTypeScriptDeclarationsRecursively (Proxy @Report)

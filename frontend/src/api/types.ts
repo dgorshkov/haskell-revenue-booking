@@ -13,6 +13,10 @@ export interface IActivity {
   note: string | null;
 }
 
+export interface IAdded {
+  added: number;
+}
+
 export interface IAlways {
   type: "Always";
   value: Cited;
@@ -238,6 +242,14 @@ export interface ISalesTaxRule {
   citation: Citation;
 }
 
+export interface ISampleYear {
+  year: number;
+  business: Business;
+  sales: Money;
+  invoices: number;
+  seed: number;
+}
+
 export interface ISummary {
   status: Status;
   number: InvoiceNumber | null;
@@ -303,9 +315,13 @@ export interface IYearInShort {
 
 export type Activity = IActivity;
 
+export type Added = IAdded;
+
 export type Awaiting = "AwaitingPayment" | "AwaitingWork";
 
 export type Basis = "CashBasis" | "AccrualBasis";
+
+export type Business = "Projects" | "Subscriptions" | "ProjectsAndSubscriptions";
 
 export type CashAccess = IAlways | IUpTo | INever;
 
@@ -382,6 +398,8 @@ export type ReportLine = IReportLine;
 export type RuleSet = IRuleSet;
 
 export type SalesTaxRule = ISalesTaxRule;
+
+export type SampleYear = ISampleYear;
 
 export type Status = "NotSent" | "Unpaid" | "PartlyPaid" | "Overdue" | "Settled" | "Cancelled";
 
