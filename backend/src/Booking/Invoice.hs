@@ -44,7 +44,9 @@ module Booking.Invoice
 import Booking.Json
 import Booking.Money
 import Booking.Rules
+import Control.Monad (foldM, when)
 import Data.Aeson (FromJSON, ToJSON)
+import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime, addDays)
@@ -183,7 +185,39 @@ data ReplayError = ImpossibleEvent Int | NoEvents
 
 -- | Work out the current state from the events, oldest first.
 replay :: [Recorded] -> Either ReplayError Invoice
-replay = error "not written yet"
+replay = \case
+  [] -> Left NoEvents
+  created : rest -> do
+    start <- maybe (Left (ImpossibleEvent 0)) Right (begin created)
+    foldM step start (zip [1 ..] rest)
+ where
+  begin r = case r.event of
+    Drafted terms -> Just (Draft terms)
+    _ -> Nothing
+  step invoice (position, r) = maybe (Left (ImpossibleEvent position)) Right (apply invoice r)
+
+apply :: Invoice -> Recorded -> Maybe Invoice
+apply invoice r = case (invoice, r.event) of
+  (Draft _, Saved terms) -> Just (Draft terms)
+  (Draft _, Issued as) ->
+    Just . Live $
+      LiveInvoice
+        { number = as.number
+        , issuedOn = r.on
+        , revision = 1
+        , terms = as.terms
+        , taxes = as.taxes
+        , pendingEdit = Nothing
+        , payments = []
+        , credits = []
+        }
+  (Live i, Edited terms) -> Just (Live i {pendingEdit = Just terms})
+  (Live i, Reissued as) ->
+    Just (Live i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, revision = i.revision + 1})
+  (Live i, PaymentReceived amount) -> Just (Live i {payments = i.payments <> [Dated r.on amount]})
+  (Live i, Credited credit) -> Just (Live i {credits = i.credits <> [Dated r.on credit.amount]})
+  (Live i, Voided _) -> Just (Void i)
+  _ -> Nothing
 
 data Command
   = SaveDraft Terms
@@ -224,4 +258,61 @@ data InvoiceError
 
 -- | Check a request and say what happened, or why it cannot happen.
 decide :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
-decide = error "not written yet"
+decide context on command current = do
+  when (on > context.today) $ Left (InTheFuture on)
+  case command of
+    SaveDraft terms -> do
+      checkTerms terms
+      case current of
+        Nothing -> Right (Drafted terms)
+        Just (Draft _) -> Right (Saved terms)
+        Just _ -> Left NotADraft
+    Issue -> case current of
+      Nothing -> Left NoInvoiceYet
+      Just (Draft terms) -> do
+        taxes <- taxFor on terms
+        Right (Issued IssuedAs {number = context.nextNumber, terms, taxes})
+      Just _ -> Left NotADraft
+    Edit terms -> do
+      _ <- live
+      checkTerms terms
+      Right (Edited terms)
+    Reissue -> do
+      invoice <- live
+      terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
+      taxes <- taxFor invoice.issuedOn terms
+      when (netTotal terms <> foldMap (.amount) taxes < settled invoice) $
+        Left (BelowWhatIsSettled (settled invoice))
+      Right (Reissued ReissuedAs {terms, taxes})
+    RecordPayment amount -> do
+      invoice <- live
+      checkSettlement invoice amount
+      Right (PaymentReceived amount)
+    GiveCredit credit -> do
+      invoice <- live
+      checkSettlement invoice credit.amount
+      Right (Credited credit)
+    VoidInvoice reason -> do
+      invoice <- live
+      when (settled invoice /= mempty) $ Left AlreadySettledInPart
+      Right (Voided reason)
+ where
+  taxFor issued terms = first RulesMissing (context.taxOn issued terms)
+
+  live = case current of
+    Nothing -> Left NoInvoiceYet
+    Just (Draft _) -> Left NotIssued
+    Just (Void _) -> Left InvoiceIsVoid
+    Just (Live invoice)
+      | on < invoice.issuedOn -> Left (BeforeIssueDate invoice.issuedOn)
+      | otherwise -> Right invoice
+
+  checkSettlement invoice amount = do
+    when (amount <= mempty) $ Left AmountNotPositive
+    when (amount > outstanding invoice) $ Left (MoreThanOutstanding (outstanding invoice))
+
+checkTerms :: Terms -> Either InvoiceError ()
+checkTerms terms = do
+  when (any ((<= mempty) . (.net)) terms.lines) $ Left AmountNotPositive
+  when (terms.work.to < terms.work.from) $ Left WorkEndsBeforeItStarts
+  when (terms.paymentDays < 0) $ Left PaymentDaysNegative
