@@ -24,8 +24,8 @@ spec book = do
       invent plan `shouldNotBe` invent plan {seed = 2}
 
     it "never asks for anything the rules refuse, whatever the plan" $
-      forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used ->
-        case sampleYear book company today used p of
+      forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used -> forAll (elements [us, canada]) $ \place ->
+        case sampleYear book company {jurisdiction = place} today used p of
           Left e -> counterexample (show e) False
           Right histories ->
             conjoin
