@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
-import { useSearchParams } from "react-router";
+import { useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
 import { useCompaniesQuery, useOverviewQuery, useReportQuery } from "../api/api";
 import type { CompanyId, Report } from "../api/types";
 import { RuleChanges } from "../rules/RuleChanges";
 import { Top } from "../Top";
-import { date, isDay, thisYear, today } from "../format";
+import { date, isDay, thisYear, today, yearOf } from "../format";
 import { useMoney } from "../money";
 import { Loading, Section, Trouble } from "../ui";
 import { YearLinks } from "../YearLinks";
@@ -21,8 +21,10 @@ export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
   const pageOf = (company: CompanyId, inYear: number) =>
     `/companies/${company}/revenue/${inYear}${asOf ? `?asOf=${asOf}` : ""}`;
   const companies = useCompaniesQuery();
-  const report = useReportQuery({ company: id, year, asOf });
+  const lastStarted = asOf ? yearOf(asOf) : Infinity;
+  const report = useReportQuery({ company: id, year, asOf }, { skip: year > lastStarted });
   const overview = useOverviewQuery({ company: id });
+  const years = (overview.data ?? []).map((row) => row.year).filter((next) => next <= lastStarted);
   const chosen = companies.data?.find((entry) => entry.id === id);
 
   return (
@@ -32,8 +34,8 @@ export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
       </Top>
       <main className="page" aria-busy={report.isFetching}>
         {chosen && <p className="about">{chosen.company.about}</p>}
-        <YearLinks years={overview.data?.map((row) => row.year) ?? []} chosen={year} pageOf={(next) => pageOf(id, next)} />
-        {year >= thisYear() && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
+        <YearLinks years={years} chosen={year} pageOf={(next) => pageOf(id, next)} />
+        {year >= thisYear() && year <= lastStarted && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
         {asOf && (
           <p className="notice">
             As it stood on {date(asOf)}. Anything entered later is left out.{" "}
@@ -42,7 +44,12 @@ export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
             </button>
           </p>
         )}
-        {report.error ? (
+        {asOf && year > lastStarted ? (
+          <p>
+            {year} had not started on {date(asOf)}, so there is no report for it.{" "}
+            {years.includes(lastStarted) && <Link to={pageOf(id, lastStarted)}>See {lastStarted}</Link>}
+          </p>
+        ) : report.error ? (
           <Trouble error={report.error} retry={report.refetch} />
         ) : report.data ? (
           <ReportView key={`${id}-${report.data.year}`} report={report.data} jurisdiction={chosen?.company.jurisdiction}>
@@ -95,11 +102,22 @@ function Totals({ report: { year, totals } }: { report: Report }) {
   );
 }
 
-function AsItStood({ asOf, change }: { asOf: string | undefined; change: (day: string) => void }) {
+/** While a year is typed the browser reports the years 2, 20 and 202, so the page waits for four digits. */
+function AsItStood({ asOf = "", change }: { asOf: string | undefined; change: (day: string) => void }) {
+  const [shown, setShown] = useState(asOf);
+  const [last, setLast] = useState(asOf);
+  if (asOf !== last) {
+    setLast(asOf);
+    setShown(asOf);
+  }
+  const typed = (day: string) => {
+    setShown(day);
+    if (!day.startsWith("0")) change(day);
+  };
   return (
     <label>
       As it stood on
-      <input type="date" value={asOf ?? ""} max={today()} onChange={(event) => { change(event.target.value); }} />
+      <input type="date" value={shown} max={today()} onChange={(event) => { typed(event.target.value); }} />
     </label>
   );
 }
