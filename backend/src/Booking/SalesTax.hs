@@ -1,10 +1,12 @@
 -- | Sales tax by place, product and date.
-module Booking.SalesTax (salesTaxFor) where
+module Booking.SalesTax (salesTaxFor, taxCharged) where
 
 import Booking.Invoice
 import Booking.Money
+import Booking.Recognition (priceAfterCredits)
 import Booking.Rules
 import Data.Foldable (find, toList)
+import Data.Set qualified as Set
 import Data.Time (Day)
 
 -- | The tax on each line of an invoice issued on this day.
@@ -38,3 +40,13 @@ salesTaxFor book place issuedOn terms = traverse taxOnLine (toList terms.lines)
       find (\r -> r.region == terms.customer.region && r.category == category) rules.salesTax
 
   missing date category = NoSalesTaxRule terms.customer.region category (yearOf date)
+
+-- | The tax charged on an invoice by day: all of it when the invoice is issued,
+-- less the tax in each credit on the day it is given.
+taxCharged :: LiveInvoice -> [(Day, Money)]
+taxCharged i = zip (i.issuedOn : creditDays) (zipWith minus totals (mempty : totals))
+ where
+  creditDays = Set.toAscList (Set.fromList (map (.on) i.credits))
+  totals = tax i : map taxAfterCredits creditDays
+  taxAfterCredits d =
+    (gross i `minus` foldMap (.value) (filter ((<= d) . (.on)) i.credits)) `minus` priceAfterCredits i d

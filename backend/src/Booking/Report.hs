@@ -23,10 +23,15 @@ import Booking.Json
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules
+import Booking.SalesTax (taxCharged)
 import Data.Aeson (FromJSON, ToJSON)
+import Data.Bifunctor (first)
+import Data.List (sortOn)
 import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
-import Data.Time (Day, UTCTime)
+import Data.Time (Day, UTCTime, fromGregorian, toGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -112,8 +117,89 @@ data ReportError
   deriving stock (Eq, Show)
 
 yearlyReport :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError Report
-yearlyReport = error "not written yet"
+yearlyReport book company policy histories year = do
+  invoices <- Map.mapMaybe live <$> Map.traverseWithKey (\key -> first (BrokenHistory key) . replay) histories
+  books <- first RulesProblem (keepBooks book company policy invoices year)
+  case reverse books of
+    this : earlier | this.year == year -> Right (reportOn invoices this earlier)
+    _ -> Left (BeforeTheFirstYear company.startedIn)
+ where
+  live = \case
+    Live invoice -> Just invoice
+    _ -> Nothing
+
+-- | Put one year's books into a report. Earlier years come latest first.
+reportOn :: Map InvoiceId LiveInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
+reportOn invoices this earlier =
+  Report
+    { year = this.year
+    , decision = this.decision
+    , totals = Totals {sales, adjustment, revenue = sales <> adjustment, salesTax}
+    , months = [MonthTotal m (foldMap (.amount) [b | (_, b) <- this.sales, monthOf b.on == m]) | m <- [1 .. 12]]
+    , lines = sortOn (\l -> (l.on, l.number)) (concatMap line this.sales)
+    , switch = do
+        change <- this.change
+        before <- listToMaybe earlier
+        Just Switch {previously = before.decision.method, total = change.total, citation = change.citation}
+    , instalments = this.instalments
+    , crossing = mapMaybe (uncurry crossingOf) (Map.toList invoices)
+    }
+ where
+  sales = foldMap ((.amount) . snd) this.sales
+  adjustment = foldMap (.amount) this.instalments
+  salesTax = mconcat [amount | i <- Map.elems invoices, (d, amount) <- taxCharged i, yearOf d == this.year]
+
+  line (key, b) =
+    [ ReportLine
+        { invoice = key
+        , number = i.number
+        , customer = i.terms.customer.name
+        , on = b.on
+        , amount = b.amount
+        , cause = b.cause
+        }
+    | Just i <- [Map.lookup key invoices]
+    ]
+
+  salesHere = salesByInvoice this
+  adjustedHere = adjustedByInvoice this
+  countedBefore = Map.unionsWith (<>) (concat [[salesByInvoice y, adjustedByInvoice y] | y <- earlier])
+  salesByInvoice y = Map.fromListWith (<>) [(key, b.amount) | (key, b) <- y.sales]
+  adjustedByInvoice y = maybe Map.empty (.perInvoice) y.change
+
+  crossingOf key i
+    | issuedHere && here /= price = Just crossing
+    | not issuedHere && (here /= mempty || adjusted /= mempty) = Just crossing
+    | otherwise = Nothing
+   where
+    issuedHere = yearOf i.issuedOn == this.year
+    amountIn = Map.findWithDefault mempty key
+    before = amountIn countedBefore
+    here = amountIn salesHere
+    adjusted = amountIn adjustedHere
+    price = priceAfterCredits i (fromGregorian this.year 12 31)
+    remaining = price `minus` (before <> here <> adjusted)
+    crossing =
+      Crossing
+        { invoice = key
+        , number = i.number
+        , customer = i.terms.customer.name
+        , issuedOn = i.issuedOn
+        , price
+        , before
+        , here
+        , adjusted
+        , remaining
+        , awaiting = if remaining == mempty then Nothing else Just awaited
+        }
+
+  awaited = case this.decision.method of
+    Cash -> AwaitingPayment
+    Accrual _ -> AwaitingWork
+
+monthOf :: Day -> Int
+monthOf d = let (_, m, _) = toGregorian d in m
 
 -- | The events we knew of at this moment.
 asItStood :: UTCTime -> Map InvoiceId [Recorded] -> Map InvoiceId [Recorded]
-asItStood = error "not written yet"
+asItStood moment = Map.filter (not . null) . Map.map (filter ((<= moment) . (.recordedAt)))
