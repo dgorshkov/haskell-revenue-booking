@@ -9,6 +9,7 @@ import Control.Monad (forM_, void)
 import Data.Aeson
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
+import Data.Aeson.Types (Pair)
 import Data.ByteString (ByteString)
 import Data.ByteString.Char8 qualified as Bytes
 import Data.ByteString.Lazy qualified as Lazy
@@ -23,7 +24,7 @@ import Data.Text qualified as Text
 import Data.Text.Encoding (encodeUtf8)
 import Data.Time
 import Database.PostgreSQL.Simple
-import Network.HTTP.Types (methodPost, statusCode)
+import Network.HTTP.Types (Method, methodPost, methodPut, statusCode)
 import Network.Wai (defaultRequest, requestHeaders, requestMethod)
 import Network.Wai.Test
 import Test.Hspec
@@ -63,21 +64,50 @@ spec server book = around (withWorld server book) $ do
     it "go from draft to paid, and keep their history" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
-      (_, issued) <- send world invoice 1 "2025-01-05" issue
+      (_, issued) <- issue world invoice 1 "2025-01-05"
       at ["summary", "number"] issued `shouldBe` "2025-0001"
-      (_, paid) <- send world invoice 2 "2025-01-20" (pay 100000)
+      (_, paid) <- pay world invoice 2 "2025-01-20" 100000
       at ["summary", "status"] paid `shouldBe` "Settled"
-      map (at ["event", "type"]) (items (at ["history"] paid)) `shouldBe` ["Drafted", "Issued", "PaymentReceived"]
+      at ["version"] paid `shouldBe` Number 3
+      at ["payments"] paid `shouldBe` toJSON [object ["on" .= ("2025-01-20" :: Text), "amount" .= (100000 :: Int)]]
+      map (at ["what"]) (items (at ["activity"] paid)) `shouldBe` ["DraftSaved", "Sent", "Paid"]
       get world ("/invoices/" <> shown invoice) `shouldReturn` (200, paid)
       (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
       map (at ["summary"]) (items list) `shouldBe` [at ["summary"] paid]
+
+    it "are corrected by changing the draft and issuing again" $ \world -> do
+      company <- newCompany world "CashBasis"
+      invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
+      (_, saved) <- saveDraft world invoice 1 "2025-01-05" (work "2025-01-05" 150000)
+      (at ["summary", "gross"] saved, at ["draft"] saved) `shouldBe` (Number 150000, Null)
+      void (issue world invoice 2 "2025-01-05")
+      (_, changed) <- saveDraft world invoice 3 "2025-01-08" (work "2025-01-05" 200000)
+      (at ["summary", "gross"] changed, at ["draft"] changed) `shouldBe` (Number 150000, work "2025-01-05" 200000)
+      (_, sentAgain) <- issue world invoice 4 "2025-01-09"
+      (at ["summary", "gross"] sentAgain, at ["draft"] sentAgain, at ["summary", "number"] sentAgain)
+        `shouldBe` (Number 200000, Null, "2025-0001")
+      issue world invoice 5 "2025-01-10" `shouldReturn` (422, refused "There are no changes to send.")
+
+    it "can be credited, with a reason, or voided" $ \world -> do
+      company <- newCompany world "CashBasis"
+      credited <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
+      void (issue world credited 1 "2025-01-05")
+      (_, body) <- change world credited "credits" 2 "2025-01-08" ["amount" .= (20000 :: Int), "reason" .= ("Late" :: Text)]
+      at ["summary", "outstanding"] body `shouldBe` Number 80000
+      at ["credits"] body
+        `shouldBe` toJSON [object ["on" .= ("2025-01-08" :: Text), "amount" .= (20000 :: Int), "reason" .= ("Late" :: Text)]]
+      mistake <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
+      void (issue world mistake 1 "2025-01-05")
+      (_, voided) <- change world mistake "void" 2 "2025-01-08" ["reason" .= ("Sent twice" :: Text)]
+      at ["summary", "status"] voided `shouldBe` "Cancelled"
+      map (at ["note"]) (items (at ["activity"] voided)) `shouldBe` [Null, Null, "Sent twice"]
 
     it "are numbered per company and year, and a refused request uses no number" $ \world -> do
       company <- newCompany world "CashBasis"
       other <- newCompany world "CashBasis"
       let issueOne c on terms = do
             invoice <- newInvoice world c on terms
-            (_, body) <- send world invoice 1 on issue
+            (_, body) <- issue world invoice 1 on
             pure (at ["summary", "number"] body)
       issueOne company "2025-01-05" (work "2025-01-05" 100) `shouldReturn` "2025-0001"
       issueOne company "2025-01-06" (workIn "TX" "2025-01-05" 100) `shouldReturn` Null
@@ -88,26 +118,26 @@ spec server book = around (withWorld server book) $ do
     it "get numbers without gaps or doubles when issued at the same moment" $ \world -> do
       company <- newCompany world "CashBasis"
       drafts <- mapM (\_ -> newInvoice world company "2025-01-05" (work "2025-01-05" 100)) [1 .. 20 :: Int]
-      numbers <- forConcurrently drafts $ \invoice -> at ["summary", "number"] . snd <$> send world invoice 1 "2025-01-05" issue
+      numbers <- forConcurrently drafts $ \invoice -> at ["summary", "number"] . snd <$> issue world invoice 1 "2025-01-05"
       sort numbers `shouldBe` [String ("2025-00" <> Text.justifyRight 2 '0' (shown n)) | n <- [1 .. 20 :: Int]]
 
     it "take only one of several requests made from the same state" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
-      void (send world invoice 1 "2025-01-05" issue)
-      statuses <- forConcurrently [1 .. 10 :: Int] $ \_ -> fst <$> send world invoice 2 "2025-01-20" (pay 100)
+      void (issue world invoice 1 "2025-01-05")
+      statuses <- forConcurrently [1 .. 10 :: Int] $ \_ -> fst <$> pay world invoice 2 "2025-01-20" 100
       sort statuses `shouldBe` 200 : replicate 9 409
       (_, body) <- get world ("/invoices/" <> shown invoice)
-      length (items (at ["history"] body)) `shouldBe` 3
+      (at ["version"] body, length (items (at ["payments"] body))) `shouldBe` (Number 3, 1)
 
   describe "problems" $ do
     it "say what is wrong with a request that breaks a rule" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 123450)
-      void (send world invoice 1 "2025-01-05" issue)
-      send world invoice 2 "2025-01-20" (pay 200000)
+      void (issue world invoice 1 "2025-01-05")
+      pay world invoice 2 "2025-01-20" 200000
         `shouldReturn` (422, refused "Only 1,234.50 is left to settle on this invoice.")
-      send world invoice 2 "2027-01-01" (pay 100)
+      pay world invoice 2 "2027-01-01" 100
         `shouldReturn` (422, refused "2027-01-01 is in the future.")
 
     it "say when something does not exist" $ \world -> do
@@ -127,8 +157,8 @@ spec server book = around (withWorld server book) $ do
     it "follow the company's method, and compare with the other one" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2024-12-20" (work "2024-12-15" 100000)
-      void (send world invoice 1 "2024-12-20" issue)
-      void (send world invoice 2 "2025-02-10" (pay 100000))
+      void (issue world invoice 1 "2024-12-20")
+      void (pay world invoice 2 "2025-02-10" 100000)
       let sales year query = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/" <> year <> query)
       mapM (`sales` "") ["2024", "2025"] `shouldReturn` [Number 0, Number 100000]
       mapM (`sales` "?asIfAlways=accrual") ["2024", "2025"] `shouldReturn` [Number 100000, Number 0]
@@ -136,9 +166,9 @@ spec server book = around (withWorld server book) $ do
     it "can be seen as they stood before a payment was entered" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
-      void (send world invoice 1 "2025-01-05" issue)
+      void (issue world invoice 1 "2025-01-05")
       writeIORef world.clock (noonOn 2027 1 1)
-      void (send world invoice 2 "2025-02-10" (pay 100000))
+      void (pay world invoice 2 "2025-02-10" 100000)
       let sales query = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> query)
       sales "" `shouldReturn` Number 100000
       sales "?asOf=2026-12-31T23:00:00Z" `shouldReturn` Number 0
@@ -175,9 +205,12 @@ get :: World -> Text -> IO (Int, Value)
 get world path = answer world (request (setPath defaultRequest (url path)))
 
 post :: World -> Text -> Value -> IO (Int, Value)
-post world path body =
+post = sendTo methodPost
+
+sendTo :: Method -> World -> Text -> Value -> IO (Int, Value)
+sendTo method world path body =
   answer world . srequest $
-    SRequest (setPath defaultRequest {requestMethod = methodPost, requestHeaders = [("Content-Type", "application/json")]} (url path)) (encode body)
+    SRequest (setPath defaultRequest {requestMethod = method, requestHeaders = [("Content-Type", "application/json")]} (url path)) (encode body)
 
 url :: Text -> ByteString
 url path = encodeUtf8 ("/api" <> path)
@@ -196,9 +229,19 @@ newInvoice :: World -> Value -> Text -> Value -> IO Value
 newInvoice world company on terms =
   at ["id"] . snd <$> post world ("/companies/" <> shown company <> "/invoices") (object ["on" .= on, "terms" .= terms])
 
-send :: World -> Value -> Int -> Text -> Value -> IO (Int, Value)
-send world invoice seen on command =
-  post world ("/invoices/" <> shown invoice <> "/commands") (object ["on" .= on, "eventsSeen" .= seen, "command" .= command])
+saveDraft :: World -> Value -> Int -> Text -> Value -> IO (Int, Value)
+saveDraft world invoice version on terms =
+  sendTo methodPut world ("/invoices/" <> shown invoice <> "/draft") (object ["version" .= version, "on" .= on, "terms" .= terms])
+
+issue :: World -> Value -> Int -> Text -> IO (Int, Value)
+issue world invoice version on = change world invoice "issue" version on []
+
+pay :: World -> Value -> Int -> Text -> Int -> IO (Int, Value)
+pay world invoice version on amount = change world invoice "payments" version on ["amount" .= amount]
+
+change :: World -> Value -> Text -> Int -> Text -> [Pair] -> IO (Int, Value)
+change world invoice what version on more =
+  post world ("/invoices/" <> shown invoice <> "/" <> what) (object (["version" .= version, "on" .= on] <> more))
 
 -- What is sent
 
@@ -226,12 +269,6 @@ workIn region on price =
     , "lines" .= [object ["description" .= ("Work" :: Text), "category" .= ("itServices" :: Text), "net" .= price]]
     , "paymentDays" .= (30 :: Int)
     ]
-
-issue :: Value
-issue = object ["type" .= ("Issue" :: Text)]
-
-pay :: Int -> Value
-pay amount = object ["type" .= ("RecordPayment" :: Text), "value" .= amount]
 
 refused :: Text -> Value
 refused message = object ["reason" .= ("Refused" :: Text), "message" .= message]
