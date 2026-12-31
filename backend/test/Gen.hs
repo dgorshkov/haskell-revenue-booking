@@ -150,6 +150,7 @@ genLife = do
       , (2, GiveCredit . (`Credit` "discount") . Money <$> choose (1, 1000000))
       , (2, Edit <$> genTerms)
       , (2, pure Reissue)
+      , (1, pure DiscardEdit)
       , (1, pure (VoidInvoice "mistake"))
       ]
 

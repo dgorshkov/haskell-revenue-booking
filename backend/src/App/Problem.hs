@@ -68,6 +68,8 @@ fromInvoice = \case
     InvoiceIsVoid -> "This invoice is void and cannot change any more."
     NoInvoiceYet -> "Save a draft first."
     NothingToReissue -> "There are no changes to send."
+    NothingToDiscard -> "There is no change to discard."
+    NothingChanged -> "Nothing has changed."
     AmountNotPositive -> "Amounts have to be more than zero."
     MoreThanOutstanding left -> "Only " <> amount left <> " is left to settle on this invoice."
     BelowWhatIsSettled settledSoFar ->
@@ -75,6 +77,7 @@ fromInvoice = \case
     AlreadySettledInPart -> "An invoice with payments or credits cannot be voided. Give a credit instead."
     InTheFuture on -> date on <> " is in the future."
     BeforeIssueDate issued -> "The invoice was issued on " <> date issued <> ". The date cannot be earlier."
+    BeforeItWasSaved saved -> "This version was saved on " <> date saved <> ". The date cannot be earlier."
     BeforeTheBooksOpened year -> "The company's books start in " <> number year <> ". Dates cannot be earlier."
     WorkEndsBeforeItStarts -> "The work cannot end before it starts."
     PaymentDaysNegative -> "The number of days to pay cannot be negative."

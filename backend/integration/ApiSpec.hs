@@ -110,6 +110,20 @@ spec server book = around (withWorld server book) $ do
         `shouldBe` (Number 200000, Null, "2025-0001")
       issue world invoice 5 "2025-01-10" `shouldReturn` (422, refused "There are no changes to send.")
 
+    it "go back to what the customer has when a change is thrown away" $ \world -> do
+      company <- newCompany world "CashBasis"
+      invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
+      void (issue world invoice 1 "2025-01-05")
+      (_, changed) <- saveDraft world invoice 2 "2025-01-08" (work "2025-01-05" 200000)
+      items (at ["actions"] changed) `shouldContain` ["DropChange"]
+      issue world invoice 3 "2025-01-07"
+        `shouldReturn` (422, refused "This version was saved on 2025-01-08. The date cannot be earlier.")
+      (status, body) <- change world invoice "discard" 3 "2025-01-09" []
+      (status, at ["draft"] body, at ["summary", "gross"] body) `shouldBe` (200, Null, Number 100000)
+      map (at ["what"]) (items (at ["activity"] body)) `shouldBe` ["DraftSaved", "Sent", "ChangeSaved", "ChangeDiscarded"]
+      items (at ["actions"] body) `shouldNotContain` ["DropChange"]
+      saveDraft world invoice 4 "2025-01-09" (work "2025-01-05" 100000) `shouldReturn` (422, refused "Nothing has changed.")
+
     it "can be credited, with a reason, or voided" $ \world -> do
       company <- newCompany world "CashBasis"
       credited <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
@@ -222,6 +236,21 @@ spec server book = around (withWorld server book) $ do
       company <- newCompany world "CashBasis"
       (status', body') <- get world ("/companies/" <> shown company <> "/reports/2025?asIfAlways=barter")
       (status', at ["reason"] body') `shouldBe` (400, "Unreadable")
+
+    it "refuse a character that cannot be stored, wherever it is" $ \world -> do
+      company <- newCompany world "CashBasis"
+      invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
+      void (issue world invoice 1 "2025-01-05")
+      let named name = object ["name" .= (name :: Text), "region" .= ("CA" :: Text)]
+          withCustomer name = case work "2025-01-05" 100000 of
+            Object terms -> Object (KeyMap.insert "customer" (named name) terms)
+            other -> other
+          unreadable = (400, object ["reason" .= ("Unreadable" :: Text), "message" .= ("Text cannot contain the null character (U+0000)." :: Text)])
+      post world ("/companies/" <> shown company <> "/invoices") (object ["on" .= ("2025-01-05" :: Text), "terms" .= withCustomer "Ac\0me"])
+        `shouldReturn` unreadable
+      change world invoice "void" 2 "2025-01-08" ["reason" .= ("\0" :: Text)] `shouldReturn` unreadable
+      -- These characters look like it when they are written down.
+      saveDraft world invoice 2 "2025-01-08" (withCustomer "\\u0000 \t é 🎉") >>= (`shouldBe` 200) . fst
 
   describe "reports" $ do
     it "follow the company's method, and compare with the other one" $ \world -> do

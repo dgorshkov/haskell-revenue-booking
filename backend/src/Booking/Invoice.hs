@@ -115,6 +115,8 @@ data Event
   | Saved Terms
   | Issued IssuedAs
   | Edited Terms
+  | -- | The change that was waiting will not be sent.
+    EditDiscarded
   | Reissued ReissuedAs
   | PaymentReceived Money
   | Credited Credit
@@ -182,7 +184,8 @@ data Recorded = Recorded
   deriving (ToJSON, FromJSON) via Plain Recorded
 
 data Invoice
-  = Draft Terms
+  = -- | With the day it was last saved.
+    Draft (Dated Terms)
   | Live LiveInvoice
   | Void LiveInvoice
   deriving stock (Eq, Show)
@@ -194,7 +197,7 @@ data LiveInvoice = LiveInvoice
   , revision :: Int
   , terms :: Terms
   , taxes :: [LineTaxes]
-  , pendingEdit :: Maybe Terms
+  , pendingEdit :: Maybe (Dated Terms)
   , payments :: [Dated Money]
   , credits :: [Dated Money]
   }
@@ -226,13 +229,13 @@ replay = \case
     foldM step start (zip [1 ..] rest)
  where
   begin r = case r.event of
-    Drafted terms -> Just (Draft terms)
+    Drafted terms -> Just (Draft (Dated r.on terms))
     _ -> Nothing
   step invoice (position, r) = maybe (Left (ImpossibleEvent position)) Right (apply invoice r)
 
 apply :: Invoice -> Recorded -> Maybe Invoice
 apply invoice r = case (invoice, r.event) of
-  (Draft _, Saved terms) -> Just (Draft terms)
+  (Draft _, Saved terms) -> Just (Draft (Dated r.on terms))
   (Draft _, Issued as) ->
     Just . Live $
       LiveInvoice
@@ -245,7 +248,8 @@ apply invoice r = case (invoice, r.event) of
         , payments = []
         , credits = []
         }
-  (Live i, Edited terms) -> Just (Live i {pendingEdit = Just terms})
+  (Live i, Edited terms) -> Just (Live i {pendingEdit = Just (Dated r.on terms)})
+  (Live i, EditDiscarded) -> Just (Live i {pendingEdit = Nothing})
   (Live i, Reissued as) ->
     Just (Live i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, revision = i.revision + 1})
   (Live i, PaymentReceived amount) -> Just (Live i {payments = i.payments <> [Dated r.on amount]})
@@ -257,6 +261,7 @@ data Command
   = SaveDraft Terms
   | Issue
   | Edit Terms
+  | DiscardEdit
   | Reissue
   | RecordPayment Money
   | GiveCredit Credit
@@ -280,12 +285,15 @@ data InvoiceError
   | InvoiceIsVoid
   | NoInvoiceYet
   | NothingToReissue
+  | NothingToDiscard
+  | NothingChanged
   | AmountNotPositive
   | MoreThanOutstanding Money
   | BelowWhatIsSettled Money
   | AlreadySettledInPart
   | InTheFuture Day
   | BeforeIssueDate Day
+  | BeforeItWasSaved Day
   | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
@@ -299,7 +307,7 @@ data InvoiceError
   deriving (ToJSON) via Tagged InvoiceError
 
 -- | Something a person can do with an invoice.
-data Action = ChangeTerms | SendInvoice | TakePayment | CreditCustomer | CancelInvoice
+data Action = ChangeTerms | SendInvoice | DropChange | TakePayment | CreditCustomer | CancelInvoice
   deriving stock (Eq, Show, Enum, Bounded, Generic)
   deriving (ToJSON) via Plain Action
 
@@ -328,7 +336,7 @@ decide context on command current = do
         Just _ -> Left NotADraft
     Issue -> case current of
       Nothing -> Left NoInvoiceYet
-      Just (Draft terms) -> do
+      Just (Draft (Dated _ terms)) -> do
         accept on terms
         taxes <- taxFor on terms
         Right (Issued IssuedAs {number = context.nextNumber, terms, taxes})
@@ -337,9 +345,10 @@ decide context on command current = do
       invoice <- live
       accept invoice.issuedOn terms
       Right (Edited terms)
+    DiscardEdit -> Left NothingToDiscard
     Reissue -> do
       invoice <- live
-      terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
+      Dated _ terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
       accept invoice.issuedOn terms
       taxes <- taxFor invoice.issuedOn terms
       when (netTotal terms <> totalTax taxes < settled invoice) $

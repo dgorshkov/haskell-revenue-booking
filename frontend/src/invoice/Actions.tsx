@@ -19,6 +19,7 @@ export function Actions({ invoice, jurisdiction }: { invoice: InvoiceDetail; jur
   const names: Record<Action, string> = {
     ChangeTerms: "Change",
     SendInvoice: isDraft ? "Issue" : "Issue again",
+    DropChange: "Discard the change",
     TakePayment: "Record a payment",
     CreditCustomer: "Give a credit",
     CancelInvoice: "Void",

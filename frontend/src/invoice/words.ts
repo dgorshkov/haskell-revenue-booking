@@ -13,6 +13,7 @@ export const activities: Record<What, string> = {
   DraftSaved: "Draft saved",
   Sent: "Issued",
   ChangeSaved: "Change saved",
+  ChangeDiscarded: "Change discarded",
   SentAgain: "Issued again",
   Paid: "Payment",
   Credited: "Credit",

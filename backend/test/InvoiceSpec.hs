@@ -17,7 +17,7 @@ spec = do
   describe "drafts" $ do
     it "can be saved again and again" $
       history [saveDraft basic, saveDraft bigger, saveDraft basic]
-        `shouldBe` Right (Draft basic)
+        `shouldBe` Right (Draft (Dated (day 2025 1 1) basic))
 
     it "have to be issued before they can be paid" $
       history [saveDraft basic, pay (day 2025 1 5) (dollars 10)] `shouldBe` Left NotIssued
@@ -31,7 +31,7 @@ spec = do
       history [saveDraft basic, issue, issue] `shouldBe` Left NotADraft
 
     it "is blocked when no tax rule covers the invoice" $
-      decide noRules (day 2025 1 1) Issue (Just (Draft basic))
+      decide noRules (day 2025 1 1) Issue (Just (drafted basic))
         `shouldBe` Left (RulesMissing (NoSalesTaxRule (Region "CA") software 2025))
 
   describe "editing an issued invoice" $ do
@@ -47,6 +47,29 @@ spec = do
     it "cannot take the total below what is settled" $
       history [saveDraft bigger, issue, pay (day 2025 1 5) (dollars 1500), edit basic, reissue]
         `shouldBe` Left (BelowWhatIsSettled (dollars 1500))
+
+    it "leaves the invoice as it was when the change is thrown away" $ do
+      history [saveDraft basic, issue, edit bigger, discard] `shouldBe` history [saveDraft basic, issue]
+      history [saveDraft basic, issue, discard] `shouldBe` Left NothingToDiscard
+      history [saveDraft basic, issue, edit bigger, reissue, (day 2025 1 11, DiscardEdit)] `shouldBe` Left NothingToDiscard
+
+    it "is refused when nothing is different" $ do
+      history [saveDraft basic, issue, edit basic] `shouldBe` Left NothingChanged
+      history [saveDraft basic, issue, edit bigger, edit bigger] `shouldBe` Left NothingChanged
+
+    it "throws the change away when everything is put back" $
+      history [saveDraft basic, issue, edit bigger, edit basic] `shouldBe` history [saveDraft basic, issue]
+
+  describe "the day a version was saved" $ do
+    it "is the first on which a draft can be issued, and can be moved by saving again" $ do
+      history [(day 2025 1 10, SaveDraft basic), (day 2025 1 9, Issue)] `shouldBe` Left (BeforeItWasSaved (day 2025 1 10))
+      history [(day 2025 1 10, SaveDraft basic), (day 2025 1 9, SaveDraft basic), (day 2025 1 9, Issue)] `shouldSatisfy` isRight
+
+    it "is the first on which a change can be issued or thrown away" $ do
+      let changedOn d = [saveDraft basic, issue, (d, Edit bigger)]
+      history (changedOn (day 2025 1 11) <> [reissue]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
+      history (changedOn (day 2025 1 11) <> [discard]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
+      history (changedOn (day 2025 1 11) <> [(day 2025 1 10, Edit bigger), reissue]) `shouldSatisfy` isRight
 
   describe "settling" $ do
     it "accepts part payments up to the total and no further" $ do
@@ -77,13 +100,13 @@ spec = do
 
   describe "possible actions" $ do
     it "are changing and sending a draft" $
-      possibleActions (Draft basic) `shouldBe` [ChangeTerms, SendInvoice]
+      possibleActions (drafted basic) `shouldBe` [ChangeTerms, SendInvoice]
 
     it "offer to send again only when there is a change" $ do
       (possibleActions <$> history [saveDraft basic, issue])
         `shouldBe` Right [ChangeTerms, TakePayment, CreditCustomer, CancelInvoice]
       (possibleActions <$> history [saveDraft basic, issue, edit bigger])
-        `shouldBe` Right [ChangeTerms, SendInvoice, TakePayment, CreditCustomer, CancelInvoice]
+        `shouldBe` Right [ChangeTerms, SendInvoice, DropChange, TakePayment, CreditCustomer, CancelInvoice]
 
     it "are none on a void invoice" $
       (possibleActions <$> history [saveDraft basic, issue, voided]) `shouldBe` Right []
@@ -134,8 +157,8 @@ spec = do
     it "looks again when a draft or a change from an older version is issued" $ do
       let endless = basic {work = Work (day 2025 1 1) (day 120266 12 31)}
           ask command = decide (testContext (day 2030 1 1)) (day 2025 1 1) command
-      ask Issue (Just (Draft endless)) `shouldBe` Left (TooFarAhead (day 2040 1 1))
-      ask Reissue (Just (Live (issuedWith (day 2025 1 1) basic []) {pendingEdit = Just endless}))
+      ask Issue (Just (drafted endless)) `shouldBe` Left (TooFarAhead (day 2040 1 1))
+      ask Reissue (Just (Live (issuedWith (day 2025 1 1) basic []) {pendingEdit = Just (Dated (day 2025 1 1) endless)}))
         `shouldBe` Left (TooFarAhead (day 2040 1 1))
 
   describe "stored events" $ do
@@ -172,13 +195,16 @@ spec = do
     (ChangeTerms, _) -> Edit basic
     (SendInvoice, Draft _) -> Issue
     (SendInvoice, _) -> Reissue
+    (DropChange, _) -> DiscardEdit
     (TakePayment, _) -> RecordPayment (Money 1)
     (CreditCustomer, _) -> GiveCredit (Credit (Money 1) "discount")
     (CancelInvoice, _) -> VoidInvoice "mistake"
 
+  drafted t = Draft (Dated (day 2025 1 1) t)
   saveDraft t = (day 2025 1 1, SaveDraft t)
   issue = (day 2025 1 1, Issue)
   edit t = (day 2025 1 2, Edit t)
+  discard = (day 2025 1 3, DiscardEdit)
   reissue = (day 2025 1 10, Reissue)
   voided = (day 2025 1 20, VoidInvoice "sent twice")
   pay d m = (d, RecordPayment m)

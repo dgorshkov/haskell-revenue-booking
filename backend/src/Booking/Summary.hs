@@ -38,7 +38,7 @@ data Status = NotSent | Unpaid | PartlyPaid | Overdue | Settled | Cancelled
 -- | Whether an invoice is overdue depends on today's date.
 summarise :: Day -> Invoice -> Summary
 summarise today = \case
-  Draft terms ->
+  Draft (Dated _ terms) ->
     Summary
       { status = NotSent
       , number = Nothing

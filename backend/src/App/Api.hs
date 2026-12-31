@@ -13,6 +13,7 @@ module App.Api
   , NewInvoice (..)
   , DraftChange (..)
   , Issuing (..)
+  , Discarding (..)
   , NewPayment (..)
   , NewCredit (..)
   , Voiding (..)
@@ -94,6 +95,7 @@ data Api mode = Api
   , invoice :: mode :- "invoices" :> Capture "invoice" InvoiceId :> Get '[JSON] InvoiceDetail
   , saveDraft :: mode :- ChangeInvoice "draft" DraftChange Put
   , issue :: mode :- ChangeInvoice "issue" Issuing Post
+  , discard :: mode :- ChangeInvoice "discard" Discarding Post
   , pay :: mode :- ChangeInvoice "payments" NewPayment PostCreated
   , credit :: mode :- ChangeInvoice "credits" NewCredit PostCreated
   , void :: mode :- ChangeInvoice "void" Voiding Post
@@ -138,6 +140,11 @@ data DraftChange = DraftChange {version :: Int, on :: Day, terms :: Terms}
 data Issuing = Issuing {version :: Int, on :: Day}
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain Issuing
+
+-- | Throw away a correction that was not sent. The customer keeps what they have.
+data Discarding = Discarding {version :: Int, on :: Day}
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON) via Plain Discarding
 
 data NewPayment = NewPayment {version :: Int, on :: Day, amount :: Money}
   deriving stock (Eq, Show, Generic)
@@ -261,6 +268,7 @@ server env =
     , issue = \key r -> change env key r.version r.on $ \case
         Draft _ -> Issue
         _ -> Reissue
+    , discard = \key r -> change env key r.version r.on (const DiscardEdit)
     , pay = \key r -> change env key r.version r.on (const (RecordPayment r.amount))
     , credit = \key r -> change env key r.version r.on (const (GiveCredit Credit {amount = r.amount, reason = r.reason}))
     , void = \key r -> change env key r.version r.on (const (VoidInvoice r.reason))
@@ -339,9 +347,9 @@ showInvoice env key = do
           , actions = possibleActions current
           , counts
           }
-      issued i = detail i.terms i.pendingEdit i.taxes
+      issued i = detail i.terms ((.value) <$> i.pendingEdit) i.taxes
   pure $ case current of
-    Draft terms -> detail terms Nothing []
+    Draft (Dated _ terms) -> detail terms Nothing []
     Live i -> issued i
     Void i -> issued i
 
