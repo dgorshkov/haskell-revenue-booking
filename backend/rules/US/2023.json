@@ -14,6 +14,7 @@
   ],
   "income": {
     "accrual": {
+      "dueCountsAsReceived": true,
       "citation": {
         "label": "Rev. Rul. 2003-10",
         "url": "https://www.irs.gov/pub/irs-drop/rr-03-10.pdf"
@@ -42,7 +43,7 @@
       }
     },
     "prepayments": {
-      "mayDefer": true,
+      "deferral": "UntilEndOfNextYear",
       "citation": {
         "label": "Treas. Reg. 1.451-8(d)",
         "url": "https://www.law.cornell.edu/cfr/text/26/1.451-8"

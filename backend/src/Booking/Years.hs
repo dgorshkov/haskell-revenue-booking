@@ -32,9 +32,8 @@ data YearAmount = YearAmount {year :: Year, amount :: Money}
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain YearAmount
 
--- | The company's choice about prepayments decides how accrual works.
-byMethod :: Prepayments -> LiveInvoice -> ByMethod
-byMethod prepayments invoice = ByMethod {cash = spread Cash, accrual = spread (Accrual prepayments)}
+byMethod :: Timing -> LiveInvoice -> ByMethod
+byMethod timing invoice = ByMethod {cash = spread Cash, accrual = spread (Accrual timing)}
  where
   spread method = Spread {years, waiting = price `minus` foldMap (.amount) years}
    where

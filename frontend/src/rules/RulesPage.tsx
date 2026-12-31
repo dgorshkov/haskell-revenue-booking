@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { prepaymentRule } from "../accrual";
 import { useCompaniesQuery, useRulesQuery } from "../api/api";
 import type { CashAccess, Citation, CompanyId, EntityKind, IncomeRules, Jurisdiction } from "../api/types";
 import { dollars } from "../format";
@@ -55,21 +56,15 @@ function Income({ rules: { accrual, cashMethod, prepayments, methodChange } }: {
           {(Object.keys(kinds) as EntityKind[]).map((kind) => (
             <Rule key={kind} name={`Cash for ${kinds[kind]}`} {...cashRule(cashMethod[kind])} />
           ))}
-          <Rule name="Accrual" text="Anyone may use it. Income counts once it is earned, due or paid." citation={accrual.citation} />
-          <Rule
-            name="Payment before the work is done"
-            text={
-              prepayments.mayDefer
-                ? "May wait until the next year, as far as it is not earned yet."
-                : "Counts when it comes in."
-            }
-            citation={prepayments.citation}
-          />
-          <Rule
-            name="Change of method"
-            text={`An increase ${spread(methodChange.increaseOverYears)}, a decrease ${spread(methodChange.decreaseOverYears)}.`}
-            citation={methodChange.citation}
-          />
+          <Rule name="Accrual" text={`Anyone may use it. Income counts once it is ${accrual.dueCountsAsReceived ? "earned, due or paid" : "earned or paid"}.`} citation={accrual.citation} />
+          <Rule name="Payment before the work is done" text={prepaymentRule(prepayments.deferral)} citation={prepayments.citation} />
+          {methodChange && (
+            <Rule
+              name="Change of method"
+              text={`An increase ${spread(methodChange.increaseOverYears)}, a decrease ${spread(methodChange.decreaseOverYears)}.`}
+              citation={methodChange.citation}
+            />
+          )}
         </tbody>
       </table>
     </Section>

@@ -17,7 +17,6 @@ import Booking.Company
 import Booking.Invoice
 import Booking.Json
 import Booking.Money
-import Booking.Recognition (Prepayments (..))
 import Booking.Rules
 import Booking.SalesTax (salesTaxFor)
 import Control.Monad (join, replicateM, when, zipWithM)
@@ -283,7 +282,7 @@ demoCompanies thisYear =
       , kind = Corporation
       , startedIn = 2019
       , wants = CashBasis
-      , prepayments = DeferToNextYear
+      , prepayments = Defer
       }
   software =
     studio

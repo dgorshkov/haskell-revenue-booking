@@ -20,7 +20,7 @@ const company: Company = {
   kind: "Corporation",
   startedIn: 2023,
   wants: "CashBasis",
-  prepayments: "DeferToNextYear",
+  prepayments: "Defer",
 };
 
 export const companies: CompanyEntry[] = [
@@ -36,7 +36,7 @@ const cash: Decision = {
 
 const forcedAccrual: Decision = {
   wanted: "CashBasis",
-  method: { type: "Accrual", value: "DeferToNextYear" },
+  method: { type: "Accrual", value: { dueCountsAsReceived: true, deferral: "UntilEndOfNextYear" } },
   test: { average: 3_250_000_000, limit: 3_100_000_000, overYears: [2023, 2024], passed: false, citation },
 };
 
@@ -112,12 +112,12 @@ export const rules2025: RuleSet = {
     { title: "Maryland: cloud software 0% to 3%", detail: "From July 1.", citation: { label: "Bulletin 56", url: "https://example.test/md" } },
   ],
   income: {
-    accrual: { citation },
+    accrual: { dueCountsAsReceived: true, citation },
     cashMethod: {
       Corporation: { type: "UpTo", value: { limit: 3_100_000_000, averageOverYears: 3, citation } },
       Individual: { type: "Always", value: { citation } },
     },
-    prepayments: { mayDefer: true, citation },
+    prepayments: { deferral: "UntilEndOfNextYear", citation },
     methodChange: { increaseOverYears: 4, decreaseOverYears: 1, citation },
   },
   salesTax: [

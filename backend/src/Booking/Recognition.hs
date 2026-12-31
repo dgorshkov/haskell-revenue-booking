@@ -7,7 +7,7 @@
 -- the days on which the answer changes.
 module Booking.Recognition
   ( Method (..)
-  , Prepayments (..)
+  , Timing (..)
   , Booking (..)
   , Cause (..)
   , countedBy
@@ -18,7 +18,7 @@ module Booking.Recognition
 import Booking.Invoice
 import Booking.Json
 import Booking.Money
-import Booking.Rules (yearOf)
+import Booking.Rules (Deferral (..), yearOf)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Set qualified as Set
 import Data.Time (Day, addDays, diffDays, fromGregorian)
@@ -29,20 +29,18 @@ import GHC.Generics (Generic)
 data Method
   = -- | Income counts when the money arrives.
     Cash
-  | -- | Income counts at the earliest of the work being done, the payment falling
-    -- due and the payment arriving.
-    Accrual Prepayments
-  deriving stock (Eq, Show, Generic)
+  | -- | Income counts when the work is done, or when it is received before that.
+    Accrual Timing
+  deriving stock (Eq, Ord, Show, Generic)
   deriving (ToJSON, FromJSON) via Tagged Method
 
--- | What an accrual company does with money that arrives, or falls due, before
--- the work is done.
-data Prepayments
-  = IncludeOnReceipt
-  | -- | Count what has been earned, and the rest by the end of the next year.
-    DeferToNextYear
-  deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain Prepayments
+-- | What accrual does with money that is received before the work is done.
+data Timing = Timing
+  { dueCountsAsReceived :: Bool
+  , deferral :: Deferral
+  }
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain Timing
 
 data Booking = Booking
   { on :: Day
@@ -68,7 +66,7 @@ countedBy method i d = case method of
   Cash
     | paidBy i d == gross i `minus` creditedBy i d -> priceAfterCredits i d
     | otherwise -> share (paidBy i d `ratioOf` gross i) (net i)
-  Accrual prepayments -> share (accruedShare prepayments i d) (priceAfterCredits i d)
+  Accrual timing -> share (accruedShare timing i d) (priceAfterCredits i d)
 
 -- | Every day on which income is booked, in order.
 bookings :: Method -> LiveInvoice -> [Booking]
@@ -89,13 +87,11 @@ bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Noth
 
   causeOn d = case method of
     Cash -> PaymentArrived
-    Accrual IncludeOnReceipt
-      | earnedShare i d >= receivedShare i d -> WorkDone
-      | d == due i -> PaymentFellDue
+    Accrual timing
+      | earnedShare i d >= accruedShare timing i d -> WorkDone
+      | timing.deferral /= NoDeferral -> DeferralEnded
+      | timing.dueCountsAsReceived && d == due i -> PaymentFellDue
       | otherwise -> PaymentArrived
-    Accrual DeferToNextYear
-      | earnedShare i d >= accruedShare DeferToNextYear i d -> WorkDone
-      | otherwise -> DeferralEnded
 
 -- | The days on which the counted amount can change.
 decisiveDays :: Method -> LiveInvoice -> [Day]
@@ -103,25 +99,28 @@ decisiveDays method i = map (.on) i.payments <> map (.on) i.credits <> accrualDa
  where
   accrualDays = case method of
     Cash -> []
-    Accrual IncludeOnReceipt -> due i : earningDays i.terms.work
-    Accrual DeferToNextYear ->
-      earningDays i.terms.work <> [yearEnd (yearOf d + 1) | d <- due i : map (.on) i.payments <> map (.on) i.credits]
+    Accrual timing -> earningDays i.terms.work <> case timing.deferral of
+      NoDeferral -> dueDays timing
+      UntilEndOfNextYear -> [yearEnd (yearOf d + 1) | d <- dueDays timing <> map (.on) i.payments <> map (.on) i.credits]
+      UntilEarned -> []
+  dueDays timing = [due i | timing.dueCountsAsReceived]
 
 -- | Under accrual: the share of the price that counts by the end of this day.
-accruedShare :: Prepayments -> LiveInvoice -> Day -> Rational
-accruedShare prepayments i d = case prepayments of
-  IncludeOnReceipt -> max (earnedShare i d) (receivedShare i d)
+accruedShare :: Timing -> LiveInvoice -> Day -> Rational
+accruedShare timing i d = case timing.deferral of
+  NoDeferral -> max (earnedShare i d) (receivedShare timing i d)
   -- What was received by the end of a year has to be counted by the end of the
   -- next one, whether or not it has been earned by then.
-  DeferToNextYear -> max (earnedShare i d) (receivedShare i (yearEnd (lastFullYear - 1)))
+  UntilEndOfNextYear -> max (earnedShare i d) (receivedShare timing i (yearEnd (lastFullYear - 1)))
+  UntilEarned -> earnedShare i d
  where
   lastFullYear = if d == yearEnd (yearOf d) then yearOf d else yearOf d - 1
 
--- | The share of the price received by the end of this day. Money that is due
--- counts as received: the right to it is fixed.
-receivedShare :: LiveInvoice -> Day -> Rational
-receivedShare i d
-  | due i <= d = 1
+-- | The share of the price received by the end of this day. Under some rules,
+-- money that is due counts as received: the right to it is fixed.
+receivedShare :: Timing -> LiveInvoice -> Day -> Rational
+receivedShare timing i d
+  | timing.dueCountsAsReceived && due i <= d = 1
   | otherwise = paidBy i d `ratioOf` (gross i `minus` creditedBy i d)
 
 -- | The share of the work done by the end of this day. Work over a period is

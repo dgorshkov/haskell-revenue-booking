@@ -4,6 +4,9 @@ module Gen
   , day
   , noon
   , us
+  , usTiming
+  , usWithoutDeferral
+  , genTiming
   , software
   , terms
   , testContext
@@ -17,6 +20,7 @@ module Gen
 
 import Booking.Invoice
 import Booking.Money
+import Booking.Recognition (Timing (..))
 import Booking.Rules
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
@@ -34,6 +38,15 @@ noon d = UTCTime d (12 * 60 * 60)
 
 us :: Jurisdiction
 us = Jurisdiction "US"
+
+-- | Accrual in the US, for a company that defers prepayments and for one that does not.
+usTiming, usWithoutDeferral :: Timing
+usTiming = Timing {dueCountsAsReceived = True, deferral = UntilEndOfNextYear}
+usWithoutDeferral = Timing {dueCountsAsReceived = True, deferral = NoDeferral}
+
+-- | Accrual under any rules, those of the US and others.
+genTiming :: Gen Timing
+genTiming = Timing <$> arbitrary <*> elements [minBound ..]
 
 software :: Category
 software = Category "software"

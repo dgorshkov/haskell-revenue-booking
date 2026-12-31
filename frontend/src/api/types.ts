@@ -2,7 +2,12 @@
 
 export interface IAccrual {
   type: "Accrual";
-  value: Prepayments;
+  value: Timing;
+}
+
+export interface IAccrualRule {
+  dueCountsAsReceived: boolean;
+  citation: Citation;
 }
 
 export interface IActivity {
@@ -98,10 +103,10 @@ export interface IDraftChange {
 }
 
 export interface IIncomeRules {
-  accrual: Cited;
+  accrual: AccrualRule;
   cashMethod: {[k in EntityKind]?: CashAccess};
   prepayments: PrepaymentRule;
-  methodChange: MethodChangeRule;
+  methodChange: MethodChangeRule | null;
 }
 
 export interface IInstalment {
@@ -189,7 +194,7 @@ export interface IPayment {
 }
 
 export interface IPrepaymentRule {
-  mayDefer: boolean;
+  deferral: Deferral;
   citation: Citation;
 }
 
@@ -312,6 +317,11 @@ export interface ITestResult {
   citation: Citation;
 }
 
+export interface ITiming {
+  dueCountsAsReceived: boolean;
+  deferral: Deferral;
+}
+
 export interface ITotals {
   sales: Money;
   adjustment: Money;
@@ -345,6 +355,8 @@ export interface IYearInShort {
   decision: Decision;
   totals: Totals;
 }
+
+export type AccrualRule = IAccrualRule;
 
 export type Action = "ChangeTerms" | "SendInvoice" | "TakePayment" | "CreditCustomer" | "CancelInvoice";
 
@@ -384,6 +396,8 @@ export type DecidedBy = "ServiceStart" | "PaymentDue";
 
 export type Decision = IDecision;
 
+export type Deferral = "NoDeferral" | "UntilEndOfNextYear" | "UntilEarned";
+
 export type DraftChange = IDraftChange;
 
 export type EntityKind = "Corporation" | "Individual";
@@ -418,7 +432,7 @@ export type Payment = IPayment;
 
 export type PrepaymentRule = IPrepaymentRule;
 
-export type Prepayments = "IncludeOnReceipt" | "DeferToNextYear";
+export type Prepayments = "IncludeOnReceipt" | "Defer";
 
 export type Problem = IProblem;
 
@@ -453,6 +467,8 @@ export type TaxedLine = ITaxedLine;
 export type Terms = ITerms;
 
 export type TestResult = ITestResult;
+
+export type Timing = ITiming;
 
 export type Totals = ITotals;
 

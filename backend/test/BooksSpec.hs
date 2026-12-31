@@ -23,12 +23,12 @@ spec book = do
 
     it "loses it one cent above the limit" $
       methodIn 2025 (Map.insert "extra" (paidAtOnce 2024 (Money 3)) (growing [30, 31, 32]))
-        `shouldBe` Right (Accrual DeferToNextYear)
+        `shouldBe` Right (Accrual usTiming)
 
     it "is judged by that year's limit, not another's" $ do
       -- An average of $30.5M is fine in 2025 ($31M) and was not in 2024 ($30M).
       methodIn 2024 (Map.fromList [("a", paidAtOnce 2021 (halfMillions 61)), ("b", paidAtOnce 2022 (halfMillions 61)), ("c", paidAtOnce 2023 (halfMillions 61))])
-        `shouldBe` Right (Accrual DeferToNextYear)
+        `shouldBe` Right (Accrual usTiming)
       methodIn 2025 (Map.fromList [("a", paidAtOnce 2022 (halfMillions 61)), ("b", paidAtOnce 2023 (halfMillions 61)), ("c", paidAtOnce 2024 (halfMillions 61))])
         `shouldBe` Right Cash
 
@@ -44,7 +44,7 @@ spec book = do
       methodFor company {kind = Individual} 2025 (growing [90, 90, 90]) `shouldBe` Right Cash
 
     it "leaves a company that wants accrual on accrual" $
-      methodFor company {wants = AccrualBasis} 2025 (growing [1, 1, 1]) `shouldBe` Right (Accrual DeferToNextYear)
+      methodFor company {wants = AccrualBasis} 2025 (growing [1, 1, 1]) `shouldBe` Right (Accrual usTiming)
 
   describe "a forced switch from cash to accrual" $ do
     -- $500,000 of work done in December 2024 and paid in February 2025.
@@ -56,7 +56,7 @@ spec book = do
 
     it "happens in 2025, when the average passes $31M, and not before" $
       [(b.year, b.decision.method) | b <- books, b.year >= 2023]
-        `shouldBe` [(2023, Cash), (2024, Cash), (2025, Accrual DeferToNextYear), (2026, Accrual DeferToNextYear), (2027, Accrual DeferToNextYear)]
+        `shouldBe` [(2023, Cash), (2024, Cash), (2025, Accrual usTiming), (2026, Accrual usTiming), (2027, Accrual usTiming)]
 
     it "leaves the straddling invoice out of the sales of both years" $
       [(y, amount) | y <- [2024, 2025], ("straddling", Booking _ amount _) <- (in' y).sales] `shouldBe` []
@@ -83,14 +83,29 @@ spec book = do
   it "goes back to cash once receipts have dropped, and books nothing when there is nothing to adjust" $ do
     let books = keepBooks book company AsTheRulesSay (growing [25, 33, 41]) 2026
     fmap (map (\b -> (b.year, b.decision.method, b.instalments)) . drop 6) books
-      `shouldBe` Right [(2025, Accrual DeferToNextYear, []), (2026, Cash, [])]
+      `shouldBe` Right [(2025, Accrual usTiming, []), (2026, Cash, [])]
+
+  it "stops when the method changes and there is no rule for that" $ do
+    let withoutRule = [r {income = r.income {methodChange = Nothing}} | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
+        books = (`keepBooks` company) <$> ruleBook withoutRule
+        lastMethod invoices = fmap ((.decision.method) . last) . (\keep -> keep AsTheRulesSay invoices 2025) =<< books
+    lastMethod (growing [1, 1, 1]) `shouldBe` Right Cash
+    lastMethod (growing [25, 33, 41]) `shouldBe` Left (NoMethodChangeRule us 2025)
+
+  it "defers as long as the rules allow, and only if the company wants to" $ do
+    let timing rule c = timingFor c <$> (withDeferral rule <$> rulesFor book us 2025)
+        withDeferral rule r = r {income = withRule rule r.income}
+        withRule rule (IncomeRules a c p m) = IncomeRules a c (PrepaymentRule rule p.citation) m
+    timing UntilEarned company `shouldBe` Right (Timing True UntilEarned)
+    timing NoDeferral company `shouldBe` Right usWithoutDeferral
+    timing UntilEarned (companyThat IncludeOnReceipt) `shouldBe` Right usWithoutDeferral
 
   it "stops at a year without rules" $
     (() <$ keepBooks book company AsTheRulesSay (growing [1, 1, 1]) 2028) `shouldBe` Left (NoRulesFor us 2028)
 
   it "counts every settled invoice exactly once, however often the method changes" $
     forAll (genSmallLimits book) $ \(SmallLimits _ smallBook) -> forAll genInvoices $ \invoices ->
-      forAll (elements [IncludeOnReceipt, DeferToNextYear]) $ \prepay ->
+      forAll (elements [IncludeOnReceipt, Defer]) $ \prepay ->
         let books = either (error . show) id (keepBooks smallBook (companyThat prepay) AsTheRulesSay invoices 2027)
             changes = length [() | b <- books, isJust b.change]
             counted = mconcat ([b.amount | y <- books, (_, b) <- y.sales] <> [c.total | y <- books, Just c <- [y.change]])
@@ -114,7 +129,7 @@ millions n = dollars (n * 1000000)
 halfMillions n = dollars (n * 500000)
 
 company, youngCompany :: Company
-company = companyThat DeferToNextYear
+company = companyThat Defer
 youngCompany = company {startedIn = 2024}
 
 companyThat :: Prepayments -> Company

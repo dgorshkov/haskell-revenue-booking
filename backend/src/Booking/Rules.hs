@@ -13,7 +13,9 @@ module Booking.Rules
   , EntityKind (..)
   , CashAccess (..)
   , ReceiptsTest (..)
+  , AccrualRule (..)
   , PrepaymentRule (..)
+  , Deferral (..)
   , MethodChangeRule (..)
 
     -- * Sales tax
@@ -89,14 +91,24 @@ data Citation = Citation
   deriving (ToJSON, FromJSON) via Plain Citation
 
 data IncomeRules = IncomeRules
-  { accrual :: Cited
+  { accrual :: AccrualRule
   , cashMethod :: Map EntityKind CashAccess
   -- ^ Who may use the cash method. A kind that is not listed may not.
   , prepayments :: PrepaymentRule
-  , methodChange :: MethodChangeRule
+  , methodChange :: Maybe MethodChangeRule
+  -- ^ Left out where no kind of company can ever change its method.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain IncomeRules
+
+-- | Accrual counts income when the work is done, or when it is received before that.
+data AccrualRule = AccrualRule
+  { dueCountsAsReceived :: Bool
+  -- ^ Whether money that is due counts as received before it is paid.
+  , citation :: Citation
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving (ToJSON, FromJSON) via Plain AccrualRule
 
 newtype Cited = Cited {citation :: Citation}
   deriving stock (Eq, Show, Generic)
@@ -129,12 +141,16 @@ data ReceiptsTest = ReceiptsTest
   deriving (ToJSON, FromJSON) via Plain ReceiptsTest
 
 data PrepaymentRule = PrepaymentRule
-  { mayDefer :: Bool
-  -- ^ Whether income not yet earned may wait until the following year.
+  { deferral :: Deferral
+  -- ^ How long income may wait that is received before the work is done.
   , citation :: Citation
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain PrepaymentRule
+
+data Deferral = NoDeferral | UntilEndOfNextYear | UntilEarned
+  deriving stock (Eq, Ord, Show, Generic, Enum, Bounded)
+  deriving (ToJSON, FromJSON) via Plain Deferral
 
 -- | Over how many years the one-off adjustment for a change of method is spread.
 data MethodChangeRule = MethodChangeRule
@@ -190,6 +206,7 @@ data RuleError
   | FileNameMismatch FilePath
   | RatesDoNotCoverYear Year Region Category
   | NoSalesTaxRule Region Category Year
+  | NoMethodChangeRule Jurisdiction Year
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Tagged RuleError
 

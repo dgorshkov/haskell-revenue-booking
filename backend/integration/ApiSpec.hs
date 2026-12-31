@@ -48,6 +48,16 @@ spec server book = around (withWorld server book) $ do
     it "can be set up twice without harm" $ \world ->
       withResource world.env.pool (`migrate` "db")
 
+    it "brings companies from an earlier version up to date" $ \world -> do
+      withResource world.env.pool $ \db -> do
+        void $ execute_ db "insert into companies (details) values \
+          \('{\"name\": \"Old\", \"about\": \"\", \"jurisdiction\": \"US\", \"kind\": \"Corporation\", \"startedIn\": 2019, \
+          \\"wants\": \"CashBasis\", \"prepayments\": \"DeferToNextYear\"}')"
+        void $ execute_ db "delete from migrations where name = '002-prepayments.sql'"
+        migrate db "db"
+      (status, body) <- get world "/companies"
+      (status, map (at ["company", "prepayments"]) (items body)) `shouldBe` (200, ["Defer"])
+
   describe "companies" $ do
     it "are listed after they are created" $ \world -> do
       void (newCompany world "CashBasis")
@@ -299,7 +309,7 @@ companyWith wants startedIn =
     , "kind" .= ("Corporation" :: Text)
     , "startedIn" .= startedIn
     , "wants" .= wants
-    , "prepayments" .= ("DeferToNextYear" :: Text)
+    , "prepayments" .= ("Defer" :: Text)
     ]
 
 -- | One day of work in California, which does not tax it.

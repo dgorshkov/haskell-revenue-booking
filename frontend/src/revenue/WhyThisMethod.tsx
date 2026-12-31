@@ -1,3 +1,4 @@
+import { whenAccrualCounts } from "../accrual";
 import type { Decision } from "../api/types";
 import { dollars, methodName, years } from "../format";
 import { Section, Source } from "../ui";
@@ -45,10 +46,5 @@ function Meter({ value, limit }: { value: number; limit: number }) {
   );
 }
 
-function meaning({ method }: Decision) {
-  if (method.type === "Cash") return "Cash counts a sale when the money arrives.";
-  const earliest = "Accrual counts a sale when the work is done, the payment falls due or the money arrives, whichever is first.";
-  return method.value === "DeferToNextYear"
-    ? "Accrual counts a sale when the work is done. Money that comes in, or falls due, before that waits until the end of the next year at most."
-    : earliest;
-}
+const meaning = ({ method }: Decision) =>
+  method.type === "Cash" ? "Cash counts a sale when the money arrives." : whenAccrualCounts(method.value);

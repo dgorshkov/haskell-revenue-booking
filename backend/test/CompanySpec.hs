@@ -1,7 +1,6 @@
 module CompanySpec (spec) where
 
 import Booking.Company
-import Booking.Recognition (Prepayments (..))
 import Booking.Rules
 import Gen
 import Test.Hspec
@@ -23,5 +22,5 @@ spec book = do
       , kind = Corporation
       , startedIn = 2019
       , wants = CashBasis
-      , prepayments = DeferToNextYear
+      , prepayments = Defer
       }

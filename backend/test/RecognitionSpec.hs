@@ -3,6 +3,7 @@ module RecognitionSpec (spec) where
 import Booking.Invoice
 import Booking.Money
 import Booking.Recognition
+import Booking.Rules (Deferral (..))
 import Data.Time (Day, addDays)
 import Data.Time.Calendar (toGregorian)
 import Data.Map.Strict qualified as Map
@@ -11,10 +12,13 @@ import Test.Hspec
 import Test.QuickCheck
 
 accrual :: Method
-accrual = Accrual IncludeOnReceipt
+accrual = Accrual usWithoutDeferral
 
 deferral :: Method
-deferral = Accrual DeferToNextYear
+deferral = Accrual usTiming
+
+untilEarned :: Method
+untilEarned = Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned}
 
 spec :: Spec
 spec = do
@@ -101,6 +105,33 @@ spec = do
             included n = countedBy accrual withoutCredits (end n)
          in deferred y <= included y .&&. included y <= deferred (y + 1)
 
+  describe "prepayments that may wait until they are earned" $ do
+    let threeYears = over (day 2025 7 1) (day 2028 6 30) (dollars 36000)
+        paidUpFront = issuedWith (day 2025 7 1) threeYears [(day 2025 7 1, RecordPayment (dollars 39600))]
+
+    it "are spread over all years of a long plan" $
+      byYear untilEarned paidUpFront
+        `shouldBe` [(2025, Money 604380), (2026, Money 1198905), (2027, Money 1198905), (2028, Money 597810)]
+
+    it "count sooner where they may only wait until the end of the next year" $
+      byYear deferral paidUpFront `shouldBe` [(2025, Money 604380), (2026, Money 2995620)]
+
+    it "never count because a year has ended" $
+      map (.cause) (bookings untilEarned paidUpFront) `shouldSatisfy` all (== WorkDone)
+
+  describe "money that is due but not paid" $ do
+    let early = issuedWith (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 14}
+        onlyWhenPaid = Accrual . Timing False
+
+    it "counts nothing before the work is done, where only money that arrived counts" $ do
+      bookings (onlyWhenPaid NoDeferral) (early []) `shouldBe` [Booking (day 2027 3 10) (dollars 1000) WorkDone]
+      bookings (onlyWhenPaid UntilEndOfNextYear) (early [])
+        `shouldBe` [Booking (day 2027 3 10) (dollars 1000) WorkDone]
+
+    it "counts when it is paid, for a company that does not defer" $
+      bookings (onlyWhenPaid NoDeferral) (early [(day 2025 2 1, RecordPayment (dollars 550))])
+        `shouldBe` [Booking (day 2025 2 1) (dollars 500) PaymentArrived, Booking (day 2027 3 10) (dollars 500) WorkDone]
+
   describe "credits" $ do
     it "reduce accrual income on the day they are given, not in the past" $
       byYear accrual (decemberJob [(day 2025 3 1, GiveCredit (Credit (dollars 220) "late"))])
@@ -123,7 +154,7 @@ spec = do
          in counted method paid === priceAfterCredits paid farFuture
 
     it "is counted completely under accrual even if it is never paid" $
-      forAll genLive $ \i -> forAll (elements [accrual, deferral]) $ \method ->
+      forAll genLive $ \i -> forAll (Accrual <$> genTiming) $ \method ->
         counted method i === priceAfterCredits i farFuture
 
     it "has bookings that agree with the amount counted by any day" $
@@ -148,7 +179,7 @@ spec = do
   decemberJob = issuedWith (day 2024 12 20) (terms (day 2024 12 15) (dollars 1000))
   farFuture = day 2060 1 1
   counted method i = mconcat [b.amount | b <- bookings method i]
-  genMethod = elements [Cash, accrual, deferral]
+  genMethod = oneof [pure Cash, Accrual <$> genTiming]
 
 over :: Day -> Day -> Money -> Terms
 over a b price = (terms a price) {work = Work a b}

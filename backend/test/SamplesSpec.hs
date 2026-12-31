@@ -64,7 +64,14 @@ spec book = do
     it "include one that has to give up the cash method in 2025, and not before" $
       map (methodsOf . fst) (filter ((== CashBasis) . (.wants) . fst) demo)
         `shouldBe` [ [Cash | _ <- [2019 .. 2026 :: Year']]
-                   , [if y < 2025 then Cash else Accrual DeferToNextYear | y <- [2019 .. 2026 :: Year']]
+                   , [if y < 2025 then Cash else Accrual usTiming | y <- [2019 .. 2026 :: Year']]
+                   ]
+
+    it "in the US add up to the same amounts as ever" $
+      [[(t.sales.cents, t.adjustment.cents) | y <- [2024 .. 2026], let t = (report c years y).totals] | (c, years) <- take 3 demo]
+        `shouldBe` [ [(30341790, 0), (40399560, 0), (39321060, 0)]
+                   , [(269166954, 0), (358285656, 0), (462648783, 0)]
+                   , [(4290826980, 0), (5476918765, 40252169), (5543469940, 40252169)]
                    ]
 
     it "include one that defers prepayments every year" $ do
@@ -120,7 +127,7 @@ company =
     , kind = Corporation
     , startedIn = 2019
     , wants = CashBasis
-    , prepayments = DeferToNextYear
+    , prepayments = Defer
     }
 
 numberOf :: [Recorded] -> InvoiceNumber
