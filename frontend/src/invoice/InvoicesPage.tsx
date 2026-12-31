@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCompaniesQuery, useInvoicesQuery } from "../api/api";
 import type { CompanyId, InvoiceEntry, Status } from "../api/types";
@@ -16,7 +15,7 @@ export function InvoicesPage({ id }: { id: CompanyId }) {
   const invoices = useInvoicesQuery(id);
   return (
     <>
-      <Top company={id} pageOf={(next) => `/companies/${next.id}/invoices`} />
+      <Top title="Invoices" company={id} pageOf={(next) => `/companies/${next.id}/invoices`} />
       <main className="page">
         <div className="title">
           <h1>Invoices</h1>
@@ -27,8 +26,8 @@ export function InvoicesPage({ id }: { id: CompanyId }) {
         {company && <GenerateYear key={id} id={id} startedIn={company.startedIn} />}
         {invoices.error ? (
           <Trouble error={invoices.error} retry={invoices.refetch} />
-        ) : invoices.data ? (
-          <InvoiceList invoices={invoices.data} />
+        ) : invoices.currentData ? (
+          <InvoiceList invoices={invoices.currentData} />
         ) : (
           <Loading />
         )}
@@ -39,16 +38,16 @@ export function InvoicesPage({ id }: { id: CompanyId }) {
 
 function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
   const [search, setSearch] = useSearchParams();
-  const [size, setSize] = useState(pageSize);
+  const size = Math.max(pageSize, Number(search.get("rows")) || 0);
   const year = search.get("year") ?? "";
   const status = search.get("status") ?? "";
   const text = search.get("text") ?? "";
   const filter = (name: string, value: string) => {
-    setSize(pageSize);
     setSearch(
       (now) => {
         if (value) now.set(name, value);
         else now.delete(name);
+        if (name !== "rows") now.delete("rows");
         return now;
       },
       { replace: true },
@@ -96,7 +95,7 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
           </p>
           <InvoiceTable invoices={matching.slice(0, size)} />
           {matching.length > size && (
-            <button type="button" className="more" onClick={() => { setSize(size + pageSize); }}>
+            <button type="button" className="more" onClick={() => { filter("rows", String(size + pageSize)); }}>
               Show more
             </button>
           )}

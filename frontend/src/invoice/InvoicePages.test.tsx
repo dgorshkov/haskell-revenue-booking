@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { InvoiceDetail } from "../api/types";
 import { canadianRules2025, draft, invoice70, rules2025, unpaid } from "../test/examples";
@@ -42,6 +42,22 @@ describe("the list of invoices", () => {
     expect(listed()).toEqual(["2024-0001", "2023-0001"]);
     await user.type(screen.getByLabelText("Customer or number"), "x");
     expect(screen.getByText("No invoice matches.")).toBeVisible();
+  });
+
+  it("keeps the rows that were opened when coming back from an invoice", async () => {
+    const many = Array.from({ length: 120 }, (_, index) => ({ id: 71 + index, summary: unpaid.summary }));
+    const { user } = open("/companies/3/invoices", { "/companies/3/invoices": many });
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(listed()).toHaveLength(100);
+    expect(address()).toBe("/companies/3/invoices?rows=100");
+    cleanup();
+    const { user: again } = open("/companies/3/invoices?rows=100", { "/companies/3/invoices": many });
+    await screen.findByRole("table");
+    expect(listed()).toHaveLength(100);
+    await again.click(screen.getByRole("button", { name: "Show more" }));
+    expect(listed()).toHaveLength(120);
+    await again.selectOptions(screen.getByLabelText("Status"), "Unpaid");
+    expect(address()).toBe("/companies/3/invoices?status=Unpaid");
   });
 
   it("is reached from the revenue page, and leads to an invoice", async () => {

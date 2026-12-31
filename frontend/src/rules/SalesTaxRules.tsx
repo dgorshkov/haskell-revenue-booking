@@ -19,7 +19,8 @@ export function SalesTaxRules({ company, year }: { company: CompanyId; year: num
   const { whole } = useMoney();
   return (
     <Section title="Sales tax">
-      <p className="quiet">Open a rule to see where this company used it.</p>
+      <p className="quiet">Open a rule to see where this company used it. What counts here is the day that decides the rate, and credits are
+        left out. The revenue page counts sales tax in the year of the invoice, less credits.</p>
       {error && <Trouble error={error} retry={refetch} />}
       {!uses && !error && <Loading />}
       <ul className="months">

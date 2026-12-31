@@ -8,7 +8,7 @@ import { InvoicesPage } from "./invoice/InvoicesPage";
 import { InCurrencyOf } from "./money";
 import { RevenuePage } from "./revenue/RevenuePage";
 import { RulesPage } from "./rules/RulesPage";
-import { firstYearToShow } from "./Top";
+import { firstYearToShow, useTitle } from "./Top";
 import { Loading, Trouble } from "./ui";
 
 export function App() {
@@ -52,6 +52,7 @@ function InvoiceRoute() {
 }
 
 function NothingHere() {
+  useTitle("Nothing here");
   return (
     <main className="page">
       <p>There is nothing at this address.</p>

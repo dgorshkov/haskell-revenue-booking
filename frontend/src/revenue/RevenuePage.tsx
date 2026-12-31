@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCompaniesQuery, useOverviewQuery, useReportQuery } from "../api/api";
-import type { CompanyId, Report } from "../api/types";
+import type { CompanyId, Day, Report } from "../api/types";
 import { RuleChanges } from "../rules/RuleChanges";
 import { Top } from "../Top";
 import { date, isDay, thisYear, today, yearOf } from "../format";
@@ -14,12 +14,36 @@ import { MethodComparison } from "./MethodComparison";
 import { Months } from "./Months";
 import { WhyThisMethod } from "./WhyThisMethod";
 
-export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
+interface Props {
+  id: CompanyId;
+  year: number;
+}
+
+export function RevenuePage({ id, year }: Props) {
   const [search, setSearch] = useSearchParams();
   const wanted = search.get("asOf");
   const asOf = wanted && isDay(wanted) ? wanted : undefined;
   const pageOf = (company: CompanyId, inYear: number) =>
     `/companies/${company}/revenue/${inYear}${asOf ? `?asOf=${asOf}` : ""}`;
+  const setAsOf = (day: string | undefined) => { setSearch(day ? { asOf: day } : {}, { replace: true }); };
+  return (
+    <>
+      <Top title={`Revenue ${year}`} company={id} pageOf={(next) => pageOf(next.id, Math.max(year, next.company.startedIn))}>
+        <AsItStood asOf={asOf} change={setAsOf} />
+      </Top>
+      {/* While a year loads, the one before it stays. With the key, another company starts empty. */}
+      <Revenue key={id} id={id} year={year} asOf={asOf} pageOf={pageOf} backToToday={() => { setAsOf(undefined); }} />
+    </>
+  );
+}
+
+interface RevenueProps extends Props {
+  asOf: Day | undefined;
+  pageOf: (company: CompanyId, year: number) => string;
+  backToToday: () => void;
+}
+
+function Revenue({ id, year, asOf, pageOf, backToToday }: RevenueProps) {
   const companies = useCompaniesQuery();
   const lastStarted = asOf ? yearOf(asOf) : Infinity;
   const report = useReportQuery({ company: id, year, asOf }, { skip: year > lastStarted });
@@ -28,38 +52,33 @@ export function RevenuePage({ id, year }: { id: CompanyId; year: number }) {
   const chosen = companies.data?.find((entry) => entry.id === id);
 
   return (
-    <>
-      <Top company={id} pageOf={(next) => pageOf(next.id, Math.max(year, next.company.startedIn))}>
-        <AsItStood asOf={asOf} change={(day) => { setSearch(day ? { asOf: day } : {}, { replace: true }); }} />
-      </Top>
-      <main className="page" aria-busy={report.isFetching}>
-        {chosen && <p className="about">{chosen.company.about}</p>}
-        <YearLinks years={years} chosen={year} pageOf={(next) => pageOf(id, next)} />
-        {year >= thisYear() && year <= lastStarted && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
-        {asOf && (
-          <p className="notice">
-            As it stood on {date(asOf)}. Anything entered later is left out.{" "}
-            <button type="button" className="link" onClick={() => { setSearch({}, { replace: true }); }}>
-              Back to today
-            </button>
-          </p>
-        )}
-        {asOf && year > lastStarted ? (
-          <p>
-            {year} had not started on {date(asOf)}, so there is no report for it.{" "}
-            {years.includes(lastStarted) && <Link to={pageOf(id, lastStarted)}>See {lastStarted}</Link>}
-          </p>
-        ) : report.error ? (
-          <Trouble error={report.error} retry={report.refetch} />
-        ) : report.data ? (
-          <ReportView key={`${id}-${report.data.year}`} report={report.data} jurisdiction={chosen?.company.jurisdiction}>
-            <MethodComparison company={id} year={year} pageOf={pageOf} earlier={asOf !== undefined} />
-          </ReportView>
-        ) : (
-          <Loading />
-        )}
-      </main>
-    </>
+    <main className="page" aria-busy={report.isFetching}>
+      {chosen && <p className="about">{chosen.company.about}</p>}
+      <YearLinks years={years} chosen={year} pageOf={(next) => pageOf(id, next)} />
+      {year >= thisYear() && year <= lastStarted && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
+      {asOf && (
+        <p className="notice">
+          As it stood on {date(asOf)}. Anything entered later is left out.{" "}
+          <button type="button" className="link" onClick={backToToday}>
+            Back to today
+          </button>
+        </p>
+      )}
+      {asOf && year > lastStarted ? (
+        <p>
+          {year} had not started on {date(asOf)}, so there is no report for it.{" "}
+          {years.includes(lastStarted) && <Link to={pageOf(id, lastStarted)}>See {lastStarted}</Link>}
+        </p>
+      ) : report.error ? (
+        <Trouble error={report.error} retry={report.refetch} />
+      ) : report.data ? (
+        <ReportView key={`${id}-${report.data.year}`} report={report.data} jurisdiction={chosen?.company.jurisdiction}>
+          <MethodComparison company={id} year={year} pageOf={pageOf} earlier={asOf !== undefined} />
+        </ReportView>
+      ) : (
+        <Loading />
+      )}
+    </main>
   );
 }
 
