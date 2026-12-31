@@ -7,6 +7,7 @@ module App.Problem
   , fromInvoice
   , fromCompany
   , fromReport
+  , fromSample
   , fromRules
   ) where
 
@@ -16,6 +17,7 @@ import Booking.Json
 import Booking.Money
 import Booking.Report
 import Booking.Rules
+import Booking.Samples (SampleError (..))
 import Data.Aeson (ToJSON, encode)
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -81,6 +83,13 @@ fromCompany :: CompanyError -> Problem
 fromCompany = \case
   NameMissing -> problem Refused "The company needs a name."
   NoRulesToStartWith e -> fromRules e
+
+fromSample :: SampleError -> Problem
+fromSample = \case
+  YearNotOpen from to -> problem Refused ("Choose a year from " <> number from <> " to " <> number to <> ".")
+  TooManyOrFew most -> problem Refused ("Choose between 1 and " <> number most <> " invoices.")
+  SalesNotPositive -> problem Refused "Sales have to be more than zero."
+  NotPossible e -> fromInvoice e
 
 fromReport :: ReportError -> Problem
 fromReport = \case

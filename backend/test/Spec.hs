@@ -9,6 +9,7 @@ import RecognitionSpec qualified
 import ReportSpec qualified
 import RulesSpec qualified
 import SalesTaxSpec qualified
+import SamplesSpec qualified
 import SummarySpec qualified
 import Test.Hspec
 
@@ -24,3 +25,4 @@ main = hspec $ do
   describe "Sales tax" (SalesTaxSpec.spec book)
   describe "Books" (BooksSpec.spec book)
   describe "Report" (ReportSpec.spec book)
+  describe "Samples" (SamplesSpec.spec book)

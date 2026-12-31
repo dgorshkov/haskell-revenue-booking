@@ -1,6 +1,6 @@
 module Main (main) where
 
-import App.Api (Env (..), application)
+import App.Api (Env (..), addDemo, application)
 import App.Store (migrate)
 import Booking.RuleFiles (loadRuleBook)
 import Data.ByteString.Char8 qualified as Bytes
@@ -14,7 +14,7 @@ import System.Environment (lookupEnv)
 import System.IO (BufferMode (LineBuffering), hSetBuffering, stdout)
 
 -- | Settings come from DATABASE_URL and PORT. Rules and database scripts are read
--- from the current folder.
+-- from the current folder. An empty database is filled with the demo companies.
 main :: IO ()
 main = do
   hSetBuffering stdout LineBuffering
@@ -23,5 +23,7 @@ main = do
   book <- loadRuleBook "rules" >>= either fail pure
   pool <- newPool (defaultPoolConfig (connectPostgreSQL (Bytes.pack database)) close 60 10)
   withResource pool (`migrate` "db")
+  let env = Env {pool, book, now = getCurrentTime}
+  addDemo env
   putStrLn ("Listening on http://localhost:" <> show port)
-  run port (logStdout (application Env {pool, book, now = getCurrentTime}))
+  run port (logStdout (application env))

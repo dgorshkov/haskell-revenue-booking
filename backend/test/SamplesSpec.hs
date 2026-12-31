@@ -1,0 +1,148 @@
+module SamplesSpec (spec) where
+
+import Booking.Books
+import Booking.Company
+import Booking.Invoice
+import Booking.Money
+import Booking.Recognition
+import Booking.Report
+import Booking.Rules
+import Booking.Samples
+import Data.List (sort)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as Map
+import Data.Time (Day, UTCTime (utctDay))
+import Gen
+import Test.Hspec
+import Test.QuickCheck hiding (replay)
+
+spec :: RuleBook -> Spec
+spec book = do
+  describe "a sample year" $ do
+    it "is the same for the same seed, and different for another" $ do
+      invent plan `shouldBe` invent plan
+      invent plan `shouldNotBe` invent plan {seed = 2}
+
+    it "never asks for anything the rules refuse, whatever the plan" $
+      forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used ->
+        case sampleYear book company today used p of
+          Left e -> counterexample (show e) False
+          Right histories ->
+            conjoin
+              [ length histories === p.invoices
+              , map numberOf histories === [invoiceNumber p.year (used + n) | n <- [1 .. p.invoices]]
+              , property (all ((== p.year) . yearOf) (concatMap issueDates histories))
+              , property (sorted (concatMap issueDates histories))
+              , property (all (all ((<= today) . (.on))) histories)
+              , property (all (sorted . map (.recordedAt)) histories)
+              , property (all (all ((<= today) . utctDay . (.recordedAt))) histories)
+              ]
+
+    it "adds up to roughly the sales that were asked for" $
+      forAll genPlan $ \p -> p.invoices >= 20 ==>
+        let priced = either (error . show) (foldMap firstPrice) (invent p)
+         in counterexample (show (priced, p.sales)) $
+              priced >= share (8 / 10) p.sales && priced <= share (12 / 10) p.sales
+
+    it "refuses a year that has not started, a year before the company, and silly sizes" $ do
+      invent (planFor 2027 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
+      invent (planFor 2018 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
+      map (\n -> invent plan {invoices = n}) [0, 501] `shouldBe` replicate 2 (Left (TooManyOrFew 500))
+      invent (planFor 2024 mempty) `shouldBe` Left SalesNotPositive
+
+  describe "the demo companies" $ do
+    it "show every kind of event, and customers who pay late, in part or not at all" $ do
+      let histories = concatMap (concat . snd) demo
+          kinds = [kind r.event | h <- histories, r <- h]
+          payments h = [r.on | r@Recorded {event = PaymentReceived _} <- h]
+      sort (Map.keys (Map.fromList [(k, ()) | k <- kinds]))
+        `shouldBe` ["Credited", "Drafted", "Edited", "Issued", "Paid", "Reissued", "Voided"]
+      length [() | h <- histories, length (payments h) > 1] `shouldSatisfy` (> 10)
+      length [() | h <- histories, Right (Live i) <- [replay h], any (> dueOn i.issuedOn i.terms) (payments h)] `shouldSatisfy` (> 10)
+      length [() | h <- histories, null (payments h)] `shouldSatisfy` (> 10)
+
+    it "include one that has to give up the cash method in 2025, and not before" $
+      map (methodsOf . fst) (filter ((== CashBasis) . (.wants) . fst) demo)
+        `shouldBe` [ [Cash | _ <- [2019 .. 2026 :: Year']]
+                   , [if y < 2025 then Cash else Accrual DeferToNextYear | y <- [2019 .. 2026 :: Year']]
+                   ]
+
+    it "include one that defers prepayments every year" $ do
+      let (company', years) = head' [c | c <- demo, (fst c).wants == AccrualBasis]
+          reports = [report company' years y | y <- [2019 .. 2025]]
+      map (\r -> any ((== Just AwaitingWork) . (.awaiting)) r.crossing) reports `shouldBe` map (const True) reports
+
+    it "shows an adjustment worth noticing in the year of the switch" $ do
+      let (company', years) = head' [c | c <- demo, length (filter (/= Cash) (methodsOf (fst c))) == 2]
+          r = report company' years 2025
+      abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
+ where
+  invent = sampleYear book company today 0
+  demo = [(c, [either (error . show) id (sampleYear book c today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
+  methodsOf c = case lookup' c of
+    years -> [(report c years y).decision.method | y <- [2019 .. 2026]]
+  lookup' c = head' [years | (c', years) <- demo, c' == c]
+  report c years y = either (error . show) id (yearlyReport book c AsTheRulesSay (numbered years) y)
+  numbered :: [[[Recorded]]] -> Map InvoiceId [Recorded]
+  numbered = Map.fromList . zip (map InvoiceId [1 ..]) . concat
+
+type Year' = Integer
+
+head' :: [a] -> a
+head' = \case
+  a : _ -> a
+  [] -> error "expected at least one"
+
+today :: Day
+today = day 2026 12 31
+
+plan :: SampleYear
+plan = planFor 2024 (dollars 200000)
+
+planFor :: Integer -> Money -> SampleYear
+planFor year sales = SampleYear {year, business = Projects, sales, invoices = 30, seed = 1}
+
+genPlan :: Gen SampleYear
+genPlan = do
+  year <- choose (2019, 2026)
+  business <- elements [Projects, Subscriptions, ProjectsAndSubscriptions]
+  sales <- dollars <$> elements [500, 20000, 350000, 50000000]
+  invoices <- choose (1, 80)
+  seed <- arbitrary
+  pure SampleYear {year, business, sales, invoices, seed}
+
+company :: Company
+company =
+  Company
+    { name = "Test"
+    , about = ""
+    , jurisdiction = us
+    , kind = Corporation
+    , startedIn = 2019
+    , wants = CashBasis
+    , prepayments = DeferToNextYear
+    }
+
+numberOf :: [Recorded] -> InvoiceNumber
+numberOf h = head' [as.number | Recorded {event = Issued as} <- h]
+
+issueDates :: [Recorded] -> [Day]
+issueDates h = [r.on | r@Recorded {event = Issued _} <- h]
+
+-- | The price when the invoice was first sent.
+firstPrice :: [Recorded] -> Money
+firstPrice h = mconcat [netTotal as.terms | Recorded {event = Issued as} <- h]
+
+sorted :: (Ord a) => [a] -> Bool
+sorted xs = and (zipWith (<=) xs (drop 1 xs))
+
+kind :: Event -> String
+kind = \case
+  Drafted _ -> "Drafted"
+  Saved _ -> "Drafted"
+  Issued _ -> "Issued"
+  Edited _ -> "Edited"
+  Reissued _ -> "Reissued"
+  PaymentReceived _ -> "Paid"
+  Credited _ -> "Credited"
+  Voided _ -> "Voided"

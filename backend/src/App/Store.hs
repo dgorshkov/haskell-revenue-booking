@@ -10,6 +10,7 @@ module App.Store
   , findHistory
   , companyHistories
   , append
+  , addHistories
   , issuedIn
   ) where
 
@@ -101,6 +102,19 @@ append db (InvoiceId key) position new =
       db
       "insert into events (invoice_id, sequence, applies_on, recorded_at, event) values (?, ?, ?, ?, ?)"
       (key, position, new.on, new.recordedAt, Aeson new.event)
+
+-- | Add many new invoices with their events at once.
+addHistories :: Connection -> CompanyId -> [[Recorded]] -> IO ()
+addHistories db (CompanyId company) histories = do
+  keys <- query db "insert into invoices (company_id) select ? from generate_series(1, ?) returning id" (company, length histories)
+  void $
+    executeMany
+      db
+      "insert into events (invoice_id, sequence, applies_on, recorded_at, event) values (?, ?, ?, ?, ?)"
+      [ (key :: Int, position, new.on, new.recordedAt, Aeson new.event)
+      | (Only key, history) <- zip keys histories
+      , (position, new) <- zip [1 :: Int ..] history
+      ]
 
 -- | How many invoices the company has issued in this year. Events are never
 -- removed, so this is also the last invoice number used.
