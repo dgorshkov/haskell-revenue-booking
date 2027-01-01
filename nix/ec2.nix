@@ -54,8 +54,12 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       UMask = "0077";
+      StandardOutput = "journal+console";
     };
   };
+
+  # Nobody can log in, so what goes wrong has to be seen in the console output of the instance.
+  systemd.services.revenue-booking.serviceConfig.StandardOutput = "journal+console";
 
   # A server is replaced and never changed, so there is no way in and nothing to change it with.
   services.openssh.enable = lib.mkForce false;
