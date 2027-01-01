@@ -21,7 +21,7 @@ import Booking.Books
 import Booking.Calendar
 import Booking.Company
 import Booking.Invoice
-import Booking.Invoice.Event (Recorded (..))
+import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Json
 import Booking.Money
 import Booking.Recognition
@@ -126,31 +126,31 @@ data ReportError
     NotStartedYet Year
   deriving stock (Eq, Show)
 
-yearlyReport :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError Report
+yearlyReport :: RuleBook -> Company -> Policy -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError Report
 yearlyReport book company policy histories year = do
   reports <- reportsThrough book company policy histories year
   maybe (Left (BeforeTheFirstYear company.startedIn)) Right (find ((== year) . (.year)) reports)
 
 -- | One report for each year. The books are kept from the start in any case,
 -- because every year depends on the ones before it.
-reportsThrough :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError [Report]
+reportsThrough :: RuleBook -> Company -> Policy -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [Report]
 reportsThrough book company policy histories lastYear = do
   invoices <- Map.mapMaybe live <$> Map.traverseWithKey (\key -> first (BrokenHistory key) . replay) histories
   books <- first RulesProblem (keepBooks book company policy invoices lastYear)
   pure (zipWith (reportOn invoices) books (map reverse (inits books)))
  where
   live = \case
-    Live invoice -> Just invoice
+    Issued invoice -> Just invoice
     _ -> Nothing
 
 -- | Every year from the company's first up to and including this one.
-yearsInShort :: RuleBook -> Company -> Policy -> Map InvoiceId [Recorded] -> Year -> Either ReportError [YearInShort]
+yearsInShort :: RuleBook -> Company -> Policy -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [YearInShort]
 yearsInShort book company policy histories lastYear =
   map (\r -> YearInShort {year = r.year, decision = r.decision, totals = r.totals})
     <$> reportsThrough book company policy histories lastYear
 
 -- | Put one year's books into a report. Earlier years come latest first.
-reportOn :: Map InvoiceId LiveInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
+reportOn :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
 reportOn invoices this earlier =
   Report
     { year = this.year
@@ -198,7 +198,7 @@ reportOn invoices this earlier =
     before = amountIn countedBefore
     here = amountIn salesHere
     adjusted = amountIn adjustedHere
-    price = priceAfterCredits i (yearEnd this.year)
+    price = netAfterCreditNotes i (yearEnd this.year)
     remaining = price `minus` (before <> here <> adjusted)
     crossing =
       Crossing
@@ -219,7 +219,7 @@ reportOn invoices this earlier =
     Accrual _ -> AwaitingWork
 
 -- | The events we knew of at this moment, for a report on this year.
-asItStood :: UTCTime -> Year -> Map InvoiceId [Recorded] -> Either ReportError (Map InvoiceId [Recorded])
+asItStood :: UTCTime -> Year -> Map InvoiceId [RecordedEvent] -> Either ReportError (Map InvoiceId [RecordedEvent])
 asItStood moment year histories
   -- Which method a year uses depends on the years before it, and those were not over.
   | year > yearOf (utctDay moment) = Left (NotStartedYet year)

@@ -6,7 +6,7 @@ module Booking.TaxUse
   ) where
 
 import Booking.Calendar
-import Booking.Invoice hiding (net, tax)
+import Booking.Invoice
 import Booking.Json
 import Booking.Money
 import Booking.Rules
@@ -41,7 +41,7 @@ data TaxedLine = TaxedLine
   deriving (ToJSON) via Plain TaxedLine
 
 -- | Every sales tax rule of one year, with the lines it was used on.
-usesOfSalesTax :: RuleSet -> [(InvoiceId, LiveInvoice)] -> [RuleUse]
+usesOfSalesTax :: RuleSet -> [(InvoiceId, IssuedInvoice)] -> [RuleUse]
 usesOfSalesTax rules invoices = map use rules.salesTax
  where
   use rule = RuleUse {rule, tax = foldMap (.tax) lines, lines}

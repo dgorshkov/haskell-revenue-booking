@@ -9,7 +9,7 @@ import App.Refusals (explainRefusals, refuseLarge)
 import App.Store
 import App.Today
 import App.Transaction
-import Booking.Activity (creditsIn, paymentsIn)
+import Booking.Activity (Payment (..))
 import Booking.Activity qualified as Activity
 import Booking.Books (Policy (..), timingFor)
 import Booking.Calendar (yearOf)
@@ -17,7 +17,8 @@ import Booking.Company
 import Booking.Invoice
 import Booking.Invoice.Action
 import Booking.Invoice.Decide
-import Booking.Invoice.Event
+import Booking.Invoice.Event (RecordedEvent (..))
+import Booking.Invoice.Event qualified as Event
 import Booking.Report
 import Booking.Rules
 import Booking.Samples
@@ -48,60 +49,60 @@ server env =
         everyone <- onDatabase env allCompanies
         traverse (uncurry (companyEntry env)) everyone
     , createCompany = \company -> do
-        orProblem fromCompany (checkCompany env.book company)
-        key <- onDatabase env (`addCompany` company)
-        companyEntry env key company
-    , invoices = \key -> do
-        (_, histories) <- companyWithHistories env key
+        orProblem companyProblem (checkCompany env.book company)
+        companyId <- onDatabase env (`addCompany` company)
+        companyEntry env companyId company
+    , invoices = \companyId -> do
+        (_, histories) <- companyWithHistories env companyId
         today <- earliestToday <$> liftIO env.now
-        for (Map.toList histories) $ \(invoice, history) -> do
-          current <- currentState invoice history
-          pure (InvoiceEntry invoice (summarise today current))
-    , createInvoice = \key new -> do
-        invoice <- inTransaction env $ \db -> do
-          company <- lockedCompany db key
-          lift (findRequested db key new.request) >>= \case
-            Just invoice -> do
-              (_, history) <- found "invoice" (findHistory db invoice)
-              when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Drafted new.terms)]) $
+        for (Map.toList histories) $ \(invoiceId, history) -> do
+          current <- currentState invoiceId history
+          pure (InvoiceEntry invoiceId (summarise today current))
+    , createInvoice = \companyId new -> do
+        invoiceId <- inTransaction env $ \db -> do
+          company <- lockedCompany db companyId
+          lift (findInvoiceByRequest db companyId new.request) >>= \case
+            Just invoiceId -> do
+              (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
+              when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Event.Drafted new.terms)]) $
                 stop (problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
-              pure invoice
+              pure invoiceId
             Nothing -> do
-              event <- decideOn env db key company new.on (SaveDraft new.terms) Nothing
-              invoice <- lift (addInvoice db key new.request)
-              lift (append db invoice 1 event)
-              pure invoice
-        showInvoice env invoice
-    , addSampleYear = \key new -> do
+              event <- decideEvent env db companyId company new.on (SaveDraft new.terms) Nothing
+              invoiceId <- lift (addInvoice db companyId new.request)
+              lift (appendEvent db invoiceId 1 event)
+              pure invoiceId
+        showInvoice env invoiceId
+    , addSampleYear = \companyId new -> do
         now <- liftIO env.now
-        when (new.on > latestToday now) $ stop (fromInvoice (InTheFuture new.on))
-        inTransaction env $ \db -> addSample env db now new.on key new.plan
+        when (new.on > latestToday now) $ stop (invoiceProblem (InTheFuture new.on))
+        inTransaction env $ \db -> addSample env db now new.on companyId new.plan
         pure (Added new.plan.invoices)
-    , report = \key year asOf asIfAlways -> do
-        (company, histories) <- companyWithHistories env key
-        orProblem fromReport $ do
+    , report = \companyId year asOf asIfAlways -> do
+        (company, histories) <- companyWithHistories env companyId
+        orProblem reportProblem $ do
           known <- maybe Right (`asItStood` year) asOf histories
           yearlyReport env.book company (policy asIfAlways) known year
-    , overview = \key asIfAlways -> do
-        (company, histories) <- companyWithHistories env key
+    , overview = \companyId asIfAlways -> do
+        (company, histories) <- companyWithHistories env companyId
         let lastYear = maximum (company.startedIn : yearsCovered env.book company.jurisdiction)
-        orProblem fromReport (yearsInShort env.book company (policy asIfAlways) histories lastYear)
+        orProblem reportProblem (yearsInShort env.book company (policy asIfAlways) histories lastYear)
     , invoice = showInvoice env
-    , saveDraft = \key r -> change env key r.version r.on $ \case
-        Draft _ -> SaveDraft r.terms
-        _ -> Edit r.terms
-    , issue = \key r -> change env key r.version r.on $ \case
+    , saveDraft = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
+        Draft _ -> SaveDraft request.terms
+        _ -> Edit request.terms
+    , issue = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
         Draft _ -> Issue
         _ -> Reissue
-    , discard = \key r -> change env key r.version r.on (const DiscardEdit)
-    , pay = \key r -> change env key r.version r.on (const (RecordPayment r.amount))
-    , credit = \key r -> change env key r.version r.on (const (GiveCredit Credit {amount = r.amount, reason = r.reason}))
-    , void = \key r -> change env key r.version r.on (const (VoidInvoice r.reason))
-    , salesTax = \key year -> do
-        (company, histories) <- companyWithHistories env key
-        set <- orProblem fromRules (rulesFor env.book company.jurisdiction year)
+    , discard = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const DiscardEdit)
+    , pay = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (RecordPayment request.amount))
+    , credit = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (IssueCreditNote CreditNote {amount = request.amount, reason = request.reason}))
+    , void = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (VoidInvoice request.reason))
+    , salesTax = \companyId year -> do
+        (company, histories) <- companyWithHistories env companyId
+        set <- orProblem ruleProblem (rulesFor env.book company.jurisdiction year)
         current <- Map.traverseWithKey currentState histories
-        pure (usesOfSalesTax set [(invoice, i) | (invoice, Live i) <- Map.toList current])
+        pure (usesOfSalesTax set [(invoiceId, i) | (invoiceId, Issued i) <- Map.toList current])
     , rules = \place -> case [set | year <- yearsCovered env.book place, Right set <- [rulesFor env.book place year]] of
         [] -> stop (problem NotFound "There are no rules for this place.")
         sets -> pure sets
@@ -111,81 +112,87 @@ server env =
 
 -- | A company's currency is that of the rules it started under.
 companyEntry :: Env -> CompanyId -> Company -> Handler CompanyEntry
-companyEntry env key company = do
-  set <- orProblem fromRules (rulesFor env.book company.jurisdiction company.startedIn)
-  pure CompanyEntry {id = key, company, currency = set.currency}
+companyEntry env companyId company = do
+  set <- orProblem ruleProblem (rulesFor env.book company.jurisdiction company.startedIn)
+  pure CompanyEntry {id = companyId, company, currency = set.currency}
 
 -- | Do something to an invoice. What exactly may depend on its current state.
-change :: Env -> InvoiceId -> Int -> Day -> (Invoice -> Command) -> Handler InvoiceDetail
-change env invoice version on toCommand = do
+changeInvoice :: Env -> InvoiceId -> Int -> Day -> (Invoice -> Command) -> Handler InvoiceDetail
+changeInvoice env invoiceId version on toCommand = do
   inTransaction env $ \db -> do
-    (key, _) <- found "invoice" (findHistory db invoice)
-    company <- lockedCompany db key
+    (companyId, _) <- orNotFound "invoice" (findHistory db invoiceId)
+    company <- lockedCompany db companyId
     -- Read again now that nobody else can add to it.
-    (_, history) <- found "invoice" (findHistory db invoice)
+    (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
     when (length history /= version) $
       stop (problem Conflict "Somebody else has changed this invoice. Look at it again and retry.")
-    current <- currentState invoice history
-    event <- decideOn env db key company on (toCommand current) (Just current)
-    lift (append db invoice (length history + 1) event)
-  showInvoice env invoice
+    current <- currentState invoiceId history
+    event <- decideEvent env db companyId company on (toCommand current) (Just current)
+    lift (appendEvent db invoiceId (length history + 1) event)
+  showInvoice env invoiceId
 
 -- | Check a request and turn it into an event, using the invoice's company for the
 -- first year, the next number and the rules.
-decideOn :: Env -> Connection -> CompanyId -> Company -> Day -> Command -> Maybe Invoice -> ExceptT Problem IO Recorded
-decideOn env db key company on request current = do
+decideEvent :: Env -> Connection -> CompanyId -> Company -> Day -> Command -> Maybe Invoice -> ExceptT Problem IO RecordedEvent
+decideEvent env db companyId company on command current = do
   now <- lift env.now
-  issued <- lift (issuedIn db key (yearOf on))
+  issued <- lift (countIssued db companyId (yearOf on))
   let context =
-        Context
+        DecisionContext
           { today = latestToday now
-          , booksOpenedIn = company.startedIn
+          , firstYear = company.startedIn
           , nextNumber = invoiceNumber (yearOf on) (issued + 1)
-          , taxOn = salesTaxFor env.book company.jurisdiction
+          , salesTaxOn = salesTaxFor env.book company.jurisdiction
           }
-  event <- orProblem fromInvoice (decide context on request current)
-  pure Recorded {on, recordedAt = now, event}
+  event <- orProblem invoiceProblem (decide context on command current)
+  pure RecordedEvent {on, recordedAt = now, event}
 
 showInvoice :: Env -> InvoiceId -> Handler InvoiceDetail
-showInvoice env key = do
+showInvoice env invoiceId = do
   now <- liftIO env.now
-  (owner, history) <- found "invoice" (withDatabase env.pool (`findHistory` key))
-  company <- found "company" (withDatabase env.pool (`findCompany` owner))
-  current <- currentState key history
+  (companyId, history) <- orNotFound "invoice" (withDatabase env.pool (`findHistory` invoiceId))
+  company <- orNotFound "company" (withDatabase env.pool (`findCompany` companyId))
+  current <- currentState invoiceId history
   counts <- case current of
-    Live i -> do
-      set <- orProblem fromRules (rulesFor env.book company.jurisdiction (yearOf i.issuedOn))
+    Issued i -> do
+      set <- orProblem ruleProblem (rulesFor env.book company.jurisdiction (yearOf i.issuedOn))
       pure (Just (byMethod (timingFor company set) i))
     _ -> pure Nothing
-  let detail terms draft taxes =
+  let detail terms draft taxes payments credits =
         InvoiceDetail
-          { id = key
-          , company = owner
+          { id = invoiceId
+          , company = companyId
           , version = length history
           , summary = summarise (earliestToday now) current
           , terms
           , draft
           , taxes
-          , payments = paymentsIn history
-          , credits = creditsIn history
+          , payments
+          , credits
           , activity = Activity.activity history
           , actions = possibleActions current
           , counts
           }
-      issued i = detail i.terms ((.value) <$> i.pendingEdit) i.taxes
+      issued i =
+        detail
+          i.terms
+          ((.value) <$> i.pendingEdit)
+          i.taxes
+          [Payment {on = payment.on, amount = payment.value} | payment <- i.payments]
+          [Activity.CreditNote {on = note.on, amount = note.value.amount, reason = note.value.reason} | note <- i.creditNotes]
   pure $ case current of
-    Draft (Dated _ terms) -> detail terms Nothing []
-    Live i -> issued i
+    Draft (Dated _ terms) -> detail terms Nothing [] [] []
+    Issued i -> issued i
     Void i -> issued i
 
-companyWithHistories :: Env -> CompanyId -> Handler (Company, Map InvoiceId [Recorded])
-companyWithHistories env key = do
-  company <- found "company" (withDatabase env.pool (`findCompany` key))
-  histories <- onDatabase env (`companyHistories` key)
+companyWithHistories :: Env -> CompanyId -> Handler (Company, Map InvoiceId [RecordedEvent])
+companyWithHistories env companyId = do
+  company <- orNotFound "company" (withDatabase env.pool (`findCompany` companyId))
+  histories <- onDatabase env (`companyHistories` companyId)
   pure (company, histories)
 
-currentState :: (Stops m) => InvoiceId -> [Recorded] -> m Invoice
-currentState key = orProblem (fromHistory key) . replay
+currentState :: (Stops m) => InvoiceId -> [RecordedEvent] -> m Invoice
+currentState invoiceId = orProblem (historyProblem invoiceId) . replay
 
 -- | Requests that cannot be read are answered in the same form as other problems.
 formatters :: ErrorFormatters

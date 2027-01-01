@@ -5,7 +5,7 @@ module Booking.Summary
   , summarise
   ) where
 
-import Booking.Invoice hiding (dueOn, gross, net, outstanding, tax)
+import Booking.Invoice hiding (dueOn, outstanding)
 import Booking.Invoice qualified as Invoice
 import Booking.Json
 import Booking.Money
@@ -45,13 +45,13 @@ summarise today = \case
       , customer = terms.customer.name
       , issuedOn = Nothing
       , dueOn = Nothing
-      , net = netTotal terms
+      , net = lineItemsTotal terms
       , tax = mempty
-      , gross = netTotal terms
-      , outstanding = netTotal terms
+      , gross = lineItemsTotal terms
+      , outstanding = lineItemsTotal terms
       , editWaiting = False
       }
-  Live invoice -> issued (liveStatus invoice) (Invoice.outstanding invoice) invoice
+  Issued invoice -> issued (statusOf invoice) (Invoice.outstanding invoice) invoice
   Void invoice -> issued Cancelled mempty invoice
  where
   issued status outstanding invoice =
@@ -61,15 +61,15 @@ summarise today = \case
       , customer = invoice.terms.customer.name
       , issuedOn = Just invoice.issuedOn
       , dueOn = Just (dueDate invoice)
-      , net = Invoice.net invoice
-      , tax = Invoice.tax invoice
-      , gross = Invoice.gross invoice
+      , net = netTotal invoice
+      , tax = salesTaxTotal invoice
+      , gross = grossTotal invoice
       , outstanding
       , editWaiting = isJust invoice.pendingEdit
       }
 
-  liveStatus invoice
+  statusOf invoice
     | Invoice.outstanding invoice == mempty = Settled
     | dueDate invoice < today = Overdue
-    | settled invoice > mempty = PartlyPaid
+    | paidOrCredited invoice > mempty = PartlyPaid
     | otherwise = Unpaid

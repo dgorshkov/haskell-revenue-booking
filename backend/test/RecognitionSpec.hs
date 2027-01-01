@@ -36,7 +36,7 @@ spec = do
 
     it "counts all of what is left once nothing is owed, also when a credit splits at half a cent" $
       -- 0.05 and 0.01 tax. Half of it is credited: 2.5 cents of the net total, which become 3.
-      bookings Cash (issuedWith (day 2025 1 1) (terms (day 2025 1 1) (Money 5)) [(day 2025 1 5, GiveCredit (Credit (Money 3) "late")), (day 2025 1 9, RecordPayment (Money 3))])
+      bookings Cash (issuedWith (day 2025 1 1) (terms (day 2025 1 1) (Money 5)) [(day 2025 1 5, IssueCreditNote (CreditNote (Money 3) "late")), (day 2025 1 9, RecordPayment (Money 3))])
         `shouldBe` [Booking (day 2025 1 9) (Money 2) PaymentArrived]
 
     it "counts nothing while nothing is paid" $
@@ -56,16 +56,15 @@ spec = do
     it "takes work of a thousand years in its stride" $ do
       -- Not one that can be made today, but an older version may have stored it.
       let i =
-            LiveInvoice
+            IssuedInvoice
               { number = InvoiceNumber "2025-0001"
               , issuedOn = day 2025 1 1
-              , revision = 1
-              , versionOn = day 2025 1 1
+              , lastIssuedOn = day 2025 1 1
               , terms = over (day 2025 1 1) (day 3024 12 31) (dollars 1000000)
               , taxes = []
               , pendingEdit = Nothing
               , payments = []
-              , credits = []
+              , creditNotes = []
               }
       finished <- timeout 2000000 (evaluate (length (bookings untilEarned i)))
       finished `shouldBe` Just 12000
@@ -125,7 +124,7 @@ spec = do
     it "never count later than one year after inclusion on receipt would, and never earlier" $
       forAll genLive $ \i -> forAll (choose (2020, 2035)) $ \y ->
         let end n = day n 12 31
-            withoutCredits = i {credits = []}
+            withoutCredits = i {creditNotes = []}
             deferred n = countedBy deferral withoutCredits (end n)
             included n = countedBy accrual withoutCredits (end n)
          in deferred y <= included y .&&. included y <= deferred (y + 1)
@@ -159,28 +158,28 @@ spec = do
 
   describe "credits" $ do
     it "reduce accrual income on the day they are given, not in the past" $
-      byYear accrual (decemberJob [(day 2025 3 1, GiveCredit (Credit (dollars 220) "late"))])
+      byYear accrual (decemberJob [(day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late"))])
         `shouldBe` [(2024, dollars 1000), (2025, dollars (-200))]
 
     it "book nothing when they only lower a part that was not counted yet" $
-      bookings accrual (issuedWith (day 2025 1 1) (terms (day 2025 6 1) (dollars 1000)) {paymentDays = 200} [(day 2025 2 1, RecordPayment (dollars 550)), (day 2025 3 1, GiveCredit (Credit (dollars 220) "late"))])
+      bookings accrual (issuedWith (day 2025 1 1) (terms (day 2025 6 1) (dollars 1000)) {paymentDays = 200} [(day 2025 2 1, RecordPayment (dollars 550)), (day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late"))])
         `shouldBe` [ Booking (day 2025 2 1) (dollars 500) PaymentArrived
                    , Booking (day 2025 6 1) (dollars 300) WorkDone
                    ]
 
     it "never appear in cash income, because that money never came" $
-      byYear Cash (decemberJob [(day 2025 3 1, GiveCredit (Credit (dollars 220) "late")), (day 2025 3 2, RecordPayment (dollars 880))])
+      byYear Cash (decemberJob [(day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late")), (day 2025 3 2, RecordPayment (dollars 880))])
         `shouldBe` [(2025, dollars 800)]
 
   describe "every invoice" $ do
     it "is counted completely, to the cent, once it is settled" $
       forAll genLive $ \i -> forAll genMethod $ \method ->
         let paid = settleOn (day 2039 1 1) i
-         in counted method paid === priceAfterCredits paid farFuture
+         in counted method paid === netAfterCreditNotes paid farFuture
 
     it "is counted completely under accrual even if it is never paid" $
       forAll genLive $ \i -> forAll (Accrual <$> genTiming) $ \method ->
-        counted method i === priceAfterCredits i farFuture
+        counted method i === netAfterCreditNotes i farFuture
 
     it "has bookings that agree with the amount counted by any day" $
       forAll genLive $ \i -> forAll genMethod $ \method -> forAll (choose (0, 4000)) $ \n ->
@@ -191,7 +190,7 @@ spec = do
       forAll genLive $ \i -> forAll genMethod $ \method ->
         let happened b = case b.cause of
               PaymentArrived -> b.on `elem` map (.on) i.payments
-              CreditGiven -> b.on `elem` map (.on) i.credits
+              CreditGiven -> b.on `elem` map (.on) i.creditNotes
               PaymentFellDue -> b.on == dueOn i.issuedOn i.terms
               WorkDone -> i.terms.work.from <= b.on && b.on <= i.terms.work.to
               DeferralEnded -> let (_, m, d) = toGregorian b.on in (m, d) == (12, 31)
@@ -209,10 +208,10 @@ spec = do
 over :: Day -> Day -> Money -> Terms
 over a b price = (terms a price) {work = Work a b}
 
-settleOn :: Day -> LiveInvoice -> LiveInvoice
+settleOn :: Day -> IssuedInvoice -> IssuedInvoice
 settleOn d i
   | outstanding i == mempty = i
   | otherwise = i {payments = i.payments <> [Dated d (outstanding i)]}
 
-byYear :: Method -> LiveInvoice -> [(Integer, Money)]
+byYear :: Method -> IssuedInvoice -> [(Integer, Money)]
 byYear method i = Map.toList (Map.fromListWith (<>) [(y, b.amount) | b <- bookings method i, let (y, _, _) = toGregorian b.on])

@@ -27,13 +27,13 @@ addDemo env = do
     existing <- lift (allCompanies db)
     when (null existing) $
       for_ (demoCompanies (yearOf today)) $ \(company, years) -> do
-        key <- lift (addCompany db company)
-        for_ years (addSample env db now today key)
+        companyId <- lift (addCompany db company)
+        for_ years (addSample env db now today companyId)
   either (fail . Text.unpack . (.message)) pure result
 
 addSample :: Env -> Connection -> UTCTime -> Day -> CompanyId -> SampleYear -> ExceptT Problem IO ()
-addSample env db now today key plan = do
-  company <- lockedCompany db key
-  used <- lift (issuedIn db key plan.year)
-  histories <- orProblem fromSample (sampleYear env.book company now today used plan)
-  lift (addHistories db key histories)
+addSample env db now today companyId plan = do
+  company <- lockedCompany db companyId
+  lastNumberUsed <- lift (countIssued db companyId plan.year)
+  histories <- orProblem sampleProblem (generateSampleYear env.book company now today lastNumberUsed plan)
+  lift (addHistories db companyId histories)

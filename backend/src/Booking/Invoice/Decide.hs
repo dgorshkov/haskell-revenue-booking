@@ -1,16 +1,16 @@
 -- | Which requests are possible, and the event that each one leads to.
 module Booking.Invoice.Decide
   ( Command (..)
-  , Context (..)
+  , DecisionContext (..)
   , InvoiceError (..)
-  , mostPerInvoice
-  , mostLines
+  , maxNetTotal
+  , maxLineItems
   , decide
   ) where
 
 import Booking.Calendar
 import Booking.Invoice
-import Booking.Invoice.Event
+import Booking.Invoice.Event qualified as Event
 import Booking.Money
 import Booking.Rules
 import Booking.Texts
@@ -28,17 +28,17 @@ data Command
   | DiscardEdit
   | Reissue
   | RecordPayment Money
-  | GiveCredit Credit
+  | IssueCreditNote CreditNote
   | VoidInvoice Text
   deriving stock (Eq, Show)
 
 -- | What 'decide' needs to know about the world outside the invoice.
-data Context = Context
+data DecisionContext = DecisionContext
   { today :: Day
-  , booksOpenedIn :: Year
-  -- ^ The company's first year. Nothing can be dated before it.
+  , firstYear :: Year
+  -- ^ Of the company. Nothing can be dated before it.
   , nextNumber :: InvoiceNumber
-  , taxOn :: Day -> Terms -> Either RuleError [LineTaxes]
+  , salesTaxOn :: Day -> Terms -> Either RuleError [LineTaxes]
   -- ^ Taxes for each line of an invoice issued on this day.
   }
 
@@ -52,12 +52,12 @@ data InvoiceError
   | NothingChanged
   | AmountNotPositive
   | MoreThanOutstanding Money
-  | BelowWhatIsSettled Money
-  | AlreadySettledInPart
+  | BelowPaidOrCredited Money
+  | AlreadyPaidOrCredited
   | InTheFuture Day
   | BeforeIssueDate Day
   | BeforeItWasSaved Day
-  | BeforeLatestVersion Day
+  | BeforeLastIssue Day
   | BeforeTheBooksOpened Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
@@ -74,91 +74,91 @@ data InvoiceError
   deriving stock (Eq, Show)
 
 -- | Check a request and say what happened, or why it cannot happen.
-decide :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
+decide :: DecisionContext -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event.Event
 decide context on command current = do
   when (on > context.today) $ Left (InTheFuture on)
   notTooEarly on
   case command of
     SaveDraft terms -> do
-      accept on terms
+      checkContent on terms
       case current of
-        Nothing -> Right (Drafted terms)
+        Nothing -> Right (Event.Drafted terms)
         Just (Draft saved)
           | saved == Dated on terms -> Left NothingChanged
-          | otherwise -> Right (Saved terms)
+          | otherwise -> Right (Event.Saved terms)
         Just _ -> Left NotADraft
     Issue -> case current of
       Nothing -> Left NoInvoiceYet
       Just (Draft (Dated saved terms)) -> do
-        notBefore saved
-        accept on terms
+        notBeforeSaved saved
+        checkContent on terms
         taxes <- taxFor on terms
-        Right (Issued IssuedAs {number = context.nextNumber, terms, taxes})
+        Right (Event.Issued Event.IssueDetails {number = context.nextNumber, terms, taxes})
       Just _ -> Left NotADraft
     Edit terms -> do
-      invoice <- live
-      notBeforeVersion invoice
-      accept invoice.issuedOn terms
-      let asTheCustomerHasIt = terms == invoice.terms
+      invoice <- requireIssued
+      notBeforeLastIssue invoice
+      checkContent invoice.issuedOn terms
+      let sameAsIssued = terms == invoice.terms
       case invoice.pendingEdit of
-        Nothing | asTheCustomerHasIt -> Left NothingChanged
+        Nothing | sameAsIssued -> Left NothingChanged
         Just edit
           | edit == Dated on terms -> Left NothingChanged
-          | asTheCustomerHasIt -> notBefore edit.on *> Right EditDiscarded
-        _ -> Right (Edited terms)
+          | sameAsIssued -> notBeforeSaved edit.on *> Right Event.EditDiscarded
+        _ -> Right (Event.Edited terms)
     DiscardEdit -> do
-      invoice <- live
+      invoice <- requireIssued
       Dated saved _ <- maybe (Left NothingToDiscard) Right invoice.pendingEdit
-      notBefore saved
-      Right EditDiscarded
+      notBeforeSaved saved
+      Right Event.EditDiscarded
     Reissue -> do
-      invoice <- live
+      invoice <- requireIssued
       Dated saved terms <- maybe (Left NothingToReissue) Right invoice.pendingEdit
-      notBefore saved
-      accept invoice.issuedOn terms
+      notBeforeSaved saved
+      checkContent invoice.issuedOn terms
       taxes <- taxFor invoice.issuedOn terms
-      when (netTotal terms <> totalTax taxes < settled invoice) $
-        Left (BelowWhatIsSettled (settled invoice))
-      Right (Reissued ReissuedAs {terms, taxes})
+      when (lineItemsTotal terms <> totalTax taxes < paidOrCredited invoice) $
+        Left (BelowPaidOrCredited (paidOrCredited invoice))
+      Right (Event.Reissued Event.ReissueDetails {terms, taxes})
     RecordPayment amount -> do
-      invoice <- live
+      invoice <- requireIssued
       checkSettlement invoice amount
-      Right (PaymentReceived amount)
-    GiveCredit credit -> do
-      invoice <- live
-      checkReason credit.reason
-      checkSettlement invoice credit.amount
-      Right (Credited credit)
+      Right (Event.PaymentReceived amount)
+    IssueCreditNote creditNote -> do
+      invoice <- requireIssued
+      checkReason creditNote.reason
+      checkSettlement invoice creditNote.amount
+      Right (Event.Credited creditNote)
     VoidInvoice reason -> do
-      invoice <- live
+      invoice <- requireIssued
       checkReason reason
-      notBeforeVersion invoice
-      for_ invoice.pendingEdit $ \edit -> notBefore edit.on
-      when (settled invoice /= mempty) $ Left AlreadySettledInPart
-      Right (Voided reason)
+      notBeforeLastIssue invoice
+      for_ invoice.pendingEdit $ \edit -> notBeforeSaved edit.on
+      when (paidOrCredited invoice /= mempty) $ Left AlreadyPaidOrCredited
+      Right (Event.Voided reason)
  where
-  taxFor issued terms = first RulesMissing (context.taxOn issued terms)
+  taxFor issued terms = first RulesMissing (context.salesTaxOn issued terms)
 
-  accept issued terms = do
+  checkContent issued terms = do
     checkTerms terms
     notTooEarly (workStarts terms)
     when (max terms.work.to (dueOn issued terms) > latest) $ Left (TooFarAhead latest)
 
-  notBefore saved = when (on < saved) $ Left (BeforeItWasSaved saved)
+  notBeforeSaved saved = when (on < saved) $ Left (BeforeItWasSaved saved)
 
-  notBeforeVersion invoice =
-    when (on < invoice.versionOn) $ Left (BeforeLatestVersion invoice.versionOn)
+  notBeforeLastIssue invoice =
+    when (on < invoice.lastIssuedOn) $ Left (BeforeLastIssue invoice.lastIssuedOn)
 
   latest = addGregorianYearsClip 10 context.today
 
   notTooEarly date =
-    when (yearOf date < context.booksOpenedIn) $ Left (BeforeTheBooksOpened context.booksOpenedIn)
+    when (yearOf date < context.firstYear) $ Left (BeforeTheBooksOpened context.firstYear)
 
-  live = case current of
+  requireIssued = case current of
     Nothing -> Left NoInvoiceYet
     Just (Draft _) -> Left NotIssued
     Just (Void _) -> Left InvoiceIsVoid
-    Just (Live invoice)
+    Just (Issued invoice)
       | on < invoice.issuedOn -> Left (BeforeIssueDate invoice.issuedOn)
       | otherwise -> Right invoice
 
@@ -166,21 +166,21 @@ decide context on command current = do
     when (amount <= mempty) $ Left AmountNotPositive
     when (amount > outstanding invoice) $ Left (MoreThanOutstanding (outstanding invoice))
 
--- | The most lines on one invoice.
-mostLines :: Int
-mostLines = 100
+-- | The most line items on one invoice.
+maxLineItems :: Int
+maxLineItems = 100
 
--- | The most that one invoice can come to, without tax.
-mostPerInvoice :: Money
-mostPerInvoice = Money 1000000000000
+-- | The highest net total of one invoice.
+maxNetTotal :: Money
+maxNetTotal = Money 1000000000000
 
 checkTerms :: Terms -> Either InvoiceError ()
 checkTerms terms = do
   when (any ((<= mempty) . (.net)) terms.lines) $ Left AmountNotPositive
   when (terms.work.to < terms.work.from) $ Left WorkEndsBeforeItStarts
   when (terms.paymentDays < 0) $ Left PaymentDaysNegative
-  when (netTotal terms > mostPerInvoice) $ Left (TotalTooHigh mostPerInvoice)
-  when (length terms.lines > mostLines) $ Left (TooManyLines mostLines)
+  when (lineItemsTotal terms > maxNetTotal) $ Left (TotalTooHigh maxNetTotal)
+  when (length terms.lines > maxLineItems) $ Left (TooManyLines maxLineItems)
   when (blank terms.customer.name) $ Left CustomerMissing
   when (any (blank . (.description)) terms.lines) $ Left DescriptionMissing
   when (tooLong terms.customer.name || any (tooLong . (.description)) terms.lines) $

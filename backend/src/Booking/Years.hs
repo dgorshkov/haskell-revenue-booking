@@ -32,11 +32,11 @@ data YearAmount = YearAmount {year :: Year, amount :: Money}
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain YearAmount
 
-byMethod :: Timing -> LiveInvoice -> ByMethod
+byMethod :: Timing -> IssuedInvoice -> ByMethod
 byMethod timing invoice = ByMethod {cash = spread Cash, accrual = spread (Accrual timing)}
  where
   spread method = Spread {years, waiting = price `minus` foldMap (.amount) years}
    where
     years = [YearAmount year amount | (year, amount) <- Map.toList totals, amount /= mempty]
     totals = Map.fromListWith (<>) [(yearOf b.on, b.amount) | b <- bookings method invoice]
-  price = priceAfterCredits invoice (maximum (invoice.issuedOn : map (.on) invoice.credits))
+  price = netAfterCreditNotes invoice (maximum (invoice.issuedOn : map (.on) invoice.creditNotes))

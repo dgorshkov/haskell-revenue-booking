@@ -43,7 +43,7 @@ Everything together: `docker compose up` (port 3000), `nix flake check` (all tes
 
 `backend/src/Booking` is the accounting, as pure functions. Only `RuleFiles.hs` reads from disk, and nothing there uses the database or the clock. `backend/src/App` is everything else: the routes of the API (`Api.hs`), how they are answered (`Server.hs`), storage, and the texts of error messages (`Problem.hs`).
 
-**A change to an invoice** goes through `change` in `App/Server.hs`: lock the company's row, replay the history, compare the version (the number of events) with the one the client sent, then `decide` (`Booking/Invoice/Decide.hs`) turns the command into one event or an `InvoiceError`. Sample data goes through `decide` too.
+**A change to an invoice** goes through `changeInvoice` in `App/Server.hs`: lock the company's row, replay the history, compare the version (the number of events) with the one the client sent, then `decide` (`Booking/Invoice/Decide.hs`) turns the command into one event or an `InvoiceError`. Sample data goes through `decide` too.
 
 A new invoice has no version yet, so `createInvoice` has the client name its request with a UUID instead. The same request again gets the invoice from the first time. With other contents it is a conflict, and the form (`useNewInvoice.ts`) repeats the first request before it saves what was changed.
 

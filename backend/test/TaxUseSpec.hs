@@ -1,6 +1,6 @@
 module TaxUseSpec (spec) where
 
-import Booking.Invoice hiding (net, tax)
+import Booking.Invoice
 import Booking.Invoice.Decide
 import Booking.Money (Money (..))
 import Booking.Rules
@@ -50,7 +50,7 @@ spec book = do
   -- Issued under the real rules, unlike the invoices from 'Gen'.
   issued = issuedUnder book
 
-  issuedUnder :: RuleBook -> Day -> Terms -> LiveInvoice
-  issuedUnder rules on t = case run (testContext (day 2030 1 1)) {taxOn = salesTaxFor rules us} [(on, SaveDraft t), (on, Issue)] of
-    Right (Live i) -> i
+  issuedUnder :: RuleBook -> Day -> Terms -> IssuedInvoice
+  issuedUnder rules on t = case run (testContext (day 2030 1 1)) {salesTaxOn = salesTaxFor rules us} [(on, SaveDraft t), (on, Issue)] of
+    Right (Issued i) -> i
     other -> error (show other)

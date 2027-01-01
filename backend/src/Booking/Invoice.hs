@@ -7,27 +7,28 @@ module Booking.Invoice
   ( module Booking.Invoice.Content
   , InvoiceId (..)
   , Invoice (..)
-  , LiveInvoice (..)
+  , IssuedInvoice (..)
   , Dated (..)
   , replay
   , ReplayError (..)
 
-    -- * Amounts
-  , net
-  , tax
-  , gross
-  , settled
+    -- * Totals
+  , netTotal
+  , salesTaxTotal
+  , grossTotal
+  , paidOrCredited
   , outstanding
   , dueDate
 
-    -- * Amounts by the end of a day
-  , paidBy
-  , creditedBy
-  , priceAfterCredits
+    -- * By the end of a day
+  , paidThrough
+  , creditedThrough
+  , netAfterCreditNotes
   ) where
 
 import Booking.Invoice.Content
-import Booking.Invoice.Event
+import Booking.Invoice.Event (RecordedEvent (..))
+import Booking.Invoice.Event qualified as Event
 import Booking.Money
 import Control.Monad (foldM)
 import Data.Aeson (FromJSON, ToJSON)
@@ -41,54 +42,53 @@ newtype InvoiceId = InvoiceId Int
 data Invoice
   = -- | With the day it was last saved.
     Draft (Dated Terms)
-  | Live LiveInvoice
-  | Void LiveInvoice
+  | Issued IssuedInvoice
+  | Void IssuedInvoice
   deriving stock (Eq, Show)
 
--- | An invoice the customer has. 'terms' are those of the latest issued version.
-data LiveInvoice = LiveInvoice
+-- | An invoice the customer has. 'terms' are those it was last issued with.
+data IssuedInvoice = IssuedInvoice
   { number :: InvoiceNumber
   , issuedOn :: Day
-  , revision :: Int
-  , versionOn :: Day
-  -- ^ The day the latest version was issued.
+  , lastIssuedOn :: Day
+  -- ^ The same day, or that of the latest reissue.
   , terms :: Terms
   , taxes :: [LineTaxes]
   , pendingEdit :: Maybe (Dated Terms)
   , payments :: [Dated Money]
-  , credits :: [Dated Money]
+  , creditNotes :: [Dated CreditNote]
   }
   deriving stock (Eq, Show)
 
 data Dated a = Dated {on :: Day, value :: a}
   deriving stock (Eq, Show)
 
-net, tax, gross, settled, outstanding :: LiveInvoice -> Money
-net invoice = netTotal invoice.terms
-tax invoice = totalTax invoice.taxes
-gross invoice = net invoice <> tax invoice
-settled invoice = foldMap (.value) (invoice.payments <> invoice.credits)
-outstanding invoice = gross invoice `minus` settled invoice
+netTotal, salesTaxTotal, grossTotal, paidOrCredited, outstanding :: IssuedInvoice -> Money
+netTotal invoice = lineItemsTotal invoice.terms
+salesTaxTotal invoice = totalTax invoice.taxes
+grossTotal invoice = netTotal invoice <> salesTaxTotal invoice
+paidOrCredited invoice = foldMap (.value) invoice.payments <> foldMap (.value.amount) invoice.creditNotes
+outstanding invoice = grossTotal invoice `minus` paidOrCredited invoice
 
-dueDate :: LiveInvoice -> Day
+dueDate :: IssuedInvoice -> Day
 dueDate invoice = dueOn invoice.issuedOn invoice.terms
 
-paidBy, creditedBy :: LiveInvoice -> Day -> Money
-paidBy i d = mconcat [p.value | p <- i.payments, p.on <= d]
-creditedBy i d = mconcat [c.value | c <- i.credits, c.on <= d]
+paidThrough, creditedThrough :: IssuedInvoice -> Day -> Money
+paidThrough i d = mconcat [p.value | p <- i.payments, p.on <= d]
+creditedThrough i d = mconcat [c.value.amount | c <- i.creditNotes, c.on <= d]
 
--- | The price without tax, less credits given up to and including this day.
+-- | The net total, less credit notes up to and including this day.
 --
--- A credit is an amount with tax. It is split like the invoice itself.
-priceAfterCredits :: LiveInvoice -> Day -> Money
-priceAfterCredits i d = net i `minus` share (creditedBy i d `ratioOf` gross i) (net i)
+-- A credit note includes tax. It is split like the invoice itself.
+netAfterCreditNotes :: IssuedInvoice -> Day -> Money
+netAfterCreditNotes i d = netTotal i `minus` share (creditedThrough i d `ratioOf` grossTotal i) (netTotal i)
 
 -- | The stored events do not form a possible history.
 data ReplayError = ImpossibleEvent Int | NoEvents
   deriving stock (Eq, Show)
 
 -- | Work out the current state from the events, oldest first.
-replay :: [Recorded] -> Either ReplayError Invoice
+replay :: [RecordedEvent] -> Either ReplayError Invoice
 replay = \case
   [] -> Left NoEvents
   created : rest -> do
@@ -96,31 +96,30 @@ replay = \case
     foldM step start (zip [1 ..] rest)
  where
   begin r = case r.event of
-    Drafted terms -> Just (Draft (Dated r.on terms))
+    Event.Drafted terms -> Just (Draft (Dated r.on terms))
     _ -> Nothing
   step invoice (position, r) = maybe (Left (ImpossibleEvent position)) Right (apply invoice r)
 
-apply :: Invoice -> Recorded -> Maybe Invoice
+apply :: Invoice -> RecordedEvent -> Maybe Invoice
 apply invoice r = case (invoice, r.event) of
-  (Draft _, Saved terms) -> Just (Draft (Dated r.on terms))
-  (Draft _, Issued as) ->
-    Just . Live $
-      LiveInvoice
+  (Draft _, Event.Saved terms) -> Just (Draft (Dated r.on terms))
+  (Draft _, Event.Issued as) ->
+    Just . Issued $
+      IssuedInvoice
         { number = as.number
         , issuedOn = r.on
-        , revision = 1
-        , versionOn = r.on
+        , lastIssuedOn = r.on
         , terms = as.terms
         , taxes = as.taxes
         , pendingEdit = Nothing
         , payments = []
-        , credits = []
+        , creditNotes = []
         }
-  (Live i, Edited terms) -> Just (Live i {pendingEdit = Just (Dated r.on terms)})
-  (Live i, EditDiscarded) -> Just (Live i {pendingEdit = Nothing})
-  (Live i, Reissued as) ->
-    Just (Live i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, revision = i.revision + 1, versionOn = r.on})
-  (Live i, PaymentReceived amount) -> Just (Live i {payments = i.payments <> [Dated r.on amount]})
-  (Live i, Credited credit) -> Just (Live i {credits = i.credits <> [Dated r.on credit.amount]})
-  (Live i, Voided _) -> Just (Void i {pendingEdit = Nothing})
+  (Issued i, Event.Edited terms) -> Just (Issued i {pendingEdit = Just (Dated r.on terms)})
+  (Issued i, Event.EditDiscarded) -> Just (Issued i {pendingEdit = Nothing})
+  (Issued i, Event.Reissued as) ->
+    Just (Issued i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, lastIssuedOn = r.on})
+  (Issued i, Event.PaymentReceived amount) -> Just (Issued i {payments = i.payments <> [Dated r.on amount]})
+  (Issued i, Event.Credited creditNote) -> Just (Issued i {creditNotes = i.creditNotes <> [Dated r.on creditNote]})
+  (Issued i, Event.Voided _) -> Just (Void i {pendingEdit = Nothing})
   _ -> Nothing

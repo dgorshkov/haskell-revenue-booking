@@ -21,14 +21,14 @@ spec = do
       `shouldBe` Spread [YearAmount 2025 (dollars 500)] (dollars 500)
 
   it "leaves out a year in which nothing is left after a credit" $
-    byMethod usTiming (decemberJob [(day 2024 12 21, GiveCredit (Credit (dollars 1100) "Not delivered"))])
+    byMethod usTiming (decemberJob [(day 2024 12 21, IssueCreditNote (CreditNote (dollars 1100) "Not delivered"))])
       `shouldBe` ByMethod {cash = Spread [] mempty, accrual = Spread [] mempty}
 
   it "accounts for the whole price, and nothing waits under accrual" $
     forAll genLive $ \i -> forAll genTiming $ \timing ->
       let both = byMethod timing i
           whole spread = foldMap (.amount) spread.years <> spread.waiting
-          price = priceAfterCredits i (day 2060 1 1)
+          price = netAfterCreditNotes i (day 2060 1 1)
        in counterexample (show both) $
             (whole both.cash, whole both.accrual, both.accrual.waiting) === (price, price, mempty)
  where

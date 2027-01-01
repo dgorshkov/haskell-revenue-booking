@@ -5,11 +5,11 @@ module Booking.Invoice.Content
   , Line (..)
   , Work (..)
   , workStarts
-  , netTotal
+  , lineItemsTotal
   , dueOn
   , InvoiceNumber (..)
   , invoiceNumber
-  , Credit (..)
+  , CreditNote (..)
   , LineTax (..)
   , LineTaxes (..)
   , totalTax
@@ -61,8 +61,8 @@ data Work = Work {from :: Day, to :: Day}
 workStarts :: Terms -> Day
 workStarts terms = terms.work.from
 
-netTotal :: Terms -> Money
-netTotal terms = foldMap (.net) terms.lines
+lineItemsTotal :: Terms -> Money
+lineItemsTotal terms = foldMap (.net) terms.lines
 
 dueOn :: Day -> Terms -> Day
 dueOn issued terms = addDays (fromIntegral terms.paymentDays) issued
@@ -78,13 +78,14 @@ invoiceNumber year count = InvoiceNumber (shown year <> "-" <> Text.justifyRight
   shown :: (Show a) => a -> Text
   shown = Text.pack . show
 
--- | A price reduction, including the tax that goes with it.
-data Credit = Credit
+-- | Lowers what an issued invoice comes to.
+data CreditNote = CreditNote
   { amount :: Money
+  -- ^ Including tax.
   , reason :: Text
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain Credit
+  deriving (ToJSON, FromJSON) via Plain CreditNote
 
 -- | The sales taxes on one line, fixed when the invoice was issued.
 newtype LineTaxes = LineTaxes [LineTax]

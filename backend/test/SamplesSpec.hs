@@ -5,7 +5,8 @@ import Booking.Calendar
 import Booking.Company
 import Booking.DemoCompanies
 import Booking.Invoice
-import Booking.Invoice.Event
+import Booking.Invoice.Event (RecordedEvent (..))
+import Booking.Invoice.Event qualified as Event
 import Booking.Money
 import Booking.Recognition
 import Booking.Report
@@ -28,7 +29,7 @@ spec book = do
 
     it "never asks for anything the rules refuse, whatever the plan" $
       forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used -> forAll (elements [us, canada]) $ \place ->
-        case sampleYear book (companyIn place) now today used p of
+        case generateSampleYear book (companyIn place) now today used p of
           Left e -> counterexample (show e) False
           Right histories ->
             conjoin
@@ -68,11 +69,11 @@ spec book = do
     it "show every kind of event, and customers who pay late, in part or not at all" $ do
       let histories = concatMap (concat . snd) demo
           kinds = [kind r.event | h <- histories, r <- h]
-          payments h = [r.on | r@Recorded {event = PaymentReceived _} <- h]
+          payments h = [r.on | r@RecordedEvent {event = Event.PaymentReceived _} <- h]
       sort (Map.keys (Map.fromList [(k, ()) | k <- kinds]))
         `shouldBe` ["Credited", "Drafted", "Edited", "Issued", "Paid", "Reissued", "Voided"]
       length [() | h <- histories, length (payments h) > 1] `shouldSatisfy` (> 10)
-      length [() | h <- histories, Right (Live i) <- [replay h], any (> dueOn i.issuedOn i.terms) (payments h)] `shouldSatisfy` (> 10)
+      length [() | h <- histories, Right (Issued i) <- [replay h], any (> dueOn i.issuedOn i.terms) (payments h)] `shouldSatisfy` (> 10)
       length [() | h <- histories, null (payments h)] `shouldSatisfy` (> 10)
 
     it "stand on the same day for people in Vancouver and in Auckland" $ do
@@ -114,13 +115,13 @@ spec book = do
           r = report company' years 2025
       abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
  where
-  invent = sampleYear book company now today 0
-  demo = [(c, [either (error . show) id (sampleYear book c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
+  invent = generateSampleYear book company now today 0
+  demo = [(c, [either (error . show) id (generateSampleYear book c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
   methodsOf c = case lookup' c of
     years -> [(report c years y).decision.method | y <- [2019 .. 2026]]
   lookup' c = head' [years | (c', years) <- demo, c' == c]
   report c years y = either (error . show) id (yearlyReport book c AsTheRulesSay (numbered years) y)
-  numbered :: [[[Recorded]]] -> Map InvoiceId [Recorded]
+  numbered :: [[[RecordedEvent]]] -> Map InvoiceId [RecordedEvent]
   numbered = Map.fromList . zip (map InvoiceId [1 ..]) . concat
 
 type Year' = Integer
@@ -167,27 +168,27 @@ companyIn jurisdiction =
     , prepayments = Defer
     }
 
-numberOf :: [Recorded] -> InvoiceNumber
-numberOf h = head' [as.number | Recorded {event = Issued as} <- h]
+numberOf :: [RecordedEvent] -> InvoiceNumber
+numberOf h = head' [as.number | RecordedEvent {event = Event.Issued as} <- h]
 
-issueDates :: [Recorded] -> [Day]
-issueDates h = [r.on | r@Recorded {event = Issued _} <- h]
+issueDates :: [RecordedEvent] -> [Day]
+issueDates h = [r.on | r@RecordedEvent {event = Event.Issued _} <- h]
 
 -- | The price when the invoice was first sent.
-firstPrice :: [Recorded] -> Money
-firstPrice h = mconcat [netTotal as.terms | Recorded {event = Issued as} <- h]
+firstPrice :: [RecordedEvent] -> Money
+firstPrice h = mconcat [lineItemsTotal as.terms | RecordedEvent {event = Event.Issued as} <- h]
 
 sorted :: (Ord a) => [a] -> Bool
 sorted xs = and (zipWith (<=) xs (drop 1 xs))
 
-kind :: Event -> String
+kind :: Event.Event -> String
 kind = \case
-  Drafted _ -> "Drafted"
-  Saved _ -> "Drafted"
-  Issued _ -> "Issued"
-  Edited _ -> "Edited"
-  EditDiscarded -> "EditDiscarded"
-  Reissued _ -> "Reissued"
-  PaymentReceived _ -> "Paid"
-  Credited _ -> "Credited"
-  Voided _ -> "Voided"
+  Event.Drafted _ -> "Drafted"
+  Event.Saved _ -> "Drafted"
+  Event.Issued _ -> "Issued"
+  Event.Edited _ -> "Edited"
+  Event.EditDiscarded -> "EditDiscarded"
+  Event.Reissued _ -> "Reissued"
+  Event.PaymentReceived _ -> "Paid"
+  Event.Credited _ -> "Credited"
+  Event.Voided _ -> "Voided"

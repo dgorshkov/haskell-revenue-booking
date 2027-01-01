@@ -4,7 +4,8 @@ module CanadaSpec (spec) where
 import Booking.Books
 import Booking.Company
 import Booking.Invoice
-import Booking.Invoice.Event
+import Booking.Invoice.Event (RecordedEvent (..))
+import Booking.Invoice.Event qualified as Event
 import Booking.Money
 import Booking.Recognition
 import Booking.Report
@@ -102,11 +103,11 @@ spec book = do
 
   -- 36,000 for three years from 1 July 2025, paid on the first day.
   threeYears =
-    [ Recorded {on = day 2025 7 1, recordedAt = noon (day 2025 7 1), event}
+    [ RecordedEvent {on = day 2025 7 1, recordedAt = noon (day 2025 7 1), event}
     | event <-
-        [ Drafted plan
-        , Issued IssuedAs {number = InvoiceNumber "2025-0001", terms = plan, taxes = [LineTaxes []]}
-        , PaymentReceived (dollars 36000)
+        [ Event.Drafted plan
+        , Event.Issued Event.IssueDetails {number = InvoiceNumber "2025-0001", terms = plan, taxes = [LineTaxes []]}
+        , Event.PaymentReceived (dollars 36000)
         ]
     ]
   plan = (terms (day 2025 7 1) (dollars 36000)) {work = Work (day 2025 7 1) (day 2028 6 30)}
