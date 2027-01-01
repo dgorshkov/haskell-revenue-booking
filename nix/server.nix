@@ -19,7 +19,8 @@ in
       type = lib.types.nullOr lib.types.path;
       default = null;
       description = ''
-        A file with the line `DATABASE_URL=postgres://…`, readable by root only.
+        A file with the line `DATABASE_URL=postgres://…`, readable by root only. The
+        password can also have a line of its own, `PGPASSWORD=…`.
         Without one, this machine gets a database of its own.
       '';
     };
