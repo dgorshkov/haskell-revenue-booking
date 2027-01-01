@@ -41,7 +41,7 @@ runCommand "revenue-booking-ami-test"
       qemu-kvm -machine accel=kvm:tcg -cpu max -m 1024 -nographic -pidfile "$1.pid" \
         -drive file="$1.qcow2",if=none,id=disk -device nvme,drive=disk,serial=vol0123456789 \
         -device virtio-net-pci,netdev=network \
-        -netdev "user,id=network,net=169.0.0.0/8,hostfwd=tcp:127.0.0.1:8000-:80,guestfwd=tcp:169.254.169.254:80-cmd:$(type -p imds-server) $PWD/metadata" \
+        -netdev "user,id=network,net=169.0.0.0/8,host=169.0.0.2,hostfwd=tcp:127.0.0.1:8000-:80,guestfwd=tcp:169.254.169.254:80-cmd:$(type -p imds-server) $PWD/metadata" \
         < /dev/null 2>&1 | sed --unbuffered "s/^/$1: /" &
       for attempt in $(seq 300); do
         curl --silent --fail --max-time 5 http://localhost:8000/api/companies > companies && return
