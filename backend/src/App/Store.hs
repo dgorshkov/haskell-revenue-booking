@@ -8,6 +8,7 @@ module App.Store
   , findCompany
   , lockCompany
   , addInvoice
+  , findRequested
   , findHistory
   , companyHistories
   , append
@@ -30,6 +31,7 @@ import Data.Pool (Pool, withResource)
 import Data.String (fromString)
 import Data.Text (Text)
 import Data.Time.Calendar (Year)
+import Data.UUID.Types (UUID)
 import Database.PostgreSQL.Simple
 import Database.PostgreSQL.Simple.Newtypes (Aeson (..))
 import System.Directory (listDirectory)
@@ -92,9 +94,16 @@ lockCompany :: Connection -> CompanyId -> IO ()
 lockCompany db (CompanyId key) =
   void (query db "select id from companies where id = ? for no key update" (Only key) :: IO [Only Int])
 
-addInvoice :: Connection -> CompanyId -> IO InvoiceId
-addInvoice db (CompanyId company) =
-  InvoiceId <$> (onlyValue =<< query db "insert into invoices (company_id) values (?) returning id" (Only company))
+-- | Add an invoice without events, and remember which request it was for.
+addInvoice :: Connection -> CompanyId -> UUID -> IO InvoiceId
+addInvoice db (CompanyId company) request =
+  InvoiceId <$> (onlyValue =<< query db "insert into invoices (company_id, request) values (?, ?) returning id" (company, request))
+
+-- | The invoice that this request has already added.
+findRequested :: Connection -> CompanyId -> UUID -> IO (Maybe InvoiceId)
+findRequested db (CompanyId company) request = do
+  rows <- query db "select id from invoices where company_id = ? and request = ?" (company, request)
+  pure (listToMaybe [InvoiceId key | Only key <- rows])
 
 -- | The company an invoice belongs to, and its events, oldest first.
 findHistory :: Connection -> InvoiceId -> IO (Maybe (CompanyId, [Recorded]))

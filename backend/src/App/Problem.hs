@@ -38,7 +38,7 @@ data Reason
   = -- | The request itself cannot be read.
     Unreadable
   | NotFound
-  | -- | Somebody else changed the invoice first.
+  | -- | Not based on what is stored, for example because somebody else changed it first.
     Conflict
   | -- | Understood, but against the rules.
     Refused

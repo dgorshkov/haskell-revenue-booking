@@ -188,6 +188,7 @@ export interface INewCredit {
 }
 
 export interface INewInvoice {
+  request: UUID;
   on: Day;
   terms: Terms;
 }
@@ -519,3 +520,5 @@ export type Moment = string;
 export type Money = number;
 
 export type Region = string;
+
+export type UUID = string;

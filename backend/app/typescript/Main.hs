@@ -27,6 +27,7 @@ import Data.List (nub, sort)
 import Data.Proxy (Proxy (..))
 import Data.Scientific (Scientific)
 import Data.Time (Day, UTCTime)
+import Data.UUID.Types (UUID)
 
 -- Bare numbers and strings in JSON keep their own name in TypeScript.
 
@@ -44,6 +45,10 @@ instance TypeScript Day where
 instance TypeScript UTCTime where
   getTypeScriptType _ = "Moment"
   getTypeScriptDeclarations _ = alias "Moment" "string"
+
+instance TypeScript UUID where
+  getTypeScriptType _ = "UUID"
+  getTypeScriptDeclarations _ = alias "UUID" "string"
 
 instance TypeScript CompanyId where
   getTypeScriptType _ = "CompanyId"
