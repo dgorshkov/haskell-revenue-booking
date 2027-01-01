@@ -1,0 +1,88 @@
+[
+  {
+    "type": "Drafted",
+    "value": {
+      "customer": { "name": "Acme", "region": "QC" },
+      "work": { "from": "2025-01-01", "to": "2025-12-31" },
+      "lines": [
+        { "description": "Team plan, one year", "category": "software", "net": 120000 },
+        { "description": "Setup", "category": "itServices", "net": 10000 }
+      ],
+      "paymentDays": 30
+    }
+  },
+  {
+    "type": "Saved",
+    "value": {
+      "customer": { "name": "Acme", "region": "QC" },
+      "work": { "from": "2025-01-01", "to": "2025-12-31" },
+      "lines": [{ "description": "Team plan, one year", "category": "software", "net": 120000 }],
+      "paymentDays": 30
+    }
+  },
+  {
+    "type": "Issued",
+    "value": {
+      "number": "2025-0001",
+      "terms": {
+        "customer": { "name": "Acme", "region": "QC" },
+        "work": { "from": "2025-01-01", "to": "2025-12-31" },
+        "lines": [{ "description": "Team plan, one year", "category": "software", "net": 120000 }],
+        "paymentDays": 30
+      },
+      "taxes": [
+        [
+          {
+            "name": "GST",
+            "basisPoints": 500,
+            "amount": 6000,
+            "decidedOn": "2025-01-01",
+            "citation": { "label": "Excise Tax Act, s. 165", "url": "https://example.com/gst" }
+          },
+          {
+            "name": "QST",
+            "basisPoints": 997.5,
+            "amount": 11970,
+            "decidedOn": "2025-01-01",
+            "citation": { "label": "PwC tax summaries", "url": "https://example.com/qst" }
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "type": "Edited",
+    "value": {
+      "customer": { "name": "Acme", "region": "AB" },
+      "work": { "from": "2025-01-01", "to": "2025-12-31" },
+      "lines": [{ "description": "Team plan, one year", "category": "software", "net": 110000 }],
+      "paymentDays": 45
+    }
+  },
+  { "type": "EditDiscarded" },
+  {
+    "type": "Reissued",
+    "value": {
+      "terms": {
+        "customer": { "name": "Acme", "region": "AB" },
+        "work": { "from": "2025-01-01", "to": "2025-12-31" },
+        "lines": [{ "description": "Team plan, one year", "category": "software", "net": 110000 }],
+        "paymentDays": 45
+      },
+      "taxes": [
+        [
+          {
+            "name": "GST",
+            "basisPoints": 500,
+            "amount": 5500,
+            "decidedOn": "2025-01-01",
+            "citation": { "label": "Excise Tax Act, s. 165", "url": "https://example.com/gst" }
+          }
+        ]
+      ]
+    }
+  },
+  { "type": "PaymentReceived", "value": 50000 },
+  { "type": "Credited", "value": { "amount": 20000, "reason": "Delivered late" } },
+  { "type": "Voided", "value": "Order cancelled" }
+]

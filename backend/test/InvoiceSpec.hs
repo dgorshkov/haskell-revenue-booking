@@ -4,11 +4,16 @@ import Booking.Invoice
 import Booking.Json ()
 import Booking.Money
 import Booking.Rules
-import Data.Aeson (eitherDecode, encode, object, (.=))
+import Data.Aeson (Value, eitherDecode, eitherDecodeFileStrict, encode, object, toJSON, withObject, (.:), (.=))
+import Data.Aeson.Types (parseEither)
 import Data.Either (isRight)
+import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
+import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as Text
+import GHC.Generics
+import GHC.TypeLits (KnownSymbol, symbolVal)
 import Gen
 import Test.Hspec
 import Test.QuickCheck hiding (replay)
@@ -198,6 +203,17 @@ spec = do
         `shouldBe` Left (TooFarAhead (day 2040 1 1))
 
   describe "stored events" $ do
+    -- Events are never rewritten. When this fails, old invoices can no longer be read:
+    -- change the code, not the file. Only a new kind of event is added to it.
+    it "keep the form in which they are stored" $ do
+      stored <- storedEvents
+      [(toJSON <$> (eitherDecode (encode event) :: Either String Event)) | event <- stored] `shouldBe` map Right stored
+
+    it "have an example of every kind" $ do
+      stored <- storedEvents
+      traverse (parseEither (withObject "event" (.: "type"))) stored
+        `shouldSatisfy` either (const False) ((== sort (constructors (Proxy @(Rep Event)))) . sort)
+
     it "can still be read when they were stored with one tax per line" $ do
       let issuedTerms = terms (day 2025 11 1) (dollars 1000)
           source = Citation "WAC" ""
@@ -264,3 +280,19 @@ spec = do
   isVoid = \case
     Void _ -> True
     _ -> False
+
+storedEvents :: IO [Value]
+storedEvents = either fail pure =<< eitherDecodeFileStrict "test/stored-events.json"
+
+-- | The names of a type's constructors, which are also their names in JSON.
+class Constructors f where
+  constructors :: Proxy f -> [String]
+
+instance (Constructors f) => Constructors (D1 meta f) where
+  constructors _ = constructors (Proxy @f)
+
+instance (Constructors f, Constructors g) => Constructors (f :+: g) where
+  constructors _ = constructors (Proxy @f) <> constructors (Proxy @g)
+
+instance (KnownSymbol name) => Constructors (C1 (MetaCons name fixity isRecord) f) where
+  constructors _ = [symbolVal (Proxy @name)]
