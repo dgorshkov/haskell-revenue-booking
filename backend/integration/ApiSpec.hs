@@ -94,6 +94,15 @@ spec server book = around (withWorld server book) $ do
       (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
       map (at ["summary"]) (items list) `shouldBe` [at ["summary"] paid]
 
+    it "tell their history by date, and by order of entry within a day" $ \world -> do
+      company <- newCompany world "CashBasis"
+      invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
+      void (issue world invoice 1 "2025-01-05")
+      void (pay world invoice 2 "2025-02-01" 50000)
+      (_, credited) <- change world invoice "credits" 3 "2025-01-20" ["amount" .= (1000 :: Int), "reason" .= ("Delivered late" :: Text)]
+      map (\a -> (at ["on"] a, at ["what"] a)) (items (at ["activity"] credited))
+        `shouldBe` [("2025-01-05", "DraftSaved"), ("2025-01-05", "Sent"), ("2025-01-20", "Credited"), ("2025-02-01", "Paid")]
+
     it "say what can be done with them, and in which years they count" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2024-12-20" (work "2024-12-15" 100000)
@@ -179,7 +188,7 @@ spec server book = around (withWorld server book) $ do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world invoice 1 "2025-01-05")
-      post world ("/companies/" <> shown company <> "/sample-years") (sampleOf 2025 40)
+      post world ("/companies/" <> shown company <> "/sample-years") (sampleOf "2026-12-31" 2025 40)
         `shouldReturn` (201, object ["added" .= (40 :: Int)])
       (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
       sort (map (at ["summary", "number"]) (items list)) `shouldBe` [numbered 2025 n | n <- [1 .. 41]]
@@ -187,7 +196,7 @@ spec server book = around (withWorld server book) $ do
     it "leaves reports as they stood intact, whatever happens to its invoices afterwards" $ \world -> do
       company <- newCompany world "CashBasis"
       writeIORef world.clock (morningOf 2026 1 5)
-      void (post world ("/companies/" <> shown company <> "/sample-years") (sampleOf 2026 40))
+      void (post world ("/companies/" <> shown company <> "/sample-years") (sampleOf "2026-01-05" 2026 40))
       (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
       let ofToday = [at ["id"] i | i <- items list, at ["summary", "issuedOn"] i == "2026-01-05", at ["summary", "status"] i == "Unpaid"]
       ofToday `shouldNotBe` []
@@ -198,10 +207,33 @@ spec server book = around (withWorld server book) $ do
 
     it "is refused for a year that has not started" $ \world -> do
       company <- newCompany world "CashBasis"
-      post world ("/companies/" <> shown company <> "/sample-years") (sampleOf 2027 40)
+      post world ("/companies/" <> shown company <> "/sample-years") (sampleOf "2026-12-31" 2027 40)
         `shouldReturn` (422, refused "Choose a year from 2020 to 2026.")
 
-  describe "the demo companies" $
+    it "has nothing dated after the day it is for the person who asks" $ \world -> do
+      company <- newCompany world "CashBasis"
+      writeIORef world.clock (UTCTime (fromGregorian 2026 1 6) (hours 1)) -- Still the 5th in America, and the 6th in Europe.
+      let latestAfter on = do
+            post world ("/companies/" <> shown company <> "/sample-years") (sampleOf on 2026 100)
+              `shouldReturn` (201, object ["added" .= (100 :: Int)])
+            (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
+            pure (maximum (map (at ["summary", "issuedOn"]) (items list)))
+      latestAfter "2026-01-05" `shouldReturn` "2026-01-05"
+      latestAfter "2026-01-06" `shouldReturn` "2026-01-06"
+
+    it "is refused on a day that has not begun anywhere" $ \world -> do
+      company <- newCompany world "CashBasis"
+      post world ("/companies/" <> shown company <> "/sample-years") (sampleOf "2027-01-01" 2026 40)
+        `shouldReturn` (422, refused "2027-01-01 is in the future.")
+
+  describe "the demo companies" $ do
+    it "have nothing dated after the day it still is somewhere on earth" $ \world -> do
+      writeIORef world.clock (UTCTime (fromGregorian 2026 1 6) (hours 1))
+      addDemo world.env
+      (_, body) <- get world "/companies"
+      dates <- concat <$> mapM (\c -> map (at ["summary", "issuedOn"]) . items . snd <$> get world ("/companies/" <> shown (at ["id"] c) <> "/invoices")) (items body)
+      maximum dates `shouldBe` "2026-01-05"
+
     it "are added to an empty database, and only then" $ \world -> do
       addDemo world.env
       addDemo world.env
@@ -425,14 +457,18 @@ workOver region from to price =
     , "paymentDays" .= (30 :: Int)
     ]
 
-sampleOf :: Int -> Int -> Value
-sampleOf year invoices =
+sampleOf :: Text -> Int -> Int -> Value
+sampleOf on year invoices =
   object
-    [ "year" .= year
-    , "business" .= ("ProjectsAndSubscriptions" :: Text)
-    , "sales" .= (50000000 :: Int)
-    , "invoices" .= invoices
-    , "seed" .= (7 :: Int)
+    [ "on" .= on
+    , "plan"
+        .= object
+          [ "year" .= year
+          , "business" .= ("ProjectsAndSubscriptions" :: Text)
+          , "sales" .= (50000000 :: Int)
+          , "invoices" .= invoices
+          , "seed" .= (7 :: Int)
+          ]
     ]
 
 numbered :: Int -> Int -> Value
