@@ -124,8 +124,10 @@ keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty
   salesByYear method = Map.findWithDefault Map.empty method salesByMethod
   salesByMethod = Lazy.fromList [(method, group method) | method <- everyMethod]
   everyMethod = Cash : [Accrual Timing {dueCountsAsReceived, deferral} | dueCountsAsReceived <- [False, True], deferral <- [minBound ..]]
+  -- Each booking goes to the front, because adding to the end copies the whole list.
   group method =
-    Map.fromListWith (flip (<>)) [(yearOf b.on, [(key, b)]) | (key, i) <- Map.toList invoices, b <- bookings method i]
+    fmap reverse . Map.fromListWith (<>) $
+      [(yearOf b.on, [(key, b)]) | (key, i) <- Map.toList invoices, b <- bookings method i]
 
 -- | Which method applies this year.
 decide :: Policy -> Company -> RuleSet -> Year -> Map Year Money -> Decision
