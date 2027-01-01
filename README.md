@@ -92,7 +92,7 @@ The server is described with [NixOS](https://nixos.org): nginx, the backend as a
 
 ```sh
 nix run .#emulate keep     # launch it on an emulator of AWS, and have a look around
-nix build .#ami            # the disk image for EC2
+nix build .#ami            # the disk image for EC2 (Linux with KVM)
 nix flake check            # all tests, in virtual machines (Linux with KVM)
 ```
 
