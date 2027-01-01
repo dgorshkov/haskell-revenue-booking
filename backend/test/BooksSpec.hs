@@ -123,7 +123,7 @@ spec book = do
   it "stops at a year without rules" $
     (() <$ keepBooks book company AsTheRulesSay (growing [1, 1, 1]) 2028) `shouldBe` Left (NoRulesFor us 2028)
 
-  it "spreads every adjustment in full, and nothing of a change to accrual is left after going back" $
+  it "spreads every adjustment in full, and leaves nothing of a change to accrual after going back" $
     forAll (genSmallLimits book) $ \(SmallLimits _ smallBook) -> forAll genInvoices $ \invoices ->
       let books = either (error . show) id (keepBooks smallBook company AsTheRulesSay invoices 2027)
           changes = [(b.year, b.decision.method, c) | b <- books, Just c <- [b.change]]
@@ -136,6 +136,7 @@ spec book = do
             conjoin
               [ conjoin [foldMap ((.amount) . snd) (spreadFrom y) === c.total | (y, _, c) <- changes, complete y c]
               , conjoin [property (all ((<= back) . fst) (spreadFrom y)) | (y, method, _) <- changes, method /= Cash, back <- backAfter y]
+              , conjoin [map (.changedIn) (take 1 b.instalments) === [b.year] | b <- books, Just c <- [b.change], c.total /= mempty]
               ]
 
   it "counts every settled invoice exactly once, however often the method changes" $

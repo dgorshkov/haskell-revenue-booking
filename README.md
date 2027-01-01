@@ -38,7 +38,7 @@ One file per year and country, in [`backend/rules`](backend/rules), from 2019 to
 - **Who may use cash.** A corporation may, while its average receipts over the three years before stay within a limit: $26M in 2019, $33M in 2027.
 - **Accrual.** Income counts when the work is done, the payment falls due or the money arrives, whichever is first.
 - **Prepayments.** Income that is not earned yet may wait until the end of the next year.
-- **Change of method.** What would be counted twice or never is worked out and adjusted: an increase over four years, a decrease at once.
+- **Change of method.** What would be counted twice or never is worked out and adjusted: an increase over four years, a decrease at once. If the company goes back to cash before the four years are over, the rest counts at once.
 - **Sales tax.** Cloud software and IT services in California, Maryland, Washington and Chicago. The rate can change in the middle of a year. Depending on the place, the start of the service or the due date decides. In some places and years the rate is 0%.
 
 ### Canada

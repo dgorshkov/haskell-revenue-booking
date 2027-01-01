@@ -66,6 +66,9 @@ function Income({ rules: { accrual, cashMethod, prepayments, methodChange } }: {
               citation={methodChange.citation}
             />
           )}
+          {methodChange?.restDueOnReturnToCash && (
+            <Rule name="Back to cash" text="What is left of an earlier increase counts at once." citation={methodChange.restDueOnReturnToCash} />
+          )}
         </tbody>
       </table>
     </Section>
