@@ -45,7 +45,7 @@ Everything together: `docker compose up` (port 3000), `nix flake check` (all tes
 
 **A change to an invoice** goes through `changeInvoice` in `App/Server.hs`: lock the company's row, replay the history, compare the version (the number of events) with the one the client sent, then `decide` (`Booking/Invoice/Decide.hs`) turns the command into one event or an `InvoiceError`. Sample data goes through `decide` too.
 
-A new invoice has no version yet, so `createInvoice` has the client name its request with a UUID instead. The same request again gets the invoice from the first time. With other contents it is a conflict, and the form (`useNewInvoice.ts`) repeats the first request before it saves what was changed.
+A new invoice has no version yet, so `createInvoice` has the client send a UUID with its request instead (`requestId`). The same request again gets the invoice from the first time. With other contents it is a conflict, and the form (`useNewInvoice.ts`) repeats the first request before it saves what was changed.
 
 **A report** is worked out from all events of a company each time. `Recognition.hs` says how much of one invoice is recognized by the end of a day (`recognizedThrough`). `Books.hs` goes through the years from the company's first, because the method of each year depends on the receipts of earlier ones, and a switch leaves an adjustment that is spread over later years. `Report.hs` puts that into the form the API returns. No total is stored.
 
@@ -64,7 +64,7 @@ A new invoice has no version yet, so `createInvoice` has the client name its req
 - The server does not know the person's day, so requests carry it (`on`). `latestToday` and `earliestToday` in `App/Today.hs` are for checking dates and for what nobody asked for.
 - Money is whole cents everywhere, also in JSON and rule files (`3300000000` is $33M). `Money` has no `Num` instance on purpose: use `<>`, `minus` and `share`. Tax rates are in basis points.
 - `"CA"` is Canada as a jurisdiction and California as a region.
-- `NoFieldSelectors` and `OverloadedRecordDot` are on: write `invoice.terms`, not `terms invoice`. JSON instances come from `deriving via Plain` or `Tagged` (`Booking/Json.hs`).
+- `NoFieldSelectors` and `OverloadedRecordDot` are on: write `invoice.content`, not `content invoice`. JSON instances come from `deriving via Plain` or `Tagged` (`Booking/Json.hs`).
 - A new type in the API also has to be added to the lists in `backend/app/typescript/Main.hs`. A new module goes in `revenue-booking.cabal`, and a new spec in `test/Spec.hs` too.
 - The Nix build of the backend takes only the folders listed in `nix/backend.nix`, and Nix sees only files that git tracks, so `git add` new ones first.
 - Frontend tests go through the whole app with `open(path, answers)` from `src/test/open.tsx`, against a fake `fetch` with the answers in `src/test/examples.ts`. Today is always June 15, 2026 there. `chooseCompany` changes the company.

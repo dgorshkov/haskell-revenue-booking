@@ -6,13 +6,13 @@ module Booking.Rules
   ( -- * Rule sets
     Jurisdiction (..)
   , RuleSet (..)
-  , Change (..)
+  , RuleChange (..)
   , Citation (..)
   , IncomeRules (..)
   , Cited (..)
   , EntityKind (..)
   , CashAccess (..)
-  , ReceiptsTest (..)
+  , GrossReceiptsTest (..)
   , AccrualRule (..)
   , PrepaymentRule (..)
   , Deferral (..)
@@ -69,7 +69,7 @@ data RuleSet = RuleSet
   { jurisdiction :: Jurisdiction
   , year :: Year
   , currency :: Text
-  , changes :: [Change]
+  , changes :: [RuleChange]
   -- ^ What differs from the year before, in words.
   , income :: IncomeRules
   , salesTax :: [SalesTaxRule]
@@ -77,13 +77,13 @@ data RuleSet = RuleSet
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Plain RuleSet
 
-data Change = Change
+data RuleChange = RuleChange
   { title :: Text
   , detail :: Text
   , citation :: Citation
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain Change
+  deriving (ToJSON, FromJSON) via Plain RuleChange
 
 data Citation = Citation
   { label :: Text
@@ -128,19 +128,19 @@ instance FromJSONKey EntityKind where
 
 data CashAccess
   = Always Cited
-  | UpTo ReceiptsTest
+  | UpTo GrossReceiptsTest
   | Never Cited
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Tagged CashAccess
 
 -- | Average receipts over the previous years must not exceed a limit.
-data ReceiptsTest = ReceiptsTest
+data GrossReceiptsTest = GrossReceiptsTest
   { limit :: Money
   , averageOverYears :: Int
   , citation :: Citation
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain ReceiptsTest
+  deriving (ToJSON, FromJSON) via Plain GrossReceiptsTest
 
 data PrepaymentRule = PrepaymentRule
   { deferral :: Deferral
@@ -176,7 +176,7 @@ newtype Category = Category Text
   deriving stock (Show)
   deriving newtype (Eq, Ord, ToJSON, FromJSON)
 
--- | One tax on one kind of product in one place. Several can apply to the same line.
+-- | One tax on one kind of product in one place. Several can apply to the same line item.
 data SalesTaxRule = SalesTaxRule
   { name :: Text
   -- ^ What the tax is called on an invoice.
@@ -252,7 +252,7 @@ checkRates rules = for_ rules.salesTax $ \rule ->
     [] -> expected == addDays 1 lastDay
     p : rest -> p.from == expected && p.to >= p.from && go (addDays 1 p.to) rest
 
--- | On an invoice line, two taxes with the same name could not be told apart.
+-- | On a line item, two taxes with the same name could not be told apart.
 checkNames :: RuleSet -> Either RuleFileError ()
 checkNames rules = for_ (rules.salesTax \\ nubBy same rules.salesTax) $ \rule ->
   Left (SameTaxTwice rules.year rule.region rule.category rule.name)

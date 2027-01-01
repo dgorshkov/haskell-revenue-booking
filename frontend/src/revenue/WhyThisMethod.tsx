@@ -1,12 +1,12 @@
 import { Text } from "@mantine/core";
 import { whenAccrualCounts } from "../accrual";
-import type { Decision } from "../api/types";
+import type { MethodDecision } from "../api/types";
 import { methodName, years } from "../format";
 import { useMoney } from "../money";
 import { Section, Source } from "../ui";
 import classes from "./WhyThisMethod.module.css";
 
-export function WhyThisMethod({ decision, year }: { decision: Decision; year: number }) {
+export function WhyThisMethod({ decision, year }: { decision: MethodDecision; year: number }) {
   return (
     <Section title={`Why ${methodName(decision.method)}`}>
       <Reason decision={decision} year={year} />
@@ -15,7 +15,7 @@ export function WhyThisMethod({ decision, year }: { decision: Decision; year: nu
   );
 }
 
-function Reason({ decision: { wanted, cashRule, test }, year }: { decision: Decision; year: number }) {
+function Reason({ decision: { wanted, cashRule, receiptsTest: test }, year }: { decision: MethodDecision; year: number }) {
   const { whole } = useMoney();
   if (wanted === "AccrualBasis") return <Text>The company has chosen accrual.</Text>;
   if (!test) {
@@ -57,5 +57,5 @@ function Meter({ value, limit }: { value: number; limit: number }) {
   );
 }
 
-const meaning = ({ method }: Decision) =>
+const meaning = ({ method }: MethodDecision) =>
   method.type === "Cash" ? "Cash counts a sale when the money arrives." : whenAccrualCounts(method.value);

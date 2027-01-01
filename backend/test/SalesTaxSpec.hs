@@ -39,20 +39,20 @@ spec ruleBook = do
       rateFor "MD" "itServices" (day 2025 6 20) (day 2025 7 20) `shouldBe` Right 300
 
   describe "the amount" $ do
-    it "is worked out line by line, each with its own rate" $
+    it "is worked out for each line item, each with its own rate" $
       fmap (map (totalTax . pure)) (salesTaxFor ruleBook us (day 2025 11 1) twoLines)
         `shouldBe` Right [Money 6500, Money 65]
 
-    it "is zero for a line that is known to be untaxed" $
+    it "is zero for a line item that is known to be untaxed" $
       fmap (map (totalTax . pure)) (salesTaxFor ruleBook us (day 2025 2 1) (invoiceIn "CA" "software" (day 2025 2 1)))
         `shouldBe` Right [mempty]
 
-  describe "several taxes on one line" $ do
+  describe "several taxes on one line item" $ do
     let rules = [taxRule "Federal" 500, taxRule "Provincial" 997.5]
     it "are each worked out on the price without tax, and rounded by themselves" $ do
       fmap (map amounts) (taxesUnder rules (day 2025 5 1) (invoiceIn "CA" "software" (day 2025 5 1)))
         `shouldBe` Right [[("Federal", dollars 5), ("Provincial", Money 998)]]
-      fmap (map amounts) (taxesUnder rules (day 2025 5 1) (terms (day 2025 5 1) (dollars 1000)))
+      fmap (map amounts) (taxesUnder rules (day 2025 5 1) (content (day 2025 5 1) (dollars 1000)))
         `shouldBe` Right [[("Federal", dollars 50), ("Provincial", Money 9975)]]
 
     it "can go by different dates" $ do
@@ -73,7 +73,7 @@ spec ruleBook = do
     it "keeps the rate of the original invoice when it is issued again" $ do
       let world = (testContext (day 2030 1 1)) {salesTaxOn = salesTaxFor (bookWith rules) us}
           original = invoiceIn "CA" "software" (day 2025 6 1)
-          story = [(day 2025 3 31, SaveDraft original), (day 2025 3 31, Issue), (day 2025 4 10, Edit original {lines = Line "Work" software (dollars 200) :| []}), (day 2025 4 10, Reissue)]
+          story = [(day 2025 3 31, SaveDraft original), (day 2025 3 31, Issue), (day 2025 4 10, Edit original {lines = LineItem "Work" software (dollars 200) :| []}), (day 2025 4 10, Reissue)]
       case run world story of
         Right (Issued i) -> salesTaxTotal i `shouldBe` dollars 30
         other -> expectationFailure (show other)
@@ -102,12 +102,12 @@ spec ruleBook = do
     pure $ validBook [r {salesTax = rules}]
 
   invoiceIn region category start =
-    (terms start (dollars 100))
+    (content start (dollars 100))
       { customer = Customer "Acme" (Region region)
-      , lines = Line "Work" (Category category) (dollars 100) :| []
+      , lines = LineItem "Work" (Category category) (dollars 100) :| []
       }
 
   twoLines =
     (invoiceIn "WA" "software" (day 2025 11 1))
-      { lines = Line "Licence" software (dollars 1000) :| [Line "Setup" (Category "itServices") (Money 1000)]
+      { lines = LineItem "Licence" software (dollars 1000) :| [LineItem "Setup" (Category "itServices") (Money 1000)]
       }

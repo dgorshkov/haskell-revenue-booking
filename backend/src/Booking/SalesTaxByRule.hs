@@ -1,7 +1,7 @@
 -- | Which invoices a sales tax rule was used on.
 module Booking.SalesTaxByRule
-  ( RuleUse (..)
-  , TaxedLine (..)
+  ( SalesTaxByRule (..)
+  , TaxedLineItem (..)
   , salesTaxByRule
   ) where
 
@@ -16,19 +16,18 @@ import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time (Day)
 import GHC.Generics (Generic)
-import Prelude hiding (lines)
 
-data RuleUse = RuleUse
+data SalesTaxByRule = SalesTaxByRule
   { rule :: SalesTaxRule
   , tax :: Money
-  -- ^ Charged on all of these lines together.
-  , lines :: [TaxedLine]
+  -- ^ Charged on all of these line items together.
+  , lineItems :: [TaxedLineItem]
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain RuleUse
+  deriving (ToJSON) via Plain SalesTaxByRule
 
--- | One line of an invoice, with the tax that the rule put on it.
-data TaxedLine = TaxedLine
+-- | One line item of an invoice, with the tax that the rule put on it.
+data TaxedLineItem = TaxedLineItem
   { invoice :: InvoiceId
   , number :: InvoiceNumber
   , customer :: Text
@@ -38,31 +37,31 @@ data TaxedLine = TaxedLine
   , tax :: Money
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain TaxedLine
+  deriving (ToJSON) via Plain TaxedLineItem
 
--- | Every sales tax rule of one year, with the lines it was used on.
-salesTaxByRule :: RuleSet -> [(InvoiceId, IssuedInvoice)] -> [RuleUse]
-salesTaxByRule rules invoices = map use rules.salesTax
+-- | Every sales tax rule of one year, with the line items it was used on.
+salesTaxByRule :: RuleSet -> [(InvoiceId, IssuedInvoice)] -> [SalesTaxByRule]
+salesTaxByRule rules invoices = map forRule rules.salesTax
  where
-  use rule = RuleUse {rule, tax = foldMap (.tax) lines, lines}
+  forRule rule = SalesTaxByRule {rule, tax = foldMap (.tax) lineItems, lineItems}
    where
-    lines = [taxed | (region, category, name, taxed) <- decidedThisYear, region == rule.region, category == rule.category, name == rule.name]
+    lineItems = [taxed | (region, category, name, taxed) <- decidedThisYear, region == rule.region, category == rule.category, name == rule.name]
 
   decidedThisYear =
-    [ (i.terms.customer.region, line.category, tax.name, taxedLine key i line tax)
+    [ (i.content.customer.region, lineItem.category, tax.name, taxedLineItem key i lineItem tax)
     | (key, i) <- invoices
-    , (line, LineTaxes taxes) <- zip (toList i.terms.lines) i.taxes
+    , (lineItem, LineTaxes taxes) <- zip (toList i.content.lines) i.taxes
     , tax <- taxes
     , yearOf tax.decidedOn == rules.year
     ]
 
-  taxedLine invoice i line tax =
-    TaxedLine
+  taxedLineItem invoice i lineItem tax =
+    TaxedLineItem
       { invoice
       , number = i.number
-      , customer = i.terms.customer.name
+      , customer = i.content.customer.name
       , decidedOn = tax.decidedOn
-      , net = line.net
+      , net = lineItem.net
       , basisPoints = tax.basisPoints
       , tax = tax.amount
       }

@@ -40,20 +40,20 @@ describe("the revenue page", () => {
     expect(why).toHaveTextContent("waits until it is earned, however long that takes");
   });
 
-  it("explains the switch and how its adjustment is spread", async () => {
+  it("explains the method change and how its adjustment is spread", async () => {
     open("/companies/3/revenue/2025");
-    const change = await section("Change of method");
+    const change = await section("Method change");
     expect(change).toHaveTextContent("changed from cash to accrual");
     expect(change).toHaveTextContent("$500,000");
     expect(change).toHaveTextContent("Part 1 of 4");
   });
 
   it("says why the rest of an adjustment counts at once", async () => {
-    const broughtForward = { label: "Rev. Proc. 2025-23", url: "https://example.test/rest" };
+    const acceleratedBy = { label: "Rev. Proc. 2025-23", url: "https://example.test/rest" };
     open("/companies/3/revenue/2024", {
-      "/companies/3/reports/2024": { ...report2024, instalments: [{ changedIn: 2022, part: 3, parts: 4, amount: 25_000_000, broughtForward }] },
+      "/companies/3/reports/2024": { ...report2024, installments: [{ changedIn: 2022, part: 3, parts: 4, amount: 25_000_000, acceleratedBy }] },
     });
-    const change = await section("Change of method");
+    const change = await section("Method change");
     expect(change).toHaveTextContent("Back on cash, the company cannot spread the change in 2022 any longer.");
     expect(change).toHaveTextContent("All that was left of it, from part 3 of 4 on, is corrected this year: $250,000.");
     expect(within(change).getByRole("link", { name: "Rev. Proc. 2025-23" })).toHaveAttribute("href", "https://example.test/rest");
@@ -62,7 +62,7 @@ describe("the revenue page", () => {
   it("says that a company within the limit may use cash, and shows no change", async () => {
     open("/companies/3/revenue/2024");
     expect(await section("Why cash")).toHaveTextContent("within the 2024 limit of $30,000,000");
-    expect(screen.queryByRole("region", { name: "Change of method" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Method change" })).not.toBeInTheDocument();
   });
 
   it("switches company and year, and keeps both in the address", async () => {
@@ -94,9 +94,9 @@ describe("the revenue page", () => {
   it("opens a month to its invoices, and an invoice from there", async () => {
     const { user } = open("/companies/3/revenue/2025");
     await user.click(await screen.findByRole("button", { name: /February/ }));
-    const line = screen.getByRole("row", { name: /Harbor Lights Hotel/ });
-    expect(line).toHaveTextContent("Work done");
-    await user.click(within(line).getByRole("link", { name: "2025-0004" }));
+    const entry = screen.getByRole("row", { name: /Harbor Lights Hotel/ });
+    expect(entry).toHaveTextContent("Work done");
+    await user.click(within(entry).getByRole("link", { name: "2025-0004" }));
     expect(await screen.findByRole("heading", { name: "Invoice 2025-0004" })).toBeVisible();
   });
 
@@ -216,13 +216,13 @@ describe("the revenue page", () => {
     expect(screen.queryByText(/not over yet/)).not.toBeInTheDocument();
   });
 
-  it("shows a long list of crossing invoices in part, until asked for all", async () => {
-    const crossing = Array.from({ length: 30 }, (_, index) => ({
-      ...report2025.crossing[1],
+  it("shows a long list of invoices that cross a year in part, until asked for all", async () => {
+    const crossYearInvoices = Array.from({ length: 30 }, (_, index) => ({
+      ...report2025.crossYearInvoices[1],
       invoice: index,
       number: `2025-${index}`,
     }));
-    const { user } = open("/companies/3/revenue/2025", { "/companies/3/reports/2025": { ...report2025, crossing } });
+    const { user } = open("/companies/3/revenue/2025", { "/companies/3/reports/2025": { ...report2025, crossYearInvoices } });
     const list = await section("Invoices that cross a year");
     expect(within(list).getAllByRole("row")).toHaveLength(11);
     await user.click(within(list).getByRole("button", { name: "Show all 30" }));

@@ -15,6 +15,9 @@ import { statuses } from "./words";
 
 const pageSize = 50;
 
+/** What a status was called in links that somebody may have kept. */
+const formerNames: Partial<Record<string, Status>> = { NotSent: "Draft", PartlyPaid: "PartlySettled", Cancelled: "Void" };
+
 export function InvoicesPage({ id }: { id: CompanyId }) {
   const company = useCompaniesQuery().data?.find((entry) => entry.id === id)?.company;
   const invoices = useInvoicesQuery(id);
@@ -39,7 +42,8 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
   const [search, setSearch] = useSearchParams();
   const size = Math.max(pageSize, Number(search.get("rows")) || 0);
   const year = search.get("year") ?? "";
-  const status = search.get("status") ?? "";
+  const wanted = search.get("status") ?? "";
+  const status = formerNames[wanted] ?? wanted;
   const text = search.get("text") ?? "";
   const filter = (name: string, value: string) => {
     setSearch(
@@ -98,7 +102,7 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
 
 const count = (invoices: number) => (invoices === 1 ? "1 invoice" : `${invoices} invoices`);
 
-const open = ["Overdue", "Unpaid", "PartlyPaid", "NotSent"] as const satisfies Status[];
+const open = ["Overdue", "Unpaid", "PartlySettled", "Draft"] as const satisfies Status[];
 
 /** What is still to be done, and a shortcut to the filter for it. */
 function OpenByStatus({ invoices, chosen, choose }: { invoices: InvoiceEntry[]; chosen: string; choose: (status: string) => void }) {
@@ -108,7 +112,7 @@ function OpenByStatus({ invoices, chosen, choose }: { invoices: InvoiceEntry[]; 
       {open.map((status) => {
         const these = invoices.filter(({ summary }) => summary.status === status);
         const left = whole(these.reduce((total, { summary }) => total + summary.outstanding, 0));
-        const isDraft = status === "NotSent";
+        const isDraft = status === "Draft";
         return (
           <UnstyledButton
             key={status}
@@ -159,12 +163,12 @@ function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
             <Table.Td><LongText>{summary.customer}</LongText></Table.Td>
             <Table.Td>{summary.issuedOn ? date(summary.issuedOn) : "–"}</Table.Td>
             <Table.Td>{summary.dueOn ? date(summary.dueOn) : "–"}</Table.Td>
-            <NumberCell>{summary.number === null ? `${exact(summary.net)} + tax` : exact(summary.gross)}</NumberCell>
+            <NumberCell>{summary.number === null ? `${exact(summary.netTotal)} + tax` : exact(summary.grossTotal)}</NumberCell>
             <NumberCell>{summary.number === null || summary.outstanding === 0 ? "–" : exact(summary.outstanding)}</NumberCell>
             <Table.Td>
               <Group gap="xs" wrap="nowrap">
                 <StatusBadge status={summary.status} />
-                {summary.editWaiting && <Text component="span" size="xs" c="dimmed">Change waiting</Text>}
+                {summary.hasPendingEdit && <Text component="span" size="xs" c="dimmed">Pending edit</Text>}
               </Group>
             </Table.Td>
           </Table.Tr>

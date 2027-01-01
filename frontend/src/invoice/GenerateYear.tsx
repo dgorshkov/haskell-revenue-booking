@@ -21,7 +21,7 @@ interface Props {
 
 const title = "Generate a year of invoices";
 
-/** Fills a year with made-up invoices, payments and credits. */
+/** Fills a year with made-up invoices, payments and credit notes. */
 export function GenerateYear(props: Props) {
   const [opened, { open, close }] = useDisclosure();
   return (

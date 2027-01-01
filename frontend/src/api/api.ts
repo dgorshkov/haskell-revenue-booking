@@ -1,24 +1,24 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import type {
-  Added,
   CompanyEntry,
   CompanyId,
+  CreateInvoiceRequest,
+  CreditNoteRequest,
   Day,
-  Discarding,
-  DraftChange,
+  DiscardEditRequest,
   InvoiceDetail,
   InvoiceEntry,
   InvoiceId,
-  Issuing,
-  NewCredit,
-  NewInvoice,
-  NewPayment,
-  NewSampleYear,
+  IssueRequest,
+  RecordPaymentRequest,
   Report,
   RuleSet,
-  RuleUse,
-  Voiding,
-  YearInShort,
+  SalesTaxByRule,
+  SampleYearRequest,
+  SampleYearResult,
+  SaveDraftRequest,
+  VoidRequest,
+  YearOverview,
 } from "./types";
 import { endOf } from "../format";
 
@@ -56,14 +56,14 @@ export const api = createApi({
         }),
         providesTags: ["Books"],
       }),
-      overview: build.query<YearInShort[], { company: CompanyId; asIfAlways?: "cash" | "accrual" }>({
+      overview: build.query<YearOverview[], { company: CompanyId; asIfAlways?: "cash" | "accrual" }>({
         query: ({ company, asIfAlways }) => ({
           url: `companies/${company}/overview`,
           params: asIfAlways ? { asIfAlways } : {},
         }),
         providesTags: ["Books"],
       }),
-      salesTax: build.query<RuleUse[], { company: CompanyId; year: number }>({
+      salesTax: build.query<SalesTaxByRule[], { company: CompanyId; year: number }>({
         query: ({ company, year }) => `companies/${company}/sales-tax/${year}`,
         providesTags: ["Books"],
       }),
@@ -72,20 +72,20 @@ export const api = createApi({
         providesTags: ["Books"],
       }),
       invoice: build.query<InvoiceDetail, InvoiceId>({ query: (id) => `invoices/${id}`, providesTags: ["Books"] }),
-      createInvoice: build.mutation<InvoiceDetail, For<NewInvoice>>({
+      createInvoice: build.mutation<InvoiceDetail, For<CreateInvoiceRequest>>({
         query: ({ company, body }) => ({ url: `companies/${company}/invoices`, method: "POST", body }),
         invalidatesTags: ["Books"],
       }),
-      addSampleYear: build.mutation<Added, For<NewSampleYear>>({
+      addSampleYear: build.mutation<SampleYearResult, For<SampleYearRequest>>({
         query: ({ company, body }) => ({ url: `companies/${company}/sample-years`, method: "POST", body }),
         invalidatesTags: ["Books"],
       }),
-      saveDraft: change<DraftChange>("draft", "PUT"),
-      issue: change<Issuing>("issue"),
-      discard: change<Discarding>("discard"),
-      pay: change<NewPayment>("payments"),
-      credit: change<NewCredit>("credits"),
-      voidInvoice: change<Voiding>("void"),
+      saveDraft: change<SaveDraftRequest>("draft", "PUT"),
+      issue: change<IssueRequest>("issue"),
+      discardEdit: change<DiscardEditRequest>("discard"),
+      recordPayment: change<RecordPaymentRequest>("payments"),
+      issueCreditNote: change<CreditNoteRequest>("credit-notes"),
+      voidInvoice: change<VoidRequest>("void"),
     };
   },
 });
@@ -102,8 +102,8 @@ export const {
   useAddSampleYearMutation,
   useSaveDraftMutation,
   useIssueMutation,
-  useDiscardMutation,
-  usePayMutation,
-  useCreditMutation,
+  useDiscardEditMutation,
+  useRecordPaymentMutation,
+  useIssueCreditNoteMutation,
   useVoidInvoiceMutation,
 } = api;

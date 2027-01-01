@@ -1,7 +1,8 @@
 module InvoiceSpec (spec) where
 
 import Booking.Invoice
-import Booking.Invoice.Action
+import Booking.Invoice.Action (possibleActions)
+import Booking.Invoice.Action qualified as Action
 import Booking.Invoice.Decide
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Invoice.Event qualified as Event
@@ -58,7 +59,7 @@ spec = do
       history [saveDraft bigger, issue, pay (day 2025 1 5) (dollars 1500), edit basic, reissue]
         `shouldBe` Left (BelowPaidOrCredited (dollars 1500))
 
-    it "leaves the invoice as it was when the change is thrown away" $ do
+    it "leaves the invoice as it was when the edit is discarded" $ do
       history [saveDraft basic, issue, edit bigger, dropIt] `shouldBe` history [saveDraft basic, issue]
       history [saveDraft basic, issue, dropIt] `shouldBe` Left NothingToDiscard
       history [saveDraft basic, issue, edit bigger, reissue, (day 2025 1 11, DiscardEdit)] `shouldBe` Left NothingToDiscard
@@ -75,7 +76,7 @@ spec = do
       history [(day 2025 1 10, SaveDraft basic), (day 2025 1 9, Issue)] `shouldBe` Left (BeforeItWasSaved (day 2025 1 10))
       history [(day 2025 1 10, SaveDraft basic), (day 2025 1 9, SaveDraft basic), (day 2025 1 9, Issue)] `shouldSatisfy` isRight
 
-    it "is the first on which a change can be issued or thrown away" $ do
+    it "is the first on which an edit can be issued or discarded" $ do
       let changedOn d = [saveDraft basic, issue, (d, Edit bigger)]
       history (changedOn (day 2025 1 11) <> [reissue]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
       history (changedOn (day 2025 1 11) <> [dropIt]) `shouldBe` Left (BeforeItWasSaved (day 2025 1 11))
@@ -88,7 +89,7 @@ spec = do
       history (twice <> [(day 2025 1 9, VoidInvoice "twice")]) `shouldBe` Left (BeforeLastIssue (day 2025 1 10))
       history (twice <> [(day 2025 1 10, Edit basic), reissue]) `shouldSatisfy` isRight
 
-    it "does not hold back payments and credits, which are often entered late" $ do
+    it "does not hold back payments and credit notes, which are often entered late" $ do
       history [saveDraft basic, issue, edit bigger, reissue, pay (day 2025 1 5) (dollars 10), credit (day 2025 1 6) (dollars 10)]
         `shouldSatisfy` isRight
 
@@ -99,7 +100,7 @@ spec = do
       history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 600), pay (day 2025 1 6) (dollars 501)]
         `shouldBe` Left (MoreThanOutstanding (dollars 500))
 
-    it "counts credits towards the total" $
+    it "counts credit notes towards the total" $
       history [saveDraft basic, issue, credit (day 2025 1 5) (dollars 200), pay (day 2025 1 6) (dollars 901)]
         `shouldBe` Left (MoreThanOutstanding (dollars 900))
 
@@ -119,24 +120,24 @@ spec = do
       history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 1), voided]
         `shouldBe` Left AlreadyPaidOrCredited
 
-    it "drops a change that was waiting, and does not go back before it" $ do
+    it "drops a pending edit, and does not go back before it" $ do
       history [saveDraft basic, issue, edit bigger, voided] `shouldBe` history [saveDraft basic, issue, voided]
       history [saveDraft basic, issue, edit bigger, (day 2025 1 1, VoidInvoice "twice")]
         `shouldBe` Left (BeforeItWasSaved (day 2025 1 2))
 
-    it "needs a reason, like a credit" $ do
+    it "needs a reason, like a credit note" $ do
       history [saveDraft basic, issue, (day 2025 1 20, VoidInvoice "  ")] `shouldBe` Left ReasonMissing
       history [saveDraft basic, issue, (day 2025 1 20, IssueCreditNote (CreditNote (dollars 1) ""))] `shouldBe` Left ReasonMissing
 
   describe "possible actions" $ do
-    it "are changing and sending a draft" $
-      possibleActions (drafted basic) `shouldBe` [ChangeTerms, SendInvoice]
+    it "are editing and issuing a draft" $
+      possibleActions (drafted basic) `shouldBe` [Action.Edit, Action.Issue]
 
-    it "offer to send again only when there is a change" $ do
+    it "offer to reissue only when there is a pending edit" $ do
       (possibleActions <$> history [saveDraft basic, issue])
-        `shouldBe` Right [ChangeTerms, TakePayment, CreditCustomer, CancelInvoice]
+        `shouldBe` Right [Action.Edit, Action.RecordPayment, Action.IssueCreditNote, Action.Void]
       (possibleActions <$> history [saveDraft basic, issue, edit bigger])
-        `shouldBe` Right [ChangeTerms, SendInvoice, DropChange, TakePayment, CreditCustomer, CancelInvoice]
+        `shouldBe` Right [Action.Edit, Action.Issue, Action.DiscardEdit, Action.RecordPayment, Action.IssueCreditNote, Action.Void]
 
     it "are none on a void invoice" $
       (possibleActions <$> history [saveDraft basic, issue, voided]) `shouldBe` Right []
@@ -147,7 +148,7 @@ spec = do
         Right invoice -> conjoin
           [ counterexample (show action) $ (action `elem` possibleActions invoice) === isRight (attempt action invoice)
           | action <- [minBound .. maxBound]
-          , action /= SendInvoice -- Sending can also be refused for what the change says.
+          , action /= Action.Issue -- Issuing can also be refused for what the edit says.
           ]
 
   describe "checks on every request" $ do
@@ -156,9 +157,9 @@ spec = do
 
     it "rejects dates before the company's first year, for the request and for the work" $ do
       history [(day 2018 12 31, SaveDraft basic)] `shouldBe` Left (BeforeTheBooksOpened 2019)
-      history [saveDraft (terms (day 2018 12 31) (dollars 1000))] `shouldBe` Left (BeforeTheBooksOpened 2019)
+      history [saveDraft (content (day 2018 12 31) (dollars 1000))] `shouldBe` Left (BeforeTheBooksOpened 2019)
 
-    it "rejects lines without a positive price" $
+    it "rejects line items without a positive price" $
       history [saveDraft (basic `priced` [Money 0])] `shouldBe` Left AmountNotPositive
 
     it "rejects work that ends before it starts" $
@@ -182,24 +183,24 @@ spec = do
 
     it "needs a customer and a description that are more than spaces" $ do
       history [saveDraft basic {customer = Customer " " (Region "CA")}] `shouldBe` Left CustomerMissing
-      history [saveDraft basic {lines = Line "" software (dollars 1) :| []}] `shouldBe` Left DescriptionMissing
+      history [saveDraft basic {lines = LineItem "" software (dollars 1) :| []}] `shouldBe` Left DescriptionMissing
 
-    it "has texts and lines within limits" $ do
+    it "has texts and line items within limits" $ do
       let long = Text.replicate 500 "x"
           longer = long <> "x"
-          with n = basic {lines = Line "work" software (dollars 1) :| replicate (n - 1) (Line "work" software (dollars 1))}
-      history [saveDraft basic {customer = Customer long (Region "CA"), lines = Line long software (dollars 1) :| []}] `shouldSatisfy` isRight
+          with n = basic {lines = LineItem "work" software (dollars 1) :| replicate (n - 1) (LineItem "work" software (dollars 1))}
+      history [saveDraft basic {customer = Customer long (Region "CA"), lines = LineItem long software (dollars 1) :| []}] `shouldSatisfy` isRight
       history [saveDraft basic {customer = Customer longer (Region "CA")}] `shouldBe` Left (TextTooLong 500)
-      history [saveDraft basic {lines = Line longer software (dollars 1) :| []}] `shouldBe` Left (TextTooLong 500)
+      history [saveDraft basic {lines = LineItem longer software (dollars 1) :| []}] `shouldBe` Left (TextTooLong 500)
       history [saveDraft basic, issue, (day 2025 1 20, VoidInvoice longer)] `shouldBe` Left (TextTooLong 500)
       history [saveDraft (with 100)] `shouldSatisfy` isRight
-      history [saveDraft (with 101)] `shouldBe` Left (TooManyLines 100)
+      history [saveDraft (with 101)] `shouldBe` Left (TooManyLineItems 100)
 
     it "has to differ from the draft that is there" $ do
       history [saveDraft basic, saveDraft basic] `shouldBe` Left NothingChanged
       history [saveDraft basic, (day 2025 1 2, SaveDraft basic)] `shouldBe` Right (Draft (Dated (day 2025 1 2) basic))
 
-    it "looks again when a draft or a change from an older version is issued" $ do
+    it "looks again when a draft or an edit from an older version is issued" $ do
       let endless = basic {work = Work (day 2025 1 1) (day 120266 12 31)}
           ask command = decide (testContext (day 2030 1 1)) (day 2025 1 1) command
       ask Issue (Just (drafted endless)) `shouldBe` Left (TooFarAhead (day 2040 1 1))
@@ -218,20 +219,20 @@ spec = do
       traverse (parseEither (withObject "event" (.: "type"))) stored
         `shouldSatisfy` either (const False) ((== sort (constructors (Proxy @(Rep Event.Event)))) . sort)
 
-    it "can still be read when they were stored with one tax per line" $ do
-      let issuedTerms = terms (day 2025 11 1) (dollars 1000)
+    it "can still be read when they were stored with one tax per line item" $ do
+      let issuedContent = content (day 2025 11 1) (dollars 1000)
           source = Citation "WAC" ""
           stored =
             object
               [ "type" .= ("Reissued" :: Text)
               , "value"
                   .= object
-                    [ "terms" .= issuedTerms
+                    [ "terms" .= issuedContent
                     , "taxes" .= [object ["basisPoints" .= (650 :: Int), "amount" .= (6500 :: Int), "decidedOn" .= day 2025 11 1, "citation" .= source]]
                     ]
               ]
           oneTax = LineTax {name = "Sales tax", basisPoints = 650, amount = dollars 65, decidedOn = day 2025 11 1, citation = source}
-      eitherDecode (encode stored) `shouldBe` Right (Event.Reissued Event.ReissueDetails {terms = issuedTerms, taxes = [LineTaxes [oneTax]]})
+      eitherDecode (encode stored) `shouldBe` Right (Event.Reissued Event.ReissueDetails {content = issuedContent, taxes = [LineTaxes [oneTax]]})
 
     it "survive a round trip through JSON" $
       forAll genLife $ \events -> eitherDecode (encode events) === Right events
@@ -247,14 +248,14 @@ spec = do
  where
   attempt action invoice = decide (testContext (day 2040 1 1)) (day 2040 1 1) (request action invoice) (Just invoice)
   request action invoice = case (action, invoice) of
-    (ChangeTerms, Draft _) -> SaveDraft basic
-    (ChangeTerms, _) -> Edit basic
-    (SendInvoice, Draft _) -> Issue
-    (SendInvoice, _) -> Reissue
-    (DropChange, _) -> DiscardEdit
-    (TakePayment, _) -> RecordPayment (Money 1)
-    (CreditCustomer, _) -> IssueCreditNote (CreditNote (Money 1) "discount")
-    (CancelInvoice, _) -> VoidInvoice "mistake"
+    (Action.Edit, Draft _) -> SaveDraft basic
+    (Action.Edit, _) -> Edit basic
+    (Action.Issue, Draft _) -> Issue
+    (Action.Issue, _) -> Reissue
+    (Action.DiscardEdit, _) -> DiscardEdit
+    (Action.RecordPayment, _) -> RecordPayment (Money 1)
+    (Action.IssueCreditNote, _) -> IssueCreditNote (CreditNote (Money 1) "discount")
+    (Action.Void, _) -> VoidInvoice "mistake"
 
   drafted t = Draft (Dated (day 2025 1 1) t)
   saveDraft t = (day 2025 1 1, SaveDraft t)
@@ -268,10 +269,10 @@ spec = do
   history = run (testContext (day 2030 1 1))
   noRules = (testContext (day 2030 1 1)) {salesTaxOn = \_ _ -> Left (NoSalesTaxRule (Region "CA") software 2025)}
 
-  basic = terms (day 2025 1 1) (dollars 1000)
-  bigger = terms (day 2025 1 1) (dollars 2000)
+  basic = content (day 2025 1 1) (dollars 1000)
+  bigger = content (day 2025 1 1) (dollars 2000)
 
-  priced t prices = case [Line "Work" software p | p <- prices] of
+  priced t prices = case [LineItem "Work" software p | p <- prices] of
     l : ls -> t {lines = l :| ls}
     [] -> t
 

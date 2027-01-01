@@ -5,7 +5,7 @@ module Booking.Summary
   , summarize
   ) where
 
-import Booking.Invoice hiding (dueOn, outstanding)
+import Booking.Invoice hiding (Invoice (..), dueOn, grossTotal, netTotal, outstanding, salesTaxTotal)
 import Booking.Invoice qualified as Invoice
 import Booking.Json
 import Booking.Money
@@ -21,55 +21,55 @@ data Summary = Summary
   , customer :: Text
   , issuedOn :: Maybe Day
   , dueOn :: Maybe Day
-  , net :: Money
-  , tax :: Money
-  , gross :: Money
+  , netTotal :: Money
+  , salesTaxTotal :: Money
+  , grossTotal :: Money
   , outstanding :: Money
-  , editWaiting :: Bool
+  , hasPendingEdit :: Bool
   -- ^ Edited, but not reissued yet.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Summary
 
-data Status = NotSent | Unpaid | PartlyPaid | Overdue | Settled | Cancelled
+data Status = Draft | Unpaid | PartlySettled | Overdue | Settled | Void
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Status
 
 -- | Whether an invoice is overdue depends on today's date.
-summarize :: Day -> Invoice -> Summary
+summarize :: Day -> Invoice.Invoice -> Summary
 summarize today = \case
-  Draft (Dated _ terms) ->
+  Invoice.Draft (Dated _ content) ->
     Summary
-      { status = NotSent
+      { status = Draft
       , number = Nothing
-      , customer = terms.customer.name
+      , customer = content.customer.name
       , issuedOn = Nothing
       , dueOn = Nothing
-      , net = lineItemsTotal terms
-      , tax = mempty
-      , gross = lineItemsTotal terms
-      , outstanding = lineItemsTotal terms
-      , editWaiting = False
+      , netTotal = lineItemsTotal content
+      , salesTaxTotal = mempty
+      , grossTotal = lineItemsTotal content
+      , outstanding = lineItemsTotal content
+      , hasPendingEdit = False
       }
-  Issued invoice -> issued (statusOf invoice) (Invoice.outstanding invoice) invoice
-  Void invoice -> issued Cancelled mempty invoice
+  Invoice.Issued invoice -> issued (statusOf invoice) (Invoice.outstanding invoice) invoice
+  Invoice.Void invoice -> issued Void mempty invoice
  where
   issued status outstanding invoice =
     Summary
       { status
       , number = Just invoice.number
-      , customer = invoice.terms.customer.name
+      , customer = invoice.content.customer.name
       , issuedOn = Just invoice.issuedOn
       , dueOn = Just (dueDate invoice)
-      , net = netTotal invoice
-      , tax = salesTaxTotal invoice
-      , gross = grossTotal invoice
+      , netTotal = Invoice.netTotal invoice
+      , salesTaxTotal = Invoice.salesTaxTotal invoice
+      , grossTotal = Invoice.grossTotal invoice
       , outstanding
-      , editWaiting = isJust invoice.pendingEdit
+      , hasPendingEdit = isJust invoice.pendingEdit
       }
 
   statusOf invoice
     | Invoice.outstanding invoice == mempty = Settled
     | dueDate invoice < today = Overdue
-    | paidOrCredited invoice > mempty = PartlyPaid
+    | paidOrCredited invoice > mempty = PartlySettled
     | otherwise = Unpaid

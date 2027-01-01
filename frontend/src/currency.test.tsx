@@ -6,7 +6,7 @@ import { chooseCompany, companyButton, open } from "./test/open";
 const unmarked = /(^|[^A])\$\d/;
 
 it.each([
-  ["revenue", "/companies/4/revenue/2025", "Sales by month"],
+  ["revenue", "/companies/4/revenue/2025", "Recognized by month"],
   ["invoices", "/companies/4/invoices", undefined],
   ["invoice", "/invoices/80", "What happened"],
   ["rules", "/companies/4/rules/2025", "Sales tax"],

@@ -5,10 +5,10 @@
 -- out and added as an adjustment.
 module Booking.Books
   ( YearBooks (..)
-  , Decision (..)
-  , TestResult (..)
+  , MethodDecision (..)
+  , GrossReceiptsTestResult (..)
   , MethodChange (..)
-  , Instalment (..)
+  , Installment (..)
   , MethodSelection (..)
   , keepBooks
   , recognizedByInvoice
@@ -36,27 +36,27 @@ import GHC.Generics (Generic)
 
 data YearBooks key = YearBooks
   { year :: Year
-  , decision :: Decision
+  , decision :: MethodDecision
   , entries :: [(key, RevenueEntry)]
   , methodChange :: Maybe (MethodChange key)
   -- ^ Present in a year that uses a different method from the one before.
-  , instalments :: [Instalment]
+  , installments :: [Installment]
   -- ^ Parts of this and earlier adjustments that count in this year, this one first.
   }
   deriving stock (Eq, Show)
 
 -- | The method used in a year, and what decided it.
-data Decision = Decision
+data MethodDecision = MethodDecision
   { wanted :: Basis
   , method :: Method
   , cashRule :: Maybe CashAccess
   -- ^ What the rules say about cash, for a company that wants it.
-  , test :: Maybe TestResult
+  , receiptsTest :: Maybe GrossReceiptsTestResult
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain Decision
+  deriving (ToJSON) via Plain MethodDecision
 
-data TestResult = TestResult
+data GrossReceiptsTestResult = GrossReceiptsTestResult
   { average :: Money
   , limit :: Money
   , overYears :: [Year]
@@ -64,7 +64,7 @@ data TestResult = TestResult
   , citation :: Citation
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain TestResult
+  deriving (ToJSON) via Plain GrossReceiptsTestResult
 
 data MethodChange key = MethodChange
   { adjustment :: Money
@@ -74,16 +74,16 @@ data MethodChange key = MethodChange
   }
   deriving stock (Eq, Show)
 
-data Instalment = Instalment
+data Installment = Installment
   { changedIn :: Year
   , part :: Int
   , parts :: Int
   , amount :: Money
-  , broughtForward :: Maybe Citation
+  , acceleratedBy :: Maybe Citation
   -- ^ Why this part and all later ones count now, if they do.
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain Instalment
+  deriving (ToJSON) via Plain Installment
 
 data MethodSelection
   = -- | What the company wants, as far as the rules allow it.
@@ -114,8 +114,8 @@ keepBooks ruleBook company selection invoices lastYear =
   keepYear before year = do
     rules <- rulesFor ruleBook company.jurisdiction year
     let decision = chooseMethod selection company rules before.receipts
-        switched = maybe False (/= decision.method) before.method
-    changeRule <- if switched then Just <$> methodChangeRule rules else Right Nothing
+        methodChanges = maybe False (/= decision.method) before.method
+    changeRule <- if methodChanges then Just <$> methodChangeRule rules else Right Nothing
     let entries = entriesIn decision.method year
         methodChange = changeMethod before.recognized invoices year decision.method <$> changeRule
         earlier = case changeRule >>= (.restDueOnReturnToCash) of
@@ -129,7 +129,7 @@ keepBooks ruleBook company selection invoices lastYear =
             , recognized = Map.unionsWith (<>) [before.recognized, foldMap (.perInvoice) methodChange, recognizedByInvoice entries]
             , scheduled = later
             }
-    Right (after, YearBooks {year, decision, entries, methodChange, instalments = map (.installment) now})
+    Right (after, YearBooks {year, decision, entries, methodChange, installments = map (.installment) now})
 
   methodChangeRule rules =
     maybe (Left (NoMethodChangeRule company.jurisdiction rules.year)) Right rules.income.methodChange
@@ -138,7 +138,7 @@ keepBooks ruleBook company selection invoices lastYear =
 
   -- Worked out once per method, and only for the methods that are used.
   entriesByMethod = Lazy.fromList [(method, entriesByYear method) | method <- everyMethod]
-  everyMethod = Cash : [Accrual Timing {dueCountsAsReceived, deferral} | dueCountsAsReceived <- [False, True], deferral <- [minBound ..]]
+  everyMethod = Cash : [Accrual PrepaymentTreatment {dueCountsAsReceived, deferral} | dueCountsAsReceived <- [False, True], deferral <- [minBound ..]]
   -- Each entry goes to the front, because adding to the end copies the whole list.
   entriesByYear method =
     fmap reverse . Map.fromListWith (<>) $
@@ -148,18 +148,18 @@ recognizedByInvoice :: (Ord key) => [(key, RevenueEntry)] -> Map key Money
 recognizedByInvoice entries = Map.fromListWith (<>) [(key, e.amount) | (key, e) <- entries]
 
 -- | Which method applies this year.
-chooseMethod :: MethodSelection -> Company -> RuleSet -> Map Year Money -> Decision
+chooseMethod :: MethodSelection -> Company -> RuleSet -> Map Year Money -> MethodDecision
 chooseMethod selection company rules receipts = case selection of
-  AsIfAlways basis -> Decision {wanted = basis, method = methodFor basis, cashRule = Nothing, test = Nothing}
+  AsIfAlways basis -> MethodDecision {wanted = basis, method = methodFor basis, cashRule = Nothing, receiptsTest = Nothing}
   AsTheRulesSay -> case company.wants of
-    AccrualBasis -> Decision {wanted = AccrualBasis, method = methodFor AccrualBasis, cashRule = Nothing, test = Nothing}
+    AccrualBasis -> MethodDecision {wanted = AccrualBasis, method = methodFor AccrualBasis, cashRule = Nothing, receiptsTest = Nothing}
     CashBasis ->
       let cashRule = Map.lookup company.kind rules.income.cashMethod
-          wantsCash method test = Decision {wanted = CashBasis, method, cashRule, test}
+          wantsCash method receiptsTest = MethodDecision {wanted = CashBasis, method, cashRule, receiptsTest}
        in case cashRule of
             Just (Always _) -> wantsCash Cash Nothing
-            Just (UpTo test) ->
-              let result = testReceipts test rules.year company.startedIn receipts
+            Just (UpTo receiptsTest) ->
+              let result = testReceipts receiptsTest rules.year company.startedIn receipts
                in wantsCash (methodFor (if result.passed then CashBasis else AccrualBasis)) (Just result)
             _ -> wantsCash (methodFor AccrualBasis) Nothing
  where
@@ -168,9 +168,9 @@ chooseMethod selection company rules receipts = case selection of
     AccrualBasis -> Accrual (prepaymentTreatmentFor company rules)
 
 -- | How accrual works for this company: what it chose, as far as the rules allow it.
-prepaymentTreatmentFor :: Company -> RuleSet -> Timing
+prepaymentTreatmentFor :: Company -> RuleSet -> PrepaymentTreatment
 prepaymentTreatmentFor company rules =
-  Timing
+  PrepaymentTreatment
     { dueCountsAsReceived = rules.income.accrual.dueCountsAsReceived
     , deferral = case company.prepayments of
         IncludeOnReceipt -> NoDeferral
@@ -179,9 +179,9 @@ prepaymentTreatmentFor company rules =
 
 -- | Compare average receipts over the previous years with the limit. Years before
 -- the company existed are left out of the average.
-testReceipts :: ReceiptsTest -> Year -> Year -> Map Year Money -> TestResult
+testReceipts :: GrossReceiptsTest -> Year -> Year -> Map Year Money -> GrossReceiptsTestResult
 testReceipts rule year firstYear receipts =
-  TestResult
+  GrossReceiptsTestResult
     { average = share (1 / count) received
     , limit = rule.limit
     , overYears = years
@@ -217,12 +217,12 @@ changeMethod recognized invoices year method rule =
 data ScheduledInstallment = ScheduledInstallment
   { due :: Year
   , changedTo :: Method
-  , installment :: Instalment
+  , installment :: Installment
   }
 
 scheduleOf :: Year -> Method -> MethodChange key -> [ScheduledInstallment]
 scheduleOf changedIn changedTo change =
-  [ ScheduledInstallment {due, changedTo, installment = Instalment {changedIn, part, parts = length change.schedule, amount, broughtForward = Nothing}}
+  [ ScheduledInstallment {due, changedTo, installment = Installment {changedIn, part, parts = length change.schedule, amount, acceleratedBy = Nothing}}
   | (part, (due, amount)) <- zip [1 ..] change.schedule
   ]
 
@@ -234,6 +234,6 @@ accelerate year rule scheduled = ofCash <> map together (groupBy ((==) `on` (.in
   together = \case
     next :| [] -> next
     next :| rest ->
-      let Instalment {changedIn, part, parts} = next.installment
+      let Installment {changedIn, part, parts} = next.installment
           amount = foldMap (.installment.amount) (next : rest)
-       in next {due = year, installment = Instalment {changedIn, part, parts, amount, broughtForward = Just rule}}
+       in next {due = year, installment = Installment {changedIn, part, parts, amount, acceleratedBy = Just rule}}

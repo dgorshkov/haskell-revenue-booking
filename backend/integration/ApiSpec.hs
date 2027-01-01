@@ -106,7 +106,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       at ["summary", "status"] paid `shouldBe` "Settled"
       at ["version"] paid `shouldBe` Number 3
       at ["payments"] paid `shouldBe` toJSON [object ["on" .= ("2025-01-20" :: Text), "amount" .= (100000 :: Int)]]
-      map (at ["what"]) (items (at ["activity"] paid)) `shouldBe` ["DraftSaved", "Sent", "Paid"]
+      map (at ["kind"]) (items (at ["activity"] paid)) `shouldBe` ["DraftSaved", "Issued", "PaymentReceived"]
       get world ("/invoices/" <> shown invoice) `shouldReturn` (200, paid)
       (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
       map (at ["summary"]) (items list) `shouldBe` [at ["summary"] paid]
@@ -116,67 +116,67 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world invoice 1 "2025-01-05")
       void (pay world invoice 2 "2025-02-01" 50000)
-      (_, credited) <- change world invoice "credits" 3 "2025-01-20" ["amount" .= (1000 :: Int), "reason" .= ("Delivered late" :: Text)]
-      map (\a -> (at ["on"] a, at ["what"] a)) (items (at ["activity"] credited))
-        `shouldBe` [("2025-01-05", "DraftSaved"), ("2025-01-05", "Sent"), ("2025-01-20", "Credited"), ("2025-02-01", "Paid")]
+      (_, credited) <- change world invoice "credit-notes" 3 "2025-01-20" ["amount" .= (1000 :: Int), "reason" .= ("Delivered late" :: Text)]
+      map (\a -> (at ["on"] a, at ["kind"] a)) (items (at ["activity"] credited))
+        `shouldBe` [("2025-01-05", "DraftSaved"), ("2025-01-05", "Issued"), ("2025-01-20", "CreditNoteIssued"), ("2025-02-01", "PaymentReceived")]
 
     it "say what can be done with them, and in which years they count" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2024-12-20" (work "2024-12-15" 100000)
       (_, draft) <- get world ("/invoices/" <> shown invoice)
-      (at ["actions"] draft, at ["counts"] draft) `shouldBe` (toJSON ["ChangeTerms", "SendInvoice" :: Text], Null)
+      (at ["actions"] draft, at ["recognition"] draft) `shouldBe` (toJSON ["Edit", "Issue" :: Text], Null)
       void (issue world invoice 1 "2024-12-20")
       (_, paid) <- pay world invoice 2 "2025-02-10" 100000
-      at ["actions"] paid `shouldBe` toJSON ["ChangeTerms" :: Text]
-      let whole year = object ["years" .= [object ["year" .= (year :: Int), "amount" .= (100000 :: Int)]], "waiting" .= (0 :: Int)]
-      at ["counts"] paid `shouldBe` object ["cash" .= whole 2025, "accrual" .= whole 2024]
+      at ["actions"] paid `shouldBe` toJSON ["Edit" :: Text]
+      let whole year = object ["years" .= [object ["year" .= (year :: Int), "amount" .= (100000 :: Int)]], "awaitingPayment" .= (0 :: Int)]
+      at ["recognition"] paid `shouldBe` object ["cash" .= whole 2025, "accrual" .= whole 2024]
 
     it "are corrected by changing the draft and issuing again" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       (_, saved) <- saveDraft world invoice 1 "2025-01-05" (work "2025-01-05" 150000)
-      (at ["summary", "gross"] saved, at ["draft"] saved) `shouldBe` (Number 150000, Null)
+      (at ["summary", "grossTotal"] saved, at ["pendingEdit"] saved) `shouldBe` (Number 150000, Null)
       void (issue world invoice 2 "2025-01-05")
       (_, changed) <- saveDraft world invoice 3 "2025-01-08" (work "2025-01-05" 200000)
-      (at ["summary", "gross"] changed, at ["draft"] changed) `shouldBe` (Number 150000, work "2025-01-05" 200000)
-      (_, sentAgain) <- issue world invoice 4 "2025-01-09"
-      (at ["summary", "gross"] sentAgain, at ["draft"] sentAgain, at ["summary", "number"] sentAgain)
+      (at ["summary", "grossTotal"] changed, at ["pendingEdit"] changed) `shouldBe` (Number 150000, work "2025-01-05" 200000)
+      (_, reissued) <- issue world invoice 4 "2025-01-09"
+      (at ["summary", "grossTotal"] reissued, at ["pendingEdit"] reissued, at ["summary", "number"] reissued)
         `shouldBe` (Number 200000, Null, "2025-0001")
-      issue world invoice 5 "2025-01-10" `shouldReturn` (422, refused "There are no changes to send.")
+      issue world invoice 5 "2025-01-10" `shouldReturn` (422, refused "There is no pending edit to issue.")
 
-    it "go back to what the customer has when a change is thrown away" $ \world -> do
+    it "go back to what the customer has when an edit is discarded" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world invoice 1 "2025-01-05")
       (_, changed) <- saveDraft world invoice 2 "2025-01-08" (work "2025-01-05" 200000)
-      items (at ["actions"] changed) `shouldContain` ["DropChange"]
+      items (at ["actions"] changed) `shouldContain` ["DiscardEdit"]
       issue world invoice 3 "2025-01-07"
         `shouldReturn` (422, refused "This version was saved on 2025-01-08. The date cannot be earlier.")
       (status, body) <- change world invoice "discard" 3 "2025-01-09" []
-      (status, at ["draft"] body, at ["summary", "gross"] body) `shouldBe` (200, Null, Number 100000)
-      map (at ["what"]) (items (at ["activity"] body)) `shouldBe` ["DraftSaved", "Sent", "ChangeSaved", "ChangeDiscarded"]
-      items (at ["actions"] body) `shouldNotContain` ["DropChange"]
+      (status, at ["pendingEdit"] body, at ["summary", "grossTotal"] body) `shouldBe` (200, Null, Number 100000)
+      map (at ["kind"]) (items (at ["activity"] body)) `shouldBe` ["DraftSaved", "Issued", "EditSaved", "EditDiscarded"]
+      items (at ["actions"] body) `shouldNotContain` ["DiscardEdit"]
       saveDraft world invoice 4 "2025-01-09" (work "2025-01-05" 100000) `shouldReturn` (422, refused "Nothing has changed.")
 
     it "can be credited, with a reason, or voided" $ \world -> do
       company <- newCompany world "CashBasis"
       credited <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world credited 1 "2025-01-05")
-      (_, body) <- change world credited "credits" 2 "2025-01-08" ["amount" .= (20000 :: Int), "reason" .= ("Late" :: Text)]
+      (_, body) <- change world credited "credit-notes" 2 "2025-01-08" ["amount" .= (20000 :: Int), "reason" .= ("Late" :: Text)]
       at ["summary", "outstanding"] body `shouldBe` Number 80000
-      at ["credits"] body
+      at ["creditNotes"] body
         `shouldBe` toJSON [object ["on" .= ("2025-01-08" :: Text), "amount" .= (20000 :: Int), "reason" .= ("Late" :: Text)]]
       mistake <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world mistake 1 "2025-01-05")
       (_, voided) <- change world mistake "void" 2 "2025-01-08" ["reason" .= ("Sent twice" :: Text)]
-      at ["summary", "status"] voided `shouldBe` "Cancelled"
+      at ["summary", "status"] voided `shouldBe` "Void"
       map (at ["note"]) (items (at ["activity"] voided)) `shouldBe` [Null, Null, "Sent twice"]
 
     it "are numbered per company and year, and a refused request uses no number" $ \world -> do
       company <- newCompany world "CashBasis"
       other <- newCompany world "CashBasis"
-      let issueOne c on terms = do
-            invoice <- newInvoice world c on terms
+      let issueOne c on content = do
+            invoice <- newInvoice world c on content
             (_, body) <- issue world invoice 1 on
             pure (at ["summary", "number"] body)
       issueOne company "2025-01-05" (work "2025-01-05" 100) `shouldReturn` "2025-0001"
@@ -203,29 +203,29 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
   describe "a request for a new invoice" $ do
     it "that is sent twice gives the same invoice" $ \world -> do
       company <- newCompany world "CashBasis"
-      name <- newName world
-      first <- create world company name "2025-01-05" (work "2025-01-05" 100000)
+      requestId <- newRequestId world
+      first <- create world company requestId "2025-01-05" (work "2025-01-05" 100000)
       fst first `shouldBe` 201
-      create world company name "2025-01-05" (work "2025-01-05" 100000) `shouldReturn` first
+      create world company requestId "2025-01-05" (work "2025-01-05" 100000) `shouldReturn` first
       numberOfInvoices world company `shouldReturn` 1
 
     it "that is sent again later gives the invoice as it is by then" $ \world -> do
       company <- newCompany world "CashBasis"
-      name <- newName world
-      (_, draft) <- create world company name "2025-01-05" (work "2025-01-05" 100000)
+      requestId <- newRequestId world
+      (_, draft) <- create world company requestId "2025-01-05" (work "2025-01-05" 100000)
       void (saveDraft world (at ["id"] draft) 1 "2025-01-05" (work "2025-01-05" 150000))
       (_, issued) <- issue world (at ["id"] draft) 2 "2025-01-05"
-      create world company name "2025-01-05" (work "2025-01-05" 100000) `shouldReturn` (201, issued)
+      create world company requestId "2025-01-05" (work "2025-01-05" 100000) `shouldReturn` (201, issued)
 
     it "that is sent many times at once adds one invoice" $ \world -> do
       company <- newCompany world "CashBasis"
-      name <- newName world
-      answers <- forConcurrently [1 .. 20 :: Int] $ \_ -> create world company name "2025-01-05" (work "2025-01-05" 100000)
+      requestId <- newRequestId world
+      answers <- forConcurrently [1 .. 20 :: Int] $ \_ -> create world company requestId "2025-01-05" (work "2025-01-05" 100000)
       map fst answers `shouldBe` replicate 20 201
       length (nub (map (at ["id"] . snd) answers)) `shouldBe` 1
       numberOfInvoices world company `shouldReturn` 1
 
-    it "adds another invoice with the same terms when it is another request" $ \world -> do
+    it "adds another invoice with the same content when it is another request" $ \world -> do
       company <- newCompany world "CashBasis"
       first <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       second <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
@@ -234,17 +234,17 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
 
     it "that was refused can be corrected and sent again" $ \world -> do
       company <- newCompany world "CashBasis"
-      name <- newName world
-      create world company name "2025-01-05" (work "2025-01-05" 0)
+      requestId <- newRequestId world
+      create world company requestId "2025-01-05" (work "2025-01-05" 0)
         `shouldReturn` (422, refused "Amounts have to be more than zero.")
-      (status, body) <- create world company name "2025-01-05" (work "2025-01-05" 100000)
-      (status, at ["summary", "net"] body) `shouldBe` (201, Number 100000)
+      (status, body) <- create world company requestId "2025-01-05" (work "2025-01-05" 100000)
+      (status, at ["summary", "netTotal"] body) `shouldBe` (201, Number 100000)
       numberOfInvoices world company `shouldReturn` 1
 
     it "is refused when it was saved with something else in it" $ \world -> do
       company <- newCompany world "CashBasis"
-      name <- newName world
-      (_, saved) <- create world company name "2025-01-05" (work "2025-01-05" 100000)
+      requestId <- newRequestId world
+      (_, saved) <- create world company requestId "2025-01-05" (work "2025-01-05" 100000)
       let conflict =
             ( 409
             , object
@@ -252,15 +252,15 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
                 , "message" .= ("This invoice is already saved, but not with these changes. Open it from the list and change it there." :: Text)
                 ]
             )
-      create world company name "2025-01-05" (work "2025-01-05" 200000) `shouldReturn` conflict
-      create world company name "2025-01-06" (work "2025-01-05" 100000) `shouldReturn` conflict
+      create world company requestId "2025-01-05" (work "2025-01-05" 200000) `shouldReturn` conflict
+      create world company requestId "2025-01-06" (work "2025-01-05" 100000) `shouldReturn` conflict
       get world ("/invoices/" <> shown (at ["id"] saved)) `shouldReturn` (200, saved)
       numberOfInvoices world company `shouldReturn` 1
 
-    it "has a name that counts for one company" $ \world -> do
+    it "has an id that counts for one company" $ \world -> do
       companies <- mapM (newCompany world) ["CashBasis", "CashBasis"]
-      name <- newName world
-      forM_ companies $ \company -> void (create world company name "2025-01-05" (work "2025-01-05" 100000))
+      requestId <- newRequestId world
+      forM_ companies $ \company -> void (create world company requestId "2025-01-05" (work "2025-01-05" 100000))
       mapM (numberOfInvoices world) companies `shouldReturn` [1, 1]
 
   describe "a sample year" $ do
@@ -334,7 +334,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
         `shouldReturn` (422, refused "Only 1,234.50 is left to settle on this invoice.")
       pay world invoice 2 "2027-01-01" 100
         `shouldReturn` (422, refused "2027-01-01 is in the future.")
-      let refusedDraft terms = newName world >>= \name -> create world company name "2025-01-05" terms
+      let refusedDraft content = newRequestId world >>= \requestId -> create world company requestId "2025-01-05" content
       refusedDraft (workOver "CA" "2025-01-01" "120266-12-31" 1000)
         `shouldReturn` (422, refused "Work and payment have to be over by 2036-12-31.")
       refusedDraft (work "2025-01-05" 1000000000001)
@@ -343,7 +343,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
     it "accept the day it already is somewhere on earth, and no later one" $ \world -> do
       company <- newCompany world "CashBasis"
       writeIORef world.clock (UTCTime (fromGregorian 2026 12 31) (hours 11.5)) -- Half an hour into the new year in Auckland.
-      let status on = newName world >>= \name -> fst <$> create world company name on (work "2025-01-05" 1000)
+      let status on = newRequestId world >>= \requestId -> fst <$> create world company requestId on (work "2025-01-05" 1000)
       mapM status ["2027-01-01", "2027-01-02"] `shouldReturn` [201, 422]
 
     it "call an invoice overdue once the day it was due is over everywhere" $ \world -> do
@@ -383,11 +383,11 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       void (issue world invoice 1 "2025-01-05")
       let named name = object ["name" .= (name :: Text), "region" .= ("CA" :: Text)]
           withCustomer name = case work "2025-01-05" 100000 of
-            Object terms -> Object (KeyMap.insert "customer" (named name) terms)
+            Object content -> Object (KeyMap.insert "customer" (named name) content)
             other -> other
           unreadable = (400, object ["reason" .= ("Unreadable" :: Text), "message" .= ("Text cannot contain the null character (U+0000)." :: Text)])
-      name <- newName world
-      create world company name "2025-01-05" (withCustomer "Ac\0me") `shouldReturn` unreadable
+      requestId <- newRequestId world
+      create world company requestId "2025-01-05" (withCustomer "Ac\0me") `shouldReturn` unreadable
       change world invoice "void" 2 "2025-01-08" ["reason" .= ("\0" :: Text)] `shouldReturn` unreadable
       -- These characters look like it when they are written down.
       saveDraft world invoice 2 "2025-01-08" (withCustomer "\\u0000 \t é 🎉") >>= (`shouldBe` 200) . fst
@@ -409,9 +409,9 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       invoice <- newInvoice world company "2024-12-20" (work "2024-12-15" 100000)
       void (issue world invoice 1 "2024-12-20")
       void (pay world invoice 2 "2025-02-10" 100000)
-      let sales year options = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/" <> year <> options)
-      mapM (`sales` "") ["2024", "2025"] `shouldReturn` [Number 0, Number 100000]
-      mapM (`sales` "?asIfAlways=accrual") ["2024", "2025"] `shouldReturn` [Number 100000, Number 0]
+      let recognized year options = at ["totals", "recognized"] . snd <$> get world ("/companies/" <> shown company <> "/reports/" <> year <> options)
+      mapM (`recognized` "") ["2024", "2025"] `shouldReturn` [Number 0, Number 100000]
+      mapM (`recognized` "?asIfAlways=accrual") ["2024", "2025"] `shouldReturn` [Number 100000, Number 0]
 
     it "can be seen as they stood before a payment was entered" $ \world -> do
       company <- newCompany world "CashBasis"
@@ -419,9 +419,9 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       void (issue world invoice 1 "2025-01-05")
       writeIORef world.clock (morningOf 2027 1 1)
       void (pay world invoice 2 "2025-02-10" 100000)
-      let sales options = at ["totals", "sales"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> options)
-      sales "" `shouldReturn` Number 100000
-      sales "?asOf=2026-12-31T23:00:00Z" `shouldReturn` Number 0
+      let recognized options = at ["totals", "recognized"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> options)
+      recognized "" `shouldReturn` Number 100000
+      recognized "?asOf=2026-12-31T23:00:00Z" `shouldReturn` Number 0
       get world ("/companies/" <> shown company <> "/reports/2025?asOf=2024-12-31T23:00:00Z")
         `shouldReturn` (422, refused "2025 had not started yet on that day.")
 
@@ -435,7 +435,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
     invoice <- newInvoice world company "2025-11-01" (workIn "WA" "2025-11-01" 100000)
     void (issue world invoice 1 "2025-11-01")
     (_, body) <- get world ("/companies/" <> shown company <> "/sales-tax/2025")
-    [(at ["rule", "regionName"] u, at ["tax"] u, map (at ["invoice"]) (items (at ["lines"] u))) | u <- items body, at ["lines"] u /= toJSON ([] :: [Int])]
+    [(at ["rule", "regionName"] u, at ["tax"] u, map (at ["invoice"]) (items (at ["lineItems"] u))) | u <- items body, at ["lineItems"] u /= toJSON ([] :: [Int])]
       `shouldBe` [("Washington", Number 6500, [invoice])]
     fst <$> get world ("/companies/" <> shown company <> "/sales-tax/2035") `shouldReturn` 422
 
@@ -490,17 +490,17 @@ newCompany :: World -> Text -> IO Value
 newCompany world wants = at ["id"] . snd <$> post world "/companies" (companyWith wants 2020)
 
 newInvoice :: World -> Value -> Text -> Value -> IO Value
-newInvoice world company on terms = do
-  name <- newName world
-  at ["id"] . snd <$> create world company name on terms
+newInvoice world company on content = do
+  requestId <- newRequestId world
+  at ["id"] . snd <$> create world company requestId on content
 
--- | Ask for a new invoice. Requests with the same name are the same request.
+-- | Ask for a new invoice. Requests with the same id are the same request.
 create :: World -> Value -> Text -> Text -> Value -> IO (Int, Value)
-create world company name on terms =
-  post world ("/companies/" <> shown company <> "/invoices") (object ["request" .= name, "on" .= on, "terms" .= terms])
+create world company requestId on content =
+  post world ("/companies/" <> shown company <> "/invoices") (object ["requestId" .= requestId, "on" .= on, "content" .= content])
 
-newName :: World -> IO Text
-newName world = withResource world.env.pool $ \db -> do
+newRequestId :: World -> IO Text
+newRequestId world = withResource world.env.pool $ \db -> do
   names <- query_ db "select gen_random_uuid()::text"
   case names of
     [Only name] -> pure name
@@ -510,8 +510,8 @@ numberOfInvoices :: World -> Value -> IO Int
 numberOfInvoices world company = length . items . snd <$> get world ("/companies/" <> shown company <> "/invoices")
 
 saveDraft :: World -> Value -> Int -> Text -> Value -> IO (Int, Value)
-saveDraft world invoice version on terms =
-  sendTo methodPut world ("/invoices/" <> shown invoice <> "/draft") (object ["version" .= version, "on" .= on, "terms" .= terms])
+saveDraft world invoice version on content =
+  sendTo methodPut world ("/invoices/" <> shown invoice <> "/draft") (object ["version" .= version, "on" .= on, "content" .= content])
 
 issue :: World -> Value -> Int -> Text -> IO (Int, Value)
 issue world invoice version on = change world invoice "issue" version on []

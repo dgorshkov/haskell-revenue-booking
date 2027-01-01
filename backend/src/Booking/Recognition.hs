@@ -5,7 +5,7 @@
 -- 'revenueEntries' lists the days on which the answer changes.
 module Booking.Recognition
   ( Method (..)
-  , Timing (..)
+  , PrepaymentTreatment (..)
   , RevenueEntry (..)
   , Cause (..)
   , recognizedThrough
@@ -26,17 +26,17 @@ data Method
   = -- | Revenue counts when the money arrives.
     Cash
   | -- | Revenue counts when the work is done, or when it is received before that.
-    Accrual Timing
+    Accrual PrepaymentTreatment
   deriving stock (Eq, Ord, Show, Generic)
   deriving (ToJSON, FromJSON) via Tagged Method
 
 -- | What accrual does with money that is received before the work is done.
-data Timing = Timing
+data PrepaymentTreatment = PrepaymentTreatment
   { dueCountsAsReceived :: Bool
   , deferral :: Deferral
   }
   deriving stock (Eq, Ord, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain Timing
+  deriving (ToJSON, FromJSON) via Plain PrepaymentTreatment
 
 -- | An amount that is recognized on one day, and why.
 data RevenueEntry = RevenueEntry
@@ -47,7 +47,7 @@ data RevenueEntry = RevenueEntry
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain RevenueEntry
 
-data Cause = PaymentArrived | PaymentFellDue | WorkDone | DeferralEnded | CreditGiven
+data Cause = PaymentReceived | PaymentFellDue | WorkDone | DeferralEnded | CreditNoteIssued
   deriving stock (Eq, Ord, Show, Generic)
   deriving (ToJSON) via Plain Cause
 
@@ -59,7 +59,7 @@ recognizedThrough method i d = case method of
     -- a credit note splits at exactly half a cent, because both parts are rounded up.
     | paidThrough i d == grossTotal i `minus` creditedThrough i d -> netAfterCreditNotes i d
     | otherwise -> share (paidThrough i d `ratioOf` grossTotal i) (netTotal i)
-  Accrual timing -> share (recognizedShare timing i d) (netAfterCreditNotes i d)
+  Accrual treatment -> share (recognizedShare treatment i d) (netAfterCreditNotes i d)
 
 -- | Everything that is recognized, in order of date.
 --
@@ -72,7 +72,7 @@ revenueEntries method i = filter ((/= mempty) . (.amount)) (concat (zipWith entr
 
   entriesOn previous d =
     [ RevenueEntry d (beforeCreditNotes `minus` soFar) (causeOn method i d)
-    , RevenueEntry d (recognizedThrough method i d `minus` beforeCreditNotes) CreditGiven
+    , RevenueEntry d (recognizedThrough method i d `minus` beforeCreditNotes) CreditNoteIssued
     ]
    where
     soFar = maybe mempty (recognizedThrough method i) previous
@@ -82,12 +82,12 @@ revenueEntries method i = filter ((/= mempty) . (.amount)) (concat (zipWith entr
 -- | Why more of an invoice is recognized on this day.
 causeOn :: Method -> IssuedInvoice -> Day -> Cause
 causeOn method i d = case method of
-  Cash -> PaymentArrived
-  Accrual timing
-    | earnedShare i d >= recognizedShare timing i d -> WorkDone
-    | timing.deferral /= NoDeferral -> DeferralEnded
-    | timing.dueCountsAsReceived && d == dueDate i -> PaymentFellDue
-    | otherwise -> PaymentArrived
+  Cash -> PaymentReceived
+  Accrual treatment
+    | earnedShare i d >= recognizedShare treatment i d -> WorkDone
+    | treatment.deferral /= NoDeferral -> DeferralEnded
+    | treatment.dueCountsAsReceived && d == dueDate i -> PaymentFellDue
+    | otherwise -> PaymentReceived
 
 -- | The days on which the recognized amount can change.
 recognitionDays :: Method -> IssuedInvoice -> [Day]
@@ -95,28 +95,28 @@ recognitionDays method i = map (.on) i.payments <> map (.on) i.creditNotes <> ac
  where
   accrualDays = case method of
     Cash -> []
-    Accrual timing -> monthlyEarningDays i.terms.work <> case timing.deferral of
-      NoDeferral -> dueDays timing
-      UntilEndOfNextYear -> [yearEnd (yearOf d + 1) | d <- dueDays timing <> map (.on) i.payments <> map (.on) i.creditNotes]
+    Accrual treatment -> monthlyEarningDays i.content.work <> case treatment.deferral of
+      NoDeferral -> dueDays treatment
+      UntilEndOfNextYear -> [yearEnd (yearOf d + 1) | d <- dueDays treatment <> map (.on) i.payments <> map (.on) i.creditNotes]
       UntilEarned -> []
-  dueDays timing = [dueDate i | timing.dueCountsAsReceived]
+  dueDays treatment = [dueDate i | treatment.dueCountsAsReceived]
 
 -- | Under accrual: the share of the net total that is recognized by the end of this day.
-recognizedShare :: Timing -> IssuedInvoice -> Day -> Rational
-recognizedShare timing i d = case timing.deferral of
-  NoDeferral -> max (earnedShare i d) (receivedShare timing i d)
+recognizedShare :: PrepaymentTreatment -> IssuedInvoice -> Day -> Rational
+recognizedShare treatment i d = case treatment.deferral of
+  NoDeferral -> max (earnedShare i d) (receivedShare treatment i d)
   -- What was received by the end of a year has to be recognized by the end of the
   -- next one, whether or not it has been earned by then.
-  UntilEndOfNextYear -> max (earnedShare i d) (receivedShare timing i (yearEnd (lastFullYear - 1)))
+  UntilEndOfNextYear -> max (earnedShare i d) (receivedShare treatment i (yearEnd (lastFullYear - 1)))
   UntilEarned -> earnedShare i d
  where
   lastFullYear = if d == yearEnd (yearOf d) then yearOf d else yearOf d - 1
 
 -- | The share of the gross total received by the end of this day. Under some rules,
 -- money that is due counts as received: the right to it is fixed.
-receivedShare :: Timing -> IssuedInvoice -> Day -> Rational
-receivedShare timing i d
-  | timing.dueCountsAsReceived && dueDate i <= d = 1
+receivedShare :: PrepaymentTreatment -> IssuedInvoice -> Day -> Rational
+receivedShare treatment i d
+  | treatment.dueCountsAsReceived && dueDate i <= d = 1
   | otherwise = paidThrough i d `ratioOf` (grossTotal i `minus` creditedThrough i d)
 
 -- | The share of the work done by the end of this day. Work over a period is
@@ -127,7 +127,7 @@ earnedShare i d
   | monthsDone < work.from = 0
   | otherwise = daysIn monthsDone / daysIn work.to
  where
-  work = i.terms.work
+  work = i.content.work
   monthsDone = lastMonthEnd d
   daysIn end = fromIntegral (diffDays end work.from + 1)
 

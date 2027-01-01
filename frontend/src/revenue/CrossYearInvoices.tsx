@@ -9,12 +9,12 @@ import { DataTable, LongText, NumberCell, Section } from "../ui";
 const atFirst = 10;
 
 /** Invoices that were issued in one year and count in another. */
-export function CrossingInvoices({ report }: { report: Report }) {
+export function CrossYearInvoices({ report }: { report: Report }) {
   const { whole } = useMoney();
   const orDash = (money: number) => (money === 0 ? "–" : whole(money));
   const [all, setAll] = useState(false);
-  const count = report.crossing.length;
-  const changed = report.crossing.some((invoice) => invoice.adjusted !== 0);
+  const count = report.crossYearInvoices.length;
+  const changed = report.crossYearInvoices.some((invoice) => invoice.adjustedThisYear !== 0);
   return (
     <Section title="Invoices that cross a year">
       {count === 0 ? (
@@ -25,7 +25,7 @@ export function CrossingInvoices({ report }: { report: Report }) {
             "Invoice",
             "Customer",
             "Issued",
-            { number: "Price" },
+            { number: "Net total" },
             { number: `Before ${report.year}` },
             { number: `In ${report.year}` },
             ...(changed ? [{ number: "In the adjustment" }] : []),
@@ -33,16 +33,16 @@ export function CrossingInvoices({ report }: { report: Report }) {
           ]}
         >
           <Table.Tbody>
-            {(all ? report.crossing : report.crossing.slice(0, atFirst)).map((invoice) => (
+            {(all ? report.crossYearInvoices : report.crossYearInvoices.slice(0, atFirst)).map((invoice) => (
               <Table.Tr key={invoice.invoice}>
                 <Table.Td><Anchor inherit component={Link} to={`/invoices/${invoice.invoice}`}>{invoice.number}</Anchor></Table.Td>
                 <Table.Td><LongText>{invoice.customer}</LongText></Table.Td>
                 <Table.Td>{date(invoice.issuedOn)}</Table.Td>
-                <NumberCell>{whole(invoice.price)}</NumberCell>
-                <NumberCell>{orDash(invoice.before)}</NumberCell>
-                <NumberCell>{orDash(invoice.here)}</NumberCell>
-                {changed && <NumberCell>{orDash(invoice.adjusted)}</NumberCell>}
-                <Table.Td>{invoice.awaiting ? `${whole(invoice.remaining)} ${reasonToWait[invoice.awaiting]}` : "–"}</Table.Td>
+                <NumberCell>{whole(invoice.netTotal)}</NumberCell>
+                <NumberCell>{orDash(invoice.recognizedBefore)}</NumberCell>
+                <NumberCell>{orDash(invoice.recognizedThisYear)}</NumberCell>
+                {changed && <NumberCell>{orDash(invoice.adjustedThisYear)}</NumberCell>}
+                <Table.Td>{invoice.awaiting ? `${whole(invoice.unrecognized)} ${reasonToWait[invoice.awaiting]}` : "–"}</Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>

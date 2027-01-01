@@ -41,20 +41,20 @@ newtype InvoiceId = InvoiceId Int
 
 data Invoice
   = -- | With the day it was last saved.
-    Draft (Dated Terms)
+    Draft (Dated InvoiceContent)
   | Issued IssuedInvoice
   | Void IssuedInvoice
   deriving stock (Eq, Show)
 
--- | An invoice the customer has. 'terms' are those it was last issued with.
+-- | An invoice the customer has. 'content' is what it was last issued with.
 data IssuedInvoice = IssuedInvoice
   { number :: InvoiceNumber
   , issuedOn :: Day
   , lastIssuedOn :: Day
   -- ^ The same day, or that of the latest reissue.
-  , terms :: Terms
+  , content :: InvoiceContent
   , taxes :: [LineTaxes]
-  , pendingEdit :: Maybe (Dated Terms)
+  , pendingEdit :: Maybe (Dated InvoiceContent)
   , payments :: [Dated Money]
   , creditNotes :: [Dated CreditNote]
   }
@@ -64,14 +64,14 @@ data Dated a = Dated {on :: Day, value :: a}
   deriving stock (Eq, Show)
 
 netTotal, salesTaxTotal, grossTotal, paidOrCredited, outstanding :: IssuedInvoice -> Money
-netTotal invoice = lineItemsTotal invoice.terms
+netTotal invoice = lineItemsTotal invoice.content
 salesTaxTotal invoice = totalTax invoice.taxes
 grossTotal invoice = netTotal invoice <> salesTaxTotal invoice
 paidOrCredited invoice = foldMap (.value) invoice.payments <> foldMap (.value.amount) invoice.creditNotes
 outstanding invoice = grossTotal invoice `minus` paidOrCredited invoice
 
 dueDate :: IssuedInvoice -> Day
-dueDate invoice = dueOn invoice.issuedOn invoice.terms
+dueDate invoice = dueOn invoice.issuedOn invoice.content
 
 paidThrough, creditedThrough :: IssuedInvoice -> Day -> Money
 paidThrough i d = mconcat [p.value | p <- i.payments, p.on <= d]
@@ -96,29 +96,29 @@ replay = \case
     foldM step start (zip [1 ..] rest)
  where
   begin r = case r.event of
-    Event.Drafted terms -> Just (Draft (Dated r.on terms))
+    Event.Drafted content -> Just (Draft (Dated r.on content))
     _ -> Nothing
   step invoice (position, r) = maybe (Left (ImpossibleEvent position)) Right (apply invoice r)
 
 apply :: Invoice -> RecordedEvent -> Maybe Invoice
 apply invoice r = case (invoice, r.event) of
-  (Draft _, Event.Saved terms) -> Just (Draft (Dated r.on terms))
+  (Draft _, Event.Saved content) -> Just (Draft (Dated r.on content))
   (Draft _, Event.Issued as) ->
     Just . Issued $
       IssuedInvoice
         { number = as.number
         , issuedOn = r.on
         , lastIssuedOn = r.on
-        , terms = as.terms
+        , content = as.content
         , taxes = as.taxes
         , pendingEdit = Nothing
         , payments = []
         , creditNotes = []
         }
-  (Issued i, Event.Edited terms) -> Just (Issued i {pendingEdit = Just (Dated r.on terms)})
+  (Issued i, Event.Edited content) -> Just (Issued i {pendingEdit = Just (Dated r.on content)})
   (Issued i, Event.EditDiscarded) -> Just (Issued i {pendingEdit = Nothing})
   (Issued i, Event.Reissued as) ->
-    Just (Issued i {terms = as.terms, taxes = as.taxes, pendingEdit = Nothing, lastIssuedOn = r.on})
+    Just (Issued i {content = as.content, taxes = as.taxes, pendingEdit = Nothing, lastIssuedOn = r.on})
   (Issued i, Event.PaymentReceived amount) -> Just (Issued i {payments = i.payments <> [Dated r.on amount]})
   (Issued i, Event.Credited creditNote) -> Just (Issued i {creditNotes = i.creditNotes <> [Dated r.on creditNote]})
   (Issued i, Event.Voided _) -> Just (Void i {pendingEdit = Nothing})

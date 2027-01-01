@@ -4,24 +4,26 @@ module Booking.Invoice.Action
   , possibleActions
   ) where
 
-import Booking.Invoice
+import Booking.Invoice (Invoice, outstanding, paidOrCredited)
+import Booking.Invoice qualified as Invoice
 import Booking.Json
 import Data.Aeson (ToJSON)
 import Data.Maybe (isJust)
 import GHC.Generics (Generic)
 
--- | Something a person can do with an invoice.
-data Action = ChangeTerms | SendInvoice | DropChange | TakePayment | CreditCustomer | CancelInvoice
+-- | The names are those of the commands, except that issuing can be the first time
+-- or again.
+data Action = Edit | Issue | DiscardEdit | RecordPayment | IssueCreditNote | Void
   deriving stock (Eq, Show, Enum, Bounded, Generic)
   deriving (ToJSON) via Plain Action
 
 -- | What makes sense now. The details of a request can still be refused.
 possibleActions :: Invoice -> [Action]
 possibleActions = \case
-  Draft _ -> [ChangeTerms, SendInvoice]
-  Issued invoice ->
-    [ChangeTerms]
-      <> (if isJust invoice.pendingEdit then [SendInvoice, DropChange] else [])
-      <> (if outstanding invoice > mempty then [TakePayment, CreditCustomer] else [])
-      <> [CancelInvoice | paidOrCredited invoice == mempty]
-  Void _ -> []
+  Invoice.Draft _ -> [Edit, Issue]
+  Invoice.Issued invoice ->
+    [Edit]
+      <> (if isJust invoice.pendingEdit then [Issue, DiscardEdit] else [])
+      <> (if outstanding invoice > mempty then [RecordPayment, IssueCreditNote] else [])
+      <> [Void | paidOrCredited invoice == mempty]
+  Invoice.Void _ -> []

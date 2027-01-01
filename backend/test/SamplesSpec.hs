@@ -74,7 +74,7 @@ spec ruleBook = do
       sort (Map.keys (Map.fromList [(k, ()) | k <- kinds]))
         `shouldBe` ["Credited", "Drafted", "Edited", "Issued", "Paid", "Reissued", "Voided"]
       length [() | h <- histories, length (payments h) > 1] `shouldSatisfy` (> 10)
-      length [() | h <- histories, Right (Issued i) <- [replay h], any (> dueOn i.issuedOn i.terms) (payments h)] `shouldSatisfy` (> 10)
+      length [() | h <- histories, Right (Issued i) <- [replay h], any (> dueOn i.issuedOn i.content) (payments h)] `shouldSatisfy` (> 10)
       length [() | h <- histories, null (payments h)] `shouldSatisfy` (> 10)
 
     it "stand on the same day for people in Vancouver and in Auckland" $ do
@@ -88,11 +88,11 @@ spec ruleBook = do
     it "include one that has to give up the cash method in 2025, and not before" $
       map (methodsOf . fst) (filter ((== CashBasis) . (.wants) . fst) (take 3 demo))
         `shouldBe` [ [Cash | _ <- [2019 .. 2026 :: Year']]
-                   , [if y < 2025 then Cash else Accrual usTiming | y <- [2019 .. 2026 :: Year']]
+                   , [if y < 2025 then Cash else Accrual usTreatment | y <- [2019 .. 2026 :: Year']]
                    ]
 
     it "in the US add up to the same amounts as ever" $
-      [[(t.sales.cents, t.adjustment.cents) | y <- [2024 .. 2026], let t = (report c years y).totals] | (c, years) <- take 3 demo]
+      [[(t.recognized.cents, t.adjustment.cents) | y <- [2024 .. 2026], let t = (report c years y).totals] | (c, years) <- take 3 demo]
         `shouldBe` [ [(30341790, 0), (40399560, 0), (39321060, 0)]
                    , [(269166954, 0), (358285656, 0), (462648783, 0)]
                    , [(4290826980, 0), (5476918765, 40252169), (5543469940, 40252169)]
@@ -101,17 +101,17 @@ spec ruleBook = do
     it "include one that defers prepayments every year" $ do
       let (company', years) = head' [c | c <- demo, (fst c).wants == AccrualBasis]
           reports = [report company' years y | y <- [2019 .. 2025]]
-      map (\r -> any ((== Just AwaitingWork) . (.awaiting)) r.crossing) reports `shouldBe` map (const True) reports
+      map (\r -> any ((== Just AwaitingWork) . (.awaiting)) r.crossYearInvoices) reports `shouldBe` map (const True) reports
 
     it "include a Canadian one that may not use cash, and whose income can wait for years" $ do
       let (company', years) = head' [c | c <- demo, (fst c).jurisdiction == canada]
           report2024 = report company' years 2024
       company'.wants `shouldBe` CashBasis
-      methodsOf company' `shouldBe` [Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned} | _ <- [2019 .. 2026 :: Year']]
+      methodsOf company' `shouldBe` [Accrual PrepaymentTreatment {dueCountsAsReceived = False, deferral = UntilEarned} | _ <- [2019 .. 2026 :: Year']]
       -- Sold before 2024, and still not all earned when it ends.
-      [() | r <- report2024.crossing, r.awaiting == Just AwaitingWork, yearOf r.issuedOn < 2024] `shouldNotBe` []
+      [() | r <- report2024.crossYearInvoices, r.awaiting == Just AwaitingWork, yearOf r.issuedOn < 2024] `shouldNotBe` []
 
-    it "shows an adjustment worth noticing in the year of the switch" $ do
+    it "shows an adjustment worth noticing in the year of the method change" $ do
       let (company', years) = head' [c | c <- demo, length (filter (/= Cash) (methodsOf (fst c))) == 2]
           r = report company' years 2025
       abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
@@ -177,7 +177,7 @@ issueDates h = [r.on | r@RecordedEvent {event = Event.Issued _} <- h]
 
 -- | The price when the invoice was first sent.
 firstPrice :: [RecordedEvent] -> Money
-firstPrice h = mconcat [lineItemsTotal as.terms | RecordedEvent {event = Event.Issued as} <- h]
+firstPrice h = mconcat [lineItemsTotal as.content | RecordedEvent {event = Event.Issued as} <- h]
 
 sorted :: (Ord a) => [a] -> Bool
 sorted xs = and (zipWith (<=) xs (drop 1 xs))

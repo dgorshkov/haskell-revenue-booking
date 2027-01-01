@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useCreateInvoiceMutation, useSaveDraftMutation } from "../api/api";
-import type { CompanyId, Day, InvoiceId, NewInvoice, Terms, UUID } from "../api/types";
+import type { CompanyId, CreateInvoiceRequest, Day, InvoiceContent, InvoiceId, UUID } from "../api/types";
 import type { QueryError } from "../ui";
 
 /**
@@ -10,12 +10,12 @@ import type { QueryError } from "../ui";
 export function useNewInvoice(company: CompanyId) {
   const [send, sending] = useCreateInvoiceMutation();
   const [change, changing] = useSaveDraftMutation();
-  const [request] = useState(newName);
-  const [unanswered] = useState(() => new Map<CompanyId, NewInvoice>());
+  const [requestId] = useState(newRequestId);
+  const [unanswered] = useState(() => new Map<CompanyId, CreateInvoiceRequest>());
 
-  /** Gives the invoice once it is saved with these terms. */
-  const create = async (on: Day, terms: Terms): Promise<InvoiceId | undefined> => {
-    const wanted = { request, on, terms };
+  /** Gives the invoice once it is saved with this content. */
+  const create = async (on: Day, content: InvoiceContent): Promise<InvoiceId | undefined> => {
+    const wanted = { requestId, on, content };
     const first = unanswered.get(company) ?? wanted;
     const changed = JSON.stringify(first) !== JSON.stringify(wanted);
     unanswered.set(company, first);
@@ -23,10 +23,10 @@ export function useNewInvoice(company: CompanyId) {
     if (!invoice) {
       if (!isRefusal(error)) return undefined;
       unanswered.delete(company);
-      return changed ? create(on, terms) : undefined;
+      return changed ? create(on, content) : undefined;
     }
     if (changed) {
-      const { error: refused } = await change({ id: invoice.id, body: { version: 1, on, terms } });
+      const { error: refused } = await change({ id: invoice.id, body: { version: 1, on, content } });
       if (refused) return undefined;
     }
     return invoice.id;
@@ -39,7 +39,7 @@ export function useNewInvoice(company: CompanyId) {
 const isRefusal = (error: QueryError | undefined) => error && "status" in error && typeof error.status === "number" && error.status < 500;
 
 /** A random UUID. `crypto.randomUUID` is missing when the page comes without HTTPS. */
-function newName(): UUID {
+function newRequestId(): UUID {
   const digits = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return digits.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
 }
