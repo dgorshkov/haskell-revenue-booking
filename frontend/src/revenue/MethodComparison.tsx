@@ -47,7 +47,7 @@ export function MethodComparison({ company, year, pageOf, earlier }: Props) {
       <Chart rows={rows} year={year} pageOf={(chosen) => pageOf(company, chosen)} />
       <details>
         <summary>Show as a table</summary>
-        <div className="scroll">
+        <div className="scroll" role="group" aria-label="Revenue by year" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -107,7 +107,7 @@ function Chart({ rows, year, pageOf }: { rows: Row[]; year: number; pageOf: (yea
             className="column"
             to={pageOf(row.year)}
             aria-current={row.year === year ? "page" : undefined}
-            aria-label={`${row.year}: cash ${whole(row.cash)}, accrual ${whole(row.accrual)}. In force: ${row.inForce}`}
+            aria-label={`${row.year} ${capitalised(row.inForce)} in force: cash ${whole(row.cash)}, accrual ${whole(row.accrual)}`}
           >
             <span className="bars">
               <span className="bar cash" data-negative={row.cash < 0} style={bar(row.cash)} />
@@ -117,7 +117,7 @@ function Chart({ rows, year, pageOf }: { rows: Row[]; year: number; pageOf: (yea
               <span>
                 <span className="wide">{Math.floor(row.year / 100)}</span>
                 {String(row.year).slice(-2)}
-              </span>
+              </span>{" "}
               <small className="wide">{capitalised(row.inForce)}</small>
             </span>
             <span className="tip">

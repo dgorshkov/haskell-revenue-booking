@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useRulesQuery } from "../api/api";
 import type { Day, Jurisdiction, SalesTaxRule, Terms } from "../api/types";
 import { editable, parseMoney, today } from "../format";
@@ -46,6 +46,7 @@ function Fields({ known, terms, onSubmit, ...form }: Omit<Props, "jurisdiction">
   const [lines, setLines] = useState<LineInput[]>(
     terms?.lines.map((line, key) => ({ key, description: line.description, category: line.category, price: editable(line.net) })) ?? [newLine(0)],
   );
+  const addButton = useRef<HTMLButtonElement>(null);
   // What was chosen may not be on offer, because the company can change to one in another country.
   const offered = (options: Map<string, string>, chosen: string) => (options.has(chosen) ? chosen : ([...options.keys()][0] ?? ""));
   const place = offered(places, region);
@@ -81,14 +82,21 @@ function Fields({ known, terms, onSubmit, ...form }: Omit<Props, "jurisdiction">
           <Choice label="Kind" options={kinds} value={offered(kinds, line.category)} change={(category) => { setLine(line.key, { category }); }} />
           <MoneyField label="Price without tax" value={line.price} change={(price) => { setLine(line.key, { price }); }} />
           {lines.length > 1 && (
-            <button type="button" aria-label={`Remove line ${index + 1}`} onClick={() => { setLines(lines.filter((other) => other !== line)); }}>
+            <button
+              type="button"
+              aria-label={`Remove line ${index + 1}`}
+              onClick={() => {
+                setLines(lines.filter((other) => other !== line));
+                addButton.current?.focus();
+              }}
+            >
               Remove
             </button>
           )}
         </fieldset>
       ))}
       <p>
-        <button type="button" onClick={() => { setLines([...lines, newLine(Math.max(...lines.map((line) => line.key)) + 1)]); }}>
+        <button ref={addButton} type="button" onClick={() => { setLines([...lines, newLine(Math.max(...lines.map((line) => line.key)) + 1)]); }}>
           Add a line
         </button>
       </p>

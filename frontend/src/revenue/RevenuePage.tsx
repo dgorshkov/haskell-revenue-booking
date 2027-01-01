@@ -53,6 +53,7 @@ function Revenue({ id, year, asOf, pageOf, backToToday }: RevenueProps) {
 
   return (
     <main className="page" aria-busy={report.isFetching}>
+      {!companies.isLoading && <h1>{chosen?.company.name ?? "Revenue"}</h1>}
       {chosen && <p className="about">{chosen.company.about}</p>}
       <YearLinks years={years} chosen={year} pageOf={(next) => pageOf(id, next)} />
       {year >= thisYear() && year <= lastStarted && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
