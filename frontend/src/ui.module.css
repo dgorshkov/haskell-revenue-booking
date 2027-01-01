@@ -1,7 +1,8 @@
 .section { min-width: 0; background: var(--card); border-color: var(--hairline); }
 .section p { max-width: 80ch; text-wrap: pretty; }
 .section > :last-child { margin-bottom: 0; }
-.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: 12px 16px; align-items: end; }
+/* Three next to each other at most, so that the six of an invoice fill two rows. */
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(10rem, 30%)), 1fr)); gap: 12px 16px; align-items: end; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 .table th, .table td { white-space: nowrap; }
 .table th { font-weight: 450; }

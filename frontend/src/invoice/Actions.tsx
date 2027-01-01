@@ -58,25 +58,27 @@ export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
 
   return (
     <>
-      <Group component="section" aria-label="Actions" gap="xs" mb="lg">
-        {invoice.actions.map((action) => {
-          const Icon = icons[action];
-          return (
-            <Button
-              key={action}
-              variant={action === next ? "filled" : "default"}
-              leftSection={<Icon size={16} />}
-              aria-haspopup="dialog"
-              onClick={(event) => {
-                setChosen({ action, button: event.currentTarget });
-                open();
-              }}
-            >
-              {names[action]}
-            </Button>
-          );
-        })}
-      </Group>
+      {invoice.actions.length > 0 && (
+        <Group component="section" aria-label="Actions" gap="xs" mb="lg">
+          {invoice.actions.map((action) => {
+            const Icon = icons[action];
+            return (
+              <Button
+                key={action}
+                variant={action === next ? "filled" : "default"}
+                leftSection={<Icon size={16} />}
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  setChosen({ action, button: event.currentTarget });
+                  open();
+                }}
+              >
+                {names[action]}
+              </Button>
+            );
+          })}
+        </Group>
+      )}
       {/* The keyboard goes back by hand, because after saving the button may be gone. */}
       <Drawer
         opened={opened && action !== undefined && invoice.actions.includes(action)}
