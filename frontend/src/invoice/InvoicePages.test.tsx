@@ -106,7 +106,10 @@ describe("the list of invoices", () => {
     expect(api.sent.slice(0, 1)).toEqual([
       {
         to: "POST /companies/3/sample-years",
-        body: { year: 2025, business: "Subscriptions", sales: 50_000_000, invoices: 40, seed: expect.any(Number) as number },
+        body: {
+          on: "2026-06-15",
+          plan: { year: 2025, business: "Subscriptions", sales: 50_000_000, invoices: 40, seed: expect.any(Number) as number },
+        },
       },
     ]);
   });

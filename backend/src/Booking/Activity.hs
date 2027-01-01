@@ -15,6 +15,7 @@ import Booking.Invoice qualified as Invoice
 import Booking.Json
 import Booking.Money
 import Data.Aeson (ToJSON)
+import Data.List (sortOn)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime)
 import GHC.Generics (Generic)
@@ -41,19 +42,23 @@ data CreditNote = CreditNote {on :: Day, amount :: Money, reason :: Text}
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain CreditNote
 
+-- | By date. Something can be entered later than what came after it, and what happened
+-- on the same day stays in the order of entry.
 activity :: [Recorded] -> [Activity]
-activity = map $ \r ->
-  let entry what amount note = Activity {on = r.on, recordedAt = r.recordedAt, what, amount, note}
-   in case r.event of
-        Invoice.Drafted _ -> entry DraftSaved Nothing Nothing
-        Invoice.Saved _ -> entry DraftSaved Nothing Nothing
-        Invoice.Issued _ -> entry Sent Nothing Nothing
-        Invoice.Edited _ -> entry ChangeSaved Nothing Nothing
-        Invoice.EditDiscarded -> entry ChangeDiscarded Nothing Nothing
-        Invoice.Reissued _ -> entry SentAgain Nothing Nothing
-        Invoice.PaymentReceived amount -> entry Paid (Just amount) Nothing
-        Invoice.Credited credit -> entry Credited (Just credit.amount) (Just credit.reason)
-        Invoice.Voided reason -> entry Voided Nothing (Just reason)
+activity = map describe . sortOn (.on)
+ where
+  describe r =
+    let entry what amount note = Activity {on = r.on, recordedAt = r.recordedAt, what, amount, note}
+     in case r.event of
+          Invoice.Drafted _ -> entry DraftSaved Nothing Nothing
+          Invoice.Saved _ -> entry DraftSaved Nothing Nothing
+          Invoice.Issued _ -> entry Sent Nothing Nothing
+          Invoice.Edited _ -> entry ChangeSaved Nothing Nothing
+          Invoice.EditDiscarded -> entry ChangeDiscarded Nothing Nothing
+          Invoice.Reissued _ -> entry SentAgain Nothing Nothing
+          Invoice.PaymentReceived amount -> entry Paid (Just amount) Nothing
+          Invoice.Credited credit -> entry Credited (Just credit.amount) (Just credit.reason)
+          Invoice.Voided reason -> entry Voided Nothing (Just reason)
 
 paymentsIn :: [Recorded] -> [Payment]
 paymentsIn history = [Payment r.on amount | r <- history, Invoice.PaymentReceived amount <- [r.event]]

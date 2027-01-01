@@ -50,13 +50,19 @@ function Revenue({ id, year, asOf, pageOf, backToToday }: RevenueProps) {
   const overview = useOverviewQuery({ company: id });
   const years = (overview.data ?? []).map((row) => row.year).filter((next) => next <= lastStarted);
   const chosen = companies.data?.find((entry) => entry.id === id);
+  const unfinished = !report.error && year <= lastStarted && !isOver(year, asOf);
 
   return (
     <main className="page" aria-busy={report.isFetching}>
       {!companies.isLoading && <h1>{chosen?.company.name ?? "Revenue"}</h1>}
       {chosen && <p className="about">{chosen.company.about}</p>}
       <YearLinks years={years} chosen={year} pageOf={(next) => pageOf(id, next)} />
-      {year >= thisYear() && year <= lastStarted && <p className="quiet">{year} is not over yet, so these figures can still change.</p>}
+      {unfinished && (
+        <p className="quiet">
+          {year} {asOf ? "was" : "is"} not over yet. The figures are for the whole year, as far as it {asOf ? "was" : "is"} known, and{" "}
+          {asOf ? "could" : "can"} still change.
+        </p>
+      )}
       {asOf && (
         <p className="notice">
           As it stood on {date(asOf)}. Anything entered later is left out.{" "}
@@ -82,6 +88,9 @@ function Revenue({ id, year, asOf, pageOf, backToToday }: RevenueProps) {
     </main>
   );
 }
+
+/** A chosen day is taken at its end, so a year is over on its last day. */
+const isOver = (year: number, asOf: Day | undefined) => (asOf ? asOf >= `${year}-12-31` : year < thisYear());
 
 function ReportView({ report, jurisdiction, children }: { report: Report; jurisdiction: string | undefined; children: ReactNode }) {
   return (

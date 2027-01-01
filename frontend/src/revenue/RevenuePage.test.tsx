@@ -191,6 +191,23 @@ describe("the revenue page", () => {
     expect(await screen.findByText(/2026 is not over yet/)).toBeVisible();
   });
 
+  it("says when a year was not over yet on the chosen day", async () => {
+    open("/companies/3/revenue/2025?asOf=2025-06-30", { "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.999Z": report2025 });
+    expect(await screen.findByText(/2025 was not over yet/)).toBeVisible();
+  });
+
+  it("takes a year to be over at the end of its last day", async () => {
+    open("/companies/3/revenue/2025?asOf=2025-12-31", { "/companies/3/reports/2025?asOf=2025-12-31T23%3A59%3A59.999Z": report2025 });
+    expect(await screen.findByRole("region", { name: "Revenue in 2025" })).toBeVisible();
+    expect(screen.queryByText(/not over yet/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing about the figures of a year that has none", async () => {
+    open("/companies/3/revenue/2028");
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText(/not over yet/)).not.toBeInTheDocument();
+  });
+
   it("shows a long list of crossing invoices in part, until asked for all", async () => {
     const crossing = Array.from({ length: 30 }, (_, index) => ({
       ...report2025.crossing[1],

@@ -13,10 +13,10 @@ import type {
   NewCredit,
   NewInvoice,
   NewPayment,
+  NewSampleYear,
   Report,
   RuleSet,
   RuleUse,
-  SampleYear,
   Voiding,
   YearInShort,
 } from "./types";
@@ -76,7 +76,7 @@ export const api = createApi({
         query: ({ company, body }) => ({ url: `companies/${company}/invoices`, method: "POST", body }),
         invalidatesTags: ["Books"],
       }),
-      addSampleYear: build.mutation<Added, For<SampleYear>>({
+      addSampleYear: build.mutation<Added, For<NewSampleYear>>({
         query: ({ company, body }) => ({ url: `companies/${company}/sample-years`, method: "POST", body }),
         invalidatesTags: ["Books"],
       }),

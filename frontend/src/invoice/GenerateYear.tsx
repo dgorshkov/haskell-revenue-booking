@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAddSampleYearMutation } from "../api/api";
 import type { Business, CompanyId } from "../api/types";
-import { parseMoney, thisYear } from "../format";
+import { parseMoney, thisYear, today } from "../format";
 import { Field, Form, MoneyField } from "../ui";
 
 const businesses: Record<Business, string> = {
@@ -24,7 +24,7 @@ export function GenerateYear({ id, startedIn }: { id: CompanyId; startedIn: numb
     const money = parseMoney(sales);
     if (money === undefined) return;
     const seed = Math.floor(Math.random() * 1_000_000);
-    return generate({ company: id, body: { year, business, sales: money, invoices: Number(invoices), seed } });
+    return generate({ company: id, body: { on: today(), plan: { year, business, sales: money, invoices: Number(invoices), seed } } });
   };
 
   return (

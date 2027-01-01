@@ -15,6 +15,7 @@ module App.Api
   , Issuing (..)
   , Discarding (..)
   , NewPayment (..)
+  , NewSampleYear (..)
   , NewCredit (..)
   , Voiding (..)
   , Added (..)
@@ -76,7 +77,7 @@ data Api mode = Api
         :- "companies"
           :> Capture "company" CompanyId
           :> "sample-years"
-          :> ReqBody '[StorableJson] SampleYear
+          :> ReqBody '[StorableJson] NewSampleYear
           :> PostCreated '[JSON] Added
   , report ::
       mode
@@ -186,6 +187,11 @@ data InvoiceDetail = InvoiceDetail
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain InvoiceDetail
 
+-- | The day it is for the person who asks, and what to invent up to that day.
+data NewSampleYear = NewSampleYear {on :: Day, plan :: SampleYear}
+  deriving stock (Eq, Show, Generic)
+  deriving (FromJSON) via Plain NewSampleYear
+
 -- | How many invoices were added.
 newtype Added = Added {added :: Int}
   deriving stock (Eq, Show, Generic)
@@ -207,16 +213,18 @@ earliestToday, latestToday :: UTCTime -> Day
 earliestToday = utctDay . addUTCTime (-12 * 60 * 60)
 latestToday = utctDay . addUTCTime (14 * 60 * 60)
 
--- | Fill an empty database with the demo companies.
+-- | Fill an empty database with the demo companies. Nobody asks for them, so nobody's
+-- day is known, and they stop at the day it still is somewhere.
 addDemo :: Env -> IO ()
 addDemo env = do
   now <- env.now
+  let today = earliestToday now
   result <- withDatabase env.pool $ \db -> withTransaction db . runExceptT $ do
     existing <- lift (allCompanies db)
     when (null existing) $
-      for_ (demoCompanies (yearOf (utctDay now))) $ \(company, years) -> do
+      for_ (demoCompanies (yearOf today)) $ \(company, years) -> do
         key <- lift (addCompany db company)
-        for_ years (addSample env db now (utctDay now) key)
+        for_ years (addSample env db now today key)
   either (fail . Text.unpack . (.message)) pure result
 
 addSample :: Env -> Connection -> UTCTime -> Day -> CompanyId -> SampleYear -> ExceptT Problem IO ()
@@ -250,10 +258,11 @@ server env =
           lift (append db invoice 1 event)
           pure invoice
         showInvoice env invoice
-    , addSampleYear = \key plan -> do
+    , addSampleYear = \key new -> do
         now <- liftIO env.now
-        inTransaction env $ \db -> addSample env db now (latestToday now) key plan
-        pure (Added plan.invoices)
+        when (new.on > latestToday now) $ stop (fromInvoice (InTheFuture new.on))
+        inTransaction env $ \db -> addSample env db now new.on key new.plan
+        pure (Added new.plan.invoices)
     , report = \key year asOf asIfAlways -> do
         (company, histories) <- companyWithHistories env key
         orProblem fromReport $ do
