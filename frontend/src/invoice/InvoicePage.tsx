@@ -8,7 +8,7 @@ import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Jurisdiction, Sprea
 import { date, percent } from "../format";
 import { InCurrencyOf, useMoney } from "../money";
 import { useTitle } from "../title";
-import { DataTable, Heading, Loading, Notice, NumberCell, Section, Source, Trouble } from "../ui";
+import { DataTable, Heading, Loading, LongText, Notice, NumberCell, Section, Source, Trouble } from "../ui";
 import { Actions } from "./Actions";
 import { StatusBadge } from "./StatusBadge";
 import { activities } from "./words";
@@ -18,8 +18,8 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
   const company = useCompaniesQuery().data?.find((entry) => entry.id === invoice?.company)?.company;
   const heading = useRef<HTMLHeadingElement>(null);
   useTitle(invoice ? nameOf(invoice) : "Invoice", company?.name);
-  if (error) return <Trouble error={error} retry={refetch} />;
-  if (!invoice) return <Loading />;
+  // An invoice that was shown stays when it cannot be read again, and with it a form that is being filled in.
+  if (!invoice) return error ? <Trouble error={error} retry={refetch} /> : <Loading />;
   const { summary, terms, draft, counts } = invoice;
   return (
     <InCurrencyOf company={invoice.company}>
@@ -109,12 +109,12 @@ function LineRows({ line, taxes: [first, ...others] }: { line: Line; taxes: Line
   return (
     <>
       <Table.Tr>
-        <Table.Td rowSpan={rows}>{line.description}</Table.Td>
+        <Table.Td rowSpan={rows}><LongText>{line.description}</LongText></Table.Td>
         <NumberCell rowSpan={rows}>{exact(line.net)}</NumberCell>
         {first ? <TaxCells tax={first} /> : <Table.Td colSpan={4}>Decided when it is issued</Table.Td>}
       </Table.Tr>
       {others.map((tax) => (
-        <Table.Tr key={tax.name}>
+        <Table.Tr key={tax.name} data-continues>
           <TaxCells tax={tax} />
         </Table.Tr>
       ))}

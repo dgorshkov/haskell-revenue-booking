@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { Cause, Report, ReportLine } from "../api/types";
 import { date, monthName } from "../format";
 import { useMoney } from "../money";
-import { DataTable, NumberCell, OpeningRows, Section } from "../ui";
+import { DataTable, LongText, NumberCell, OpeningRows, Section } from "../ui";
 
 const causes: Record<Cause, string> = {
   PaymentArrived: "Payment arrived",
@@ -51,7 +51,7 @@ function Lines({ lines }: { lines: ReportLine[] }) {
           <Table.Tr key={index}>
             <Table.Td>{date(line.on)}</Table.Td>
             <Table.Td><Anchor inherit component={Link} to={`/invoices/${line.invoice}`}>{line.number}</Anchor></Table.Td>
-            <Table.Td>{line.customer}</Table.Td>
+            <Table.Td><LongText>{line.customer}</LongText></Table.Td>
             <Table.Td>{causes[line.cause]}</Table.Td>
             <NumberCell>{exact(line.amount)}</NumberCell>
           </Table.Tr>

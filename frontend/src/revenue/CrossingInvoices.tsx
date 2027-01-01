@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { Report } from "../api/types";
 import { date } from "../format";
 import { useMoney } from "../money";
-import { DataTable, NumberCell, Section } from "../ui";
+import { DataTable, LongText, NumberCell, Section } from "../ui";
 
 const atFirst = 10;
 
@@ -36,7 +36,7 @@ export function CrossingInvoices({ report }: { report: Report }) {
             {(all ? report.crossing : report.crossing.slice(0, atFirst)).map((invoice) => (
               <Table.Tr key={invoice.invoice}>
                 <Table.Td><Anchor inherit component={Link} to={`/invoices/${invoice.invoice}`}>{invoice.number}</Anchor></Table.Td>
-                <Table.Td>{invoice.customer}</Table.Td>
+                <Table.Td><LongText>{invoice.customer}</LongText></Table.Td>
                 <Table.Td>{date(invoice.issuedOn)}</Table.Td>
                 <NumberCell>{whole(invoice.price)}</NumberCell>
                 <NumberCell>{orDash(invoice.before)}</NumberCell>

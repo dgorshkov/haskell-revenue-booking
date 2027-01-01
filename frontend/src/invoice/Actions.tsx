@@ -84,6 +84,7 @@ export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
         opened={opened && action !== undefined && invoice.actions.includes(action)}
         onClose={cancel}
         returnFocus={false}
+        closeOnClickOutside={false}
         position="right"
         size={action === "ChangeTerms" ? "lg" : "md"}
         title={props?.title}

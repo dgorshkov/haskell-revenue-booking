@@ -48,7 +48,7 @@ describe("the list of invoices", () => {
     const { user } = open("/companies/3/invoices");
     const unpaidOnes = await screen.findByRole("button", { name: /^Unpaid/ });
     expect(unpaidOnes).toHaveTextContent("$53,3001 invoice");
-    expect(screen.getByRole("button", { name: /^Drafts/ })).toHaveTextContent("$50,000 + tax1 invoice");
+    expect(screen.getByRole("button", { name: /^Drafts/ })).toHaveTextContent("$50,0001 invoice, without tax");
     expect(screen.getByRole("button", { name: /^Overdue/ })).toHaveTextContent("$0None");
     await user.click(unpaidOnes);
     expect(listed()).toEqual(["2025-0009"]);

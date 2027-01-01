@@ -1,8 +1,8 @@
 import { AppShell, Avatar, Burger, Button, CloseButton, Container, Group, Menu, NavLink, ScrollArea, SegmentedControl, Text, TextInput, UnstyledButton, useMantineColorScheme, VisuallyHidden, type MantineColorScheme } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconBook2, IconReportMoney, IconFileInvoice, IconPlus, IconSearch, IconSelector } from "@tabler/icons-react";
-import { useState } from "react";
-import { Link, Outlet, useLocation, useMatch, useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavigationType, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from "react-router";
 import { invoicesOf, newInvoiceOf, revenueOf, rulesOf, samePageOf, wholeNumber } from "./address";
 import { useCompaniesQuery, useInvoiceQuery } from "./api/api";
 import type { CompanyEntry, CompanyId } from "./api/types";
@@ -12,6 +12,7 @@ import classes from "./Shell.module.css";
 export function Shell() {
   const [opened, { toggle, close }] = useDisclosure();
   const chosen = useCompanyHere();
+  useTopOfPage();
   return (
     <AppShell layout="alt" header={{ height: 56 }} navbar={{ width: 240, breakpoint: "sm", collapsed: { mobile: !opened } }}>
       <AppShell.Header withBorder={false}>
@@ -40,7 +41,7 @@ export function Shell() {
           <LightOrDark />
         </AppShell.Section>
       </AppShell.Navbar>
-      <AppShell.Main>
+      <AppShell.Main className={classes.main}>
         <Container size={1080} px={{ base: "md", sm: "xl" }} pt="lg" pb={64}>
           <Outlet />
         </Container>
@@ -58,6 +59,18 @@ function useCompanyHere(): CompanyEntry | undefined {
   const [last, setLast] = useState(here);
   if (here !== undefined && here !== last) setLast(here);
   return useCompaniesQuery().data?.find((entry) => entry.id === (here ?? last));
+}
+
+/** Another page starts at its top. Another year of the same page does not, and going back is up to the browser. */
+function useTopOfPage() {
+  const page = useLocation().pathname.replace(/(revenue|rules)\/\d+$/, "$1");
+  const going = useNavigationType();
+  const last = useRef(page);
+  useEffect(() => {
+    if (last.current === page) return;
+    last.current = page;
+    if (going !== NavigationType.Pop) window.scrollTo(0, 0);
+  }, [page, going]);
 }
 
 const countries = new Intl.DisplayNames("en", { type: "region" });
@@ -135,8 +148,9 @@ function Search({ company }: { company: CompanyId }) {
       className={classes.search}
       onSubmit={(event) => {
         event.preventDefault();
+        const wanted = text.trim();
         setText("");
-        void navigate({ pathname: invoicesOf(company), search: text && new URLSearchParams({ text }).toString() });
+        void navigate({ pathname: invoicesOf(company), search: wanted && new URLSearchParams({ text: wanted }).toString() });
       }}
     >
       <TextInput

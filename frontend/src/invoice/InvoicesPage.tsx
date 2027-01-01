@@ -7,7 +7,7 @@ import type { CompanyId, InvoiceEntry, Status } from "../api/types";
 import { date, yearOf } from "../format";
 import { useMoney } from "../money";
 import { useTitle } from "../title";
-import { Choice, DataTable, Fields, Heading, Loading, NumberCell, Trouble } from "../ui";
+import { Choice, DataTable, Fields, Heading, Loading, LongText, NumberCell, Trouble } from "../ui";
 import { GenerateYear } from "./GenerateYear";
 import classes from "./InvoicesPage.module.css";
 import { StatusBadge } from "./StatusBadge";
@@ -56,7 +56,7 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
   const years = [...new Set(invoices.flatMap(({ summary }) => (summary.issuedOn ? [yearOf(summary.issuedOn)] : [])))];
   const ofAnyStatus = invoices
     .filter(({ summary }) => !year || summary.issuedOn?.startsWith(year))
-    .filter(({ summary }) => `${summary.customer} ${summary.number ?? "draft"}`.toLowerCase().includes(text.toLowerCase()));
+    .filter(({ summary }) => `${summary.customer} ${summary.number ?? "draft"}`.toLowerCase().includes(text.trim().toLowerCase()));
   const matching = ofAnyStatus.filter(({ summary }) => !status || summary.status === status).sort(draftsThenNewest);
 
   return (
@@ -118,8 +118,8 @@ function OpenByStatus({ invoices, chosen, choose }: { invoices: InvoiceEntry[]; 
             onClick={() => { choose(chosen === status ? "" : status); }}
           >
             <span>{isDraft ? "Drafts" : statuses[status]}</span>
-            <span className={classes.amount}>{isDraft && these.length > 0 ? `${left} + tax` : left}</span>
-            <span className={classes.count}>{these.length === 0 ? "None" : count(these.length)}</span>
+            <span className={classes.amount}>{left}</span>
+            <span className={classes.count}>{these.length === 0 ? "None" : count(these.length) + (isDraft ? ", without tax" : "")}</span>
           </UnstyledButton>
         );
       })}
@@ -156,7 +156,7 @@ function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
         {invoices.map(({ id, summary }) => (
           <Table.Tr key={id}>
             <Table.Td><Anchor inherit component={Link} to={`/invoices/${id}`} state={{ list: search }}>{summary.number ?? "Draft"}</Anchor></Table.Td>
-            <Table.Td>{summary.customer}</Table.Td>
+            <Table.Td><LongText>{summary.customer}</LongText></Table.Td>
             <Table.Td>{summary.issuedOn ? date(summary.issuedOn) : "–"}</Table.Td>
             <Table.Td>{summary.dueOn ? date(summary.dueOn) : "–"}</Table.Td>
             <NumberCell>{summary.number === null ? `${exact(summary.net)} + tax` : exact(summary.gross)}</NumberCell>

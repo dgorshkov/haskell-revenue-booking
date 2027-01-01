@@ -1,6 +1,6 @@
-.card { display: grid; padding: 16px 20px; border-radius: 12px; background: var(--card); font-size: var(--mantine-font-size-sm); box-shadow: 0 0 2px rgb(175 178 206 / 0.56), 0 1px 4px rgb(4 4 52 / 0.1); }
+.card { display: grid; align-content: start; padding: 16px clamp(12px, 4vw, 20px); border-radius: 12px; background: var(--card); font-size: var(--mantine-font-size-sm); box-shadow: 0 0 2px rgb(175 178 206 / 0.56), 0 1px 4px rgb(4 4 52 / 0.1); }
 .card:hover { background: var(--mantine-color-default-hover); }
 .card[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--mantine-color-anchor); }
-.amount { font-size: clamp(1.25rem, 4vw, 1.625rem); line-height: 1.4; font-variant-numeric: tabular-nums; }
+.amount { font-size: clamp(1.125rem, 5vw, 1.625rem); line-height: 1.4; font-variant-numeric: tabular-nums; }
 .card[data-urgent="true"] .amount { color: var(--urgent); }
 .count { color: var(--mantine-color-dimmed); }

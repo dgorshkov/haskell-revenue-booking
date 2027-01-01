@@ -19,3 +19,6 @@
 .page[aria-current] { color: var(--mantine-color-text); }
 
 .search { flex: 1; max-width: 24rem; }
+
+/* A long word, such as the name of a customer, must not make the page wider. */
+.main { overflow-wrap: break-word; }

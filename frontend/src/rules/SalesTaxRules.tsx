@@ -4,7 +4,7 @@ import { useSalesTaxQuery } from "../api/api";
 import type { CompanyId, DecidedBy, RatePeriod, RuleUse, TaxedLine } from "../api/types";
 import { date, percent } from "../format";
 import { useMoney } from "../money";
-import { DataTable, Loading, NumberCell, OpeningRows, Section, Source, Trouble } from "../ui";
+import { DataTable, Loading, LongText, NumberCell, OpeningRows, Section, Source, Trouble } from "../ui";
 import classes from "./SalesTaxRules.module.css";
 
 const deciding: Record<DecidedBy, string> = {
@@ -78,7 +78,7 @@ function Lines({ lines }: { lines: TaxedLine[] }) {
           <Table.Tr key={index}>
             <Table.Td>{date(line.decidedOn)}</Table.Td>
             <Table.Td><Anchor inherit component={Link} to={`/invoices/${line.invoice}`}>{line.number}</Anchor></Table.Td>
-            <Table.Td>{line.customer}</Table.Td>
+            <Table.Td><LongText>{line.customer}</LongText></Table.Td>
             <NumberCell>{exact(line.net)}</NumberCell>
             <NumberCell>{percent(line.basisPoints)}</NumberCell>
             <NumberCell>{exact(line.tax)}</NumberCell>

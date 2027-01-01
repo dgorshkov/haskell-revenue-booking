@@ -22,7 +22,7 @@ interface HeadingProps {
 export function Heading({ title, about, titleRef, label, children }: HeadingProps) {
   return (
     <Group justify="space-between" align="end" gap="md" mb="lg">
-      <div>
+      <div className={classes.heading}>
         <Group gap="sm">
           <Title ref={titleRef} tabIndex={titleRef ? -1 : undefined}>{title}</Title>
           {label}
@@ -102,6 +102,9 @@ export function DataTable({ columns, children }: { columns: (string | { number: 
     </Table.ScrollContainer>
   );
 }
+
+/** What somebody typed, in a table. It can be long, and then takes several lines. */
+export const LongText = ({ children }: { children: string }) => <div className={classes.long}>{children}</div>;
 
 export function NumberCell({ children, rowSpan }: { children?: ReactNode; rowSpan?: number }) {
   return <Table.Td className={classes.number} rowSpan={rowSpan}>{children}</Table.Td>;
