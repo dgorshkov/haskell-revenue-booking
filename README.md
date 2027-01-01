@@ -1,6 +1,6 @@
 # Revenue booking
 
-This is an exercise in building a full-stack app for a finance domain. The backend is Haskell, the frontend is React, invoices are event-sourced, and Nix builds the whole thing reproducibly, up to the server image. Claude Code wrote the code, and I made the [main design decisions](#built-with-claude-code).
+This is an exercise in building a full-stack app for a finance domain. The backend is Haskell, the frontend is React, invoices are event-sourced, and Nix builds the whole thing reproducibly, up to the server image. I made the main design decisions and [steered Claude Code](#how-i-steered-claude-code), which wrote the code.
 
 The domain is revenue recognition: deciding which year an invoice counts in. Book the same invoices differently and a year's revenue can come out very different, and with it the profit and the tax owed for that year.
 
@@ -130,7 +130,7 @@ The frontend doesn't calculate any revenue. It even asks the API which buttons t
 
 Docker Compose is there so you can try the app without Nix. It's less strict: Haskell and npm packages are pinned, but the base images and system packages can change.
 
-## Built with Claude Code
+## How I steered Claude Code
 
 Claude Code wrote the code. Left to itself, it would have put invoices in a Postgres table, written the current US rules straight into the code, packed it into Docker images and stopped there, with no tests and no CI.
 
