@@ -216,8 +216,7 @@ data RuleError
   | RatesDoNotCoverYear Year Region Category
   | NoSalesTaxRule Region Category Year
   | NoMethodChangeRule Jurisdiction Year
-  deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Tagged RuleError
+  deriving stock (Eq, Show)
 
 -- | Check a list of rule sets and make them searchable.
 ruleBook :: [RuleSet] -> Either RuleError RuleBook

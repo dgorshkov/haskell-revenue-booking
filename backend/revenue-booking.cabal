@@ -5,7 +5,9 @@ synopsis:           Event-sourced invoices, and revenue reports that follow each
 build-type:         Simple
 extra-source-files:
   db/*.sql
+  rules/CA/*.json
   rules/US/*.json
+  test/*.json
 
 common shared
   default-language:   GHC2021

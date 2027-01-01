@@ -64,6 +64,8 @@ priceAfterCredits i d = net i `minus` share (creditedBy i d `ratioOf` gross i) (
 countedBy :: Method -> LiveInvoice -> Day -> Money
 countedBy method i d = case method of
   Cash
+    -- Settled in full, all that is left counts. The share below can be a cent off when
+    -- a credit splits at exactly half a cent, because both parts are rounded up.
     | paidBy i d == gross i `minus` creditedBy i d -> priceAfterCredits i d
     | otherwise -> share (paidBy i d `ratioOf` gross i) (net i)
   Accrual timing -> share (accruedShare timing i d) (priceAfterCredits i d)

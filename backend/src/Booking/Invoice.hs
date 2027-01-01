@@ -272,8 +272,7 @@ data Command
   | RecordPayment Money
   | GiveCredit Credit
   | VoidInvoice Text
-  deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Tagged Command
+  deriving stock (Eq, Show)
 
 -- | What 'decide' needs to know about the world outside the invoice.
 data Context = Context
@@ -314,8 +313,7 @@ data InvoiceError
     TextTooLong Int
   | TooManyLines Int
   | RulesMissing RuleError
-  deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Tagged InvoiceError
+  deriving stock (Eq, Show)
 
 -- | Something a person can do with an invoice.
 data Action = ChangeTerms | SendInvoice | DropChange | TakePayment | CreditCustomer | CancelInvoice
