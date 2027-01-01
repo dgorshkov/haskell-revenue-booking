@@ -20,7 +20,7 @@ export function Months({ report }: { report: Report }) {
   return (
     <Section title="Recognized by month">
       <OpeningRows>
-        {report.months.map(({ month, recognized }) => {
+        {report.months.map(({ month, fromInvoices }) => {
           const entries = entriesIn(month);
           return (
             <Accordion.Item key={month} value={String(month)}>
@@ -28,7 +28,7 @@ export function Months({ report }: { report: Report }) {
                 <Group component="span" gap="md" wrap="nowrap">
                   <Text component="span" w={88}>{monthName(month)}</Text>
                   <Text component="span" size="sm" c="dimmed" flex={1}>{count(entries.length)}</Text>
-                  <span>{whole(recognized)}</span>
+                  <span>{whole(fromInvoices)}</span>
                 </Group>
               </Accordion.Control>
               <Accordion.Panel><Entries entries={entries} /></Accordion.Panel>
@@ -50,7 +50,7 @@ function Entries({ entries }: { entries: ReportEntry[] }) {
         {entries.map((entry, index) => (
           <Table.Tr key={index}>
             <Table.Td>{date(entry.on)}</Table.Td>
-            <Table.Td><Anchor inherit component={Link} to={`/invoices/${entry.invoice}`}>{entry.number}</Anchor></Table.Td>
+            <Table.Td><Anchor inherit component={Link} to={`/invoices/${entry.invoiceId}`}>{entry.number}</Anchor></Table.Td>
             <Table.Td><LongText>{entry.customer}</LongText></Table.Td>
             <Table.Td>{causes[entry.cause]}</Table.Td>
             <NumberCell>{exact(entry.amount)}</NumberCell>

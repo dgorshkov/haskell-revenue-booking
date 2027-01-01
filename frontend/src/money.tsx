@@ -6,8 +6,8 @@ import { moneyIn } from "./format";
 const Currency = createContext<string | undefined>(undefined);
 
 /** Everything inside shows money in the currency of this company. */
-export function InCurrencyOf({ company, children }: { company: CompanyId | undefined; children: ReactNode }) {
-  const currency = useCompaniesQuery().data?.find((entry) => entry.id === company)?.currency;
+export function InCurrencyOf({ companyId, children }: { companyId: CompanyId | undefined; children: ReactNode }) {
+  const currency = useCompaniesQuery().data?.find((detail) => detail.id === companyId)?.currency;
   return <Currency value={currency}>{children}</Currency>;
 }
 

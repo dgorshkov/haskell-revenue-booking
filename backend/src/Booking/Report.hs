@@ -52,9 +52,9 @@ data Report = Report
   deriving (ToJSON) via Plain Report
 
 data Totals = Totals
-  { recognized :: Money
-  -- ^ From invoices, without the adjustment.
-  , adjustment :: Money
+  { fromInvoices :: Money
+  , fromAdjustments :: Money
+  -- ^ The installments of this year. The whole adjustment is in 'MethodChangeSummary'.
   , revenue :: Money
   -- ^ Both together.
   , salesTax :: Money
@@ -63,12 +63,12 @@ data Totals = Totals
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Totals
 
-data MonthTotal = MonthTotal {month :: Int, recognized :: Money}
+data MonthTotal = MonthTotal {month :: Int, fromInvoices :: Money}
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain MonthTotal
 
 data ReportEntry = ReportEntry
-  { invoice :: InvoiceId
+  { invoiceId :: InvoiceId
   , number :: InvoiceNumber
   , customer :: Text
   , on :: Day
@@ -133,7 +133,7 @@ yearReport invoices thisYear earlierYears =
   Report
     { year = thisYear.year
     , decision = thisYear.decision
-    , totals = Totals {recognized, adjustment, revenue = recognized <> adjustment, salesTax}
+    , totals = Totals {fromInvoices, fromAdjustments, revenue = fromInvoices <> fromAdjustments, salesTax}
     , months = [MonthTotal month (foldMap (.amount) [entry | (_, entry) <- thisYear.entries, monthOf entry.on == month]) | month <- [1 .. 12]]
     , entries = sortOn (\entry -> (entry.on, entry.number)) (concatMap reportEntry thisYear.entries)
     , methodChange = do
@@ -144,13 +144,13 @@ yearReport invoices thisYear earlierYears =
     , crossYearInvoices = crossYearInvoices invoices thisYear earlierYears
     }
  where
-  recognized = foldMap ((.amount) . snd) thisYear.entries
-  adjustment = foldMap (.amount) thisYear.installments
+  fromInvoices = foldMap ((.amount) . snd) thisYear.entries
+  fromAdjustments = foldMap (.amount) thisYear.installments
   salesTax = mconcat [amount | invoice <- Map.elems invoices, (day, amount) <- salesTaxCharged invoice, yearOf day == thisYear.year]
 
   reportEntry (invoiceId, entry) =
     [ ReportEntry
-        { invoice = invoiceId
+        { invoiceId
         , number = invoice.number
         , customer = invoice.content.customer.name
         , on = entry.on

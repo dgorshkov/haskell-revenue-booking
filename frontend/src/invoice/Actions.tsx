@@ -7,7 +7,7 @@ import {
   useIssueCreditNoteMutation,
   useIssueMutation,
   useRecordPaymentMutation,
-  useSaveDraftMutation,
+  useSaveContentMutation,
   useVoidInvoiceMutation,
 } from "../api/api";
 import type { Action, InvoiceDetail, Jurisdiction } from "../api/types";
@@ -112,7 +112,7 @@ interface Props {
 function EditInvoice({ invoice, title, cancel, saved, jurisdiction }: Props & { jurisdiction: Jurisdiction }) {
   const [start, setStart] = useState(invoice);
   const { id, version, content, pendingEdit, summary } = start;
-  const [save, { isLoading, error, reset }] = useSaveDraftMutation();
+  const [save, { isLoading, error, reset }] = useSaveContentMutation();
   const startAgain = () => {
     setStart(invoice);
     reset();

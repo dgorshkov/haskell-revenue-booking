@@ -14,8 +14,8 @@ const deciding: Record<DecidedBy, string> = {
 };
 
 /** Each rule opens to the line items it was used on. */
-export function SalesTaxRules({ company, year }: { company: CompanyId; year: number }) {
-  const { data: uses, error, refetch } = useSalesTaxQuery({ company, year });
+export function SalesTaxRules({ companyId, year }: { companyId: CompanyId; year: number }) {
+  const { data: uses, error, refetch } = useSalesTaxQuery({ companyId, year });
   const { whole } = useMoney();
   return (
     <Section title="Sales tax">
@@ -77,7 +77,7 @@ function LineItems({ lineItems }: { lineItems: TaxedLineItem[] }) {
         {lineItems.map((item, index) => (
           <Table.Tr key={index}>
             <Table.Td>{date(item.decidedOn)}</Table.Td>
-            <Table.Td><Anchor inherit component={Link} to={`/invoices/${item.invoice}`}>{item.number}</Anchor></Table.Td>
+            <Table.Td><Anchor inherit component={Link} to={`/invoices/${item.invoiceId}`}>{item.number}</Anchor></Table.Td>
             <Table.Td><LongText>{item.customer}</LongText></Table.Td>
             <NumberCell>{exact(item.net)}</NumberCell>
             <NumberCell>{percent(item.basisPoints)}</NumberCell>

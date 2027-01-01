@@ -34,8 +34,8 @@ export function CrossYearInvoices({ report }: { report: Report }) {
         >
           <Table.Tbody>
             {(all ? report.crossYearInvoices : report.crossYearInvoices.slice(0, atFirst)).map((invoice) => (
-              <Table.Tr key={invoice.invoice}>
-                <Table.Td><Anchor inherit component={Link} to={`/invoices/${invoice.invoice}`}>{invoice.number}</Anchor></Table.Td>
+              <Table.Tr key={invoice.invoiceId}>
+                <Table.Td><Anchor inherit component={Link} to={`/invoices/${invoice.invoiceId}`}>{invoice.number}</Anchor></Table.Td>
                 <Table.Td><LongText>{invoice.customer}</LongText></Table.Td>
                 <Table.Td>{date(invoice.issuedOn)}</Table.Td>
                 <NumberCell>{whole(invoice.netTotal)}</NumberCell>

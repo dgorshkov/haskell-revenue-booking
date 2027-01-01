@@ -29,7 +29,7 @@ data SampleError
   = YearNotOpen Year Year
   | TooManyOrFew Int
   | -- | The least for each invoice, on average.
-    SalesTooLow Money
+    NetTotalTooLow Money
   | NotPossible InvoiceError
   deriving stock (Eq, Show)
 
@@ -37,10 +37,10 @@ data SampleError
 maxInvoices :: Int
 maxInvoices = 500
 
--- | The least sales for each invoice, on average. The smallest invoice gets at least a
+-- | The least net total for each invoice, on average. The smallest invoice gets at least a
 -- fifth of the average (see the weights in 'inventInvoices'), which is then still 1.00.
-minSalesPerInvoice :: Money
-minSalesPerInvoice = Money 500
+minNetTotalPerInvoice :: Money
+minNetTotalPerInvoice = Money 500
 
 -- | The histories of a year's invoices, in order of invoice number. Nothing in them
 -- is dated after today, or recorded later than now. The numbers continue after those
@@ -85,4 +85,4 @@ checkPlan :: Year -> Year -> SampleYear -> Either SampleError ()
 checkPlan firstYear lastYear plan = do
   when (plan.year < firstYear || plan.year > lastYear) $ Left (YearNotOpen firstYear lastYear)
   when (plan.invoices < 1 || plan.invoices > maxInvoices) $ Left (TooManyOrFew maxInvoices)
-  when (plan.sales < foldMap (const minSalesPerInvoice) [1 .. plan.invoices]) $ Left (SalesTooLow minSalesPerInvoice)
+  when (plan.netTotal < foldMap (const minNetTotalPerInvoice) [1 .. plan.invoices]) $ Left (NetTotalTooLow minNetTotalPerInvoice)

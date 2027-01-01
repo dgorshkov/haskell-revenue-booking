@@ -40,16 +40,16 @@ function YearForm({ id, startedIn }: Props) {
   const last = thisYear();
   const [year, setYear] = useState(String(last));
   const [business, setBusiness] = useState<string>("Projects");
-  const [sales, setSales] = useState("1,000,000");
+  const [netTotal, setNetTotal] = useState("1,000,000");
   const [invoices, setInvoices] = useState("50");
   const [generate, result] = useAddSampleYearMutation();
 
   const submit = () => {
-    const money = parseMoney(sales);
+    const money = parseMoney(netTotal);
     if (money === undefined) return;
     const seed = Math.floor(Math.random() * 1_000_000);
-    const plan = { year: Number(year), business: business as Business, sales: money, invoices: Number(invoices), seed };
-    return generate({ company: id, body: { on: today(), plan } });
+    const plan = { year: Number(year), business: business as Business, netTotal: money, invoices: Number(invoices), seed };
+    return generate({ companyId: id, body: { on: today(), plan } });
   };
 
   return (
@@ -57,7 +57,7 @@ function YearForm({ id, startedIn }: Props) {
       <Fields>
         <Choice first label="Year to fill" options={Array.from({ length: last - startedIn + 1 }, (_, index) => String(last - index))} value={year} change={setYear} />
         <Choice label="Kind of business" options={Object.entries(businesses).map(([value, label]) => ({ value, label }))} value={business} change={setBusiness} />
-        <MoneyField label="Sales in the year" value={sales} change={setSales} />
+        <MoneyField label="Net total of the invoices" value={netTotal} change={setNetTotal} />
         <CountField label="Number of invoices" min={1} value={invoices} change={setInvoices} />
       </Fields>
       {result.data && (

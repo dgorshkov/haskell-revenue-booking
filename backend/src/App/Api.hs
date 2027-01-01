@@ -3,9 +3,9 @@
 -- | The HTTP API: what can be asked, and what is sent and received.
 module App.Api
   ( Api (..)
-  , CompanyEntry (..)
+  , CompanyDetail (..)
   , CreateInvoiceRequest (..)
-  , SaveDraftRequest (..)
+  , SaveContentRequest (..)
   , IssueRequest (..)
   , DiscardEditRequest (..)
   , RecordPaymentRequest (..)
@@ -13,13 +13,13 @@ module App.Api
   , CreditNoteRequest (..)
   , VoidRequest (..)
   , SampleYearResult (..)
-  , InvoiceEntry (..)
+  , InvoiceListItem (..)
   , InvoiceDetail (..)
   ) where
 
 import App.StorableJson (StorableJson)
 import App.Store (CompanyId)
-import Booking.Activity (Activity, CreditNoteEntry, PaymentEntry)
+import Booking.Activity (Activity, DatedCreditNote, DatedPayment)
 import Booking.Company
 import Booking.Invoice
 import Booking.Invoice.Action (Action)
@@ -40,9 +40,9 @@ import GHC.Generics (Generic)
 import Servant hiding (Summary)
 
 data Api mode = Api
-  { companies :: mode :- "companies" :> Get '[JSON] [CompanyEntry]
-  , createCompany :: mode :- "companies" :> ReqBody '[StorableJson] Company :> PostCreated '[JSON] CompanyEntry
-  , invoices :: mode :- "companies" :> Capture "company" CompanyId :> "invoices" :> Get '[JSON] [InvoiceEntry]
+  { companies :: mode :- "companies" :> Get '[JSON] [CompanyDetail]
+  , createCompany :: mode :- "companies" :> ReqBody '[StorableJson] Company :> PostCreated '[JSON] CompanyDetail
+  , invoices :: mode :- "companies" :> Capture "company" CompanyId :> "invoices" :> Get '[JSON] [InvoiceListItem]
   , createInvoice ::
       mode
         :- "companies"
@@ -74,7 +74,7 @@ data Api mode = Api
           :> QueryParam "asIfAlways" Basis
           :> Get '[JSON] [YearOverview]
   , invoice :: mode :- "invoices" :> Capture "invoice" InvoiceId :> Get '[JSON] InvoiceDetail
-  , saveDraft :: mode :- ChangeInvoice "draft" SaveDraftRequest Put
+  , saveContent :: mode :- ChangeInvoice "content" SaveContentRequest Put
   , issue :: mode :- ChangeInvoice "issue" IssueRequest Post
   , discard :: mode :- ChangeInvoice "discard" DiscardEditRequest Post
   , pay :: mode :- ChangeInvoice "payments" RecordPaymentRequest PostCreated
@@ -95,14 +95,14 @@ data Api mode = Api
 type ChangeInvoice path body verb =
   "invoices" :> Capture "invoice" InvoiceId :> path :> ReqBody '[StorableJson] body :> verb '[JSON] InvoiceDetail
 
-data CompanyEntry = CompanyEntry
+data CompanyDetail = CompanyDetail
   { id :: CompanyId
   , company :: Company
   , currency :: Text
   -- ^ Of all its amounts.
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain CompanyEntry
+  deriving (ToJSON) via Plain CompanyDetail
 
 -- | The client makes up the id of the request. When no answer arrives, it can send
 -- the same request again without adding a second invoice.
@@ -113,10 +113,10 @@ data CreateInvoiceRequest = CreateInvoiceRequest {requestId :: UUID, on :: Day, 
 -- Changes to an invoice. Each one names the version it is based on, and is refused
 -- when somebody else has changed the invoice since.
 
--- | The draft itself, or an edit to an invoice that the customer already has.
-data SaveDraftRequest = SaveDraftRequest {version :: Int, on :: Day, content :: InvoiceContent}
+-- | The new content of a draft, or an edit to an invoice that the customer already has.
+data SaveContentRequest = SaveContentRequest {version :: Int, on :: Day, content :: InvoiceContent}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain SaveDraftRequest
+  deriving (FromJSON) via Plain SaveContentRequest
 
 -- | Issue the draft, or reissue with the pending edit.
 data IssueRequest = IssueRequest {version :: Int, on :: Day}
@@ -140,13 +140,13 @@ data VoidRequest = VoidRequest {version :: Int, on :: Day, reason :: Text}
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain VoidRequest
 
-data InvoiceEntry = InvoiceEntry {id :: InvoiceId, summary :: Summary}
+data InvoiceListItem = InvoiceListItem {id :: InvoiceId, summary :: Summary}
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain InvoiceEntry
+  deriving (ToJSON) via Plain InvoiceListItem
 
 data InvoiceDetail = InvoiceDetail
   { id :: InvoiceId
-  , company :: CompanyId
+  , companyId :: CompanyId
   , version :: Int
   , summary :: Summary
   , content :: InvoiceContent
@@ -154,8 +154,8 @@ data InvoiceDetail = InvoiceDetail
   , pendingEdit :: Maybe InvoiceContent
   , taxes :: [LineTaxes]
   -- ^ For each line item, in the same order.
-  , payments :: [PaymentEntry]
-  , creditNotes :: [CreditNoteEntry]
+  , payments :: [DatedPayment]
+  , creditNotes :: [DatedCreditNote]
   , activity :: [Activity]
   , actions :: [Action]
   -- ^ What can be done with the invoice now.

@@ -12,31 +12,31 @@ import { SalesTaxRules } from "./SalesTaxRules";
 
 export function RulesPage({ id, year }: { id: CompanyId; year: number }) {
   const companies = useCompaniesQuery();
-  const company = companies.data?.find((entry) => entry.id === id)?.company;
+  const company = companies.data?.find((detail) => detail.id === id)?.company;
   useTitle(`Rules ${year}`, company?.name);
   return (
     <>
       <Heading title={`Rules for ${year}`} />
       {companies.error && <Trouble error={companies.error} retry={companies.refetch} />}
       {companies.data && !company && <p>There is no such company.</p>}
-      {company && <Rules jurisdiction={company.jurisdiction} company={id} year={year} />}
+      {company && <Rules jurisdiction={company.jurisdiction} companyId={id} year={year} />}
     </>
   );
 }
 
-function Rules({ jurisdiction, company, year }: { jurisdiction: Jurisdiction; company: CompanyId; year: number }) {
+function Rules({ jurisdiction, companyId, year }: { jurisdiction: Jurisdiction; companyId: CompanyId; year: number }) {
   const { data: sets, error, refetch } = useRulesQuery(jurisdiction);
   if (error) return <Trouble error={error} retry={refetch} />;
   if (!sets) return <Loading />;
   const rules = sets.find((set) => set.year === year);
   return (
     <Stack>
-      <YearLinks years={sets.map((set) => set.year)} chosen={year} pageOf={(chosen) => `/companies/${company}/rules/${chosen}`} />
+      <YearLinks years={sets.map((set) => set.year)} chosen={year} pageOf={(chosen) => `/companies/${companyId}/rules/${chosen}`} />
       {rules ? (
         <>
           <RuleChanges jurisdiction={jurisdiction} year={year} />
           <Income rules={rules.income} />
-          <SalesTaxRules key={`${company} ${year}`} company={company} year={year} />
+          <SalesTaxRules key={`${companyId} ${year}`} companyId={companyId} year={year} />
         </>
       ) : (
         <p>There are no rules for {year}.</p>

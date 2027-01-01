@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavigationType, Outlet, useLocation, useMatch, useNavigate, useNavigationType } from "react-router";
 import { invoicesOf, newInvoiceOf, revenueOf, rulesOf, samePageOf, wholeNumber } from "./address";
 import { useCompaniesQuery, useInvoiceQuery } from "./api/api";
-import type { CompanyEntry, CompanyId } from "./api/types";
+import type { CompanyDetail, CompanyId } from "./api/types";
 import classes from "./Shell.module.css";
 
 /** What is around every page: the sidebar, and the bar above. */
@@ -51,14 +51,14 @@ export function Shell() {
 }
 
 /** An invoice names its company only once it has loaded, so until then the one before it stays. */
-function useCompanyHere(): CompanyEntry | undefined {
+function useCompanyHere(): CompanyDetail | undefined {
   const inAddress = wholeNumber(useMatch("/companies/:company/*")?.params.company);
   const invoice = wholeNumber(useMatch("/invoices/:invoice")?.params.invoice);
   const { currentData } = useInvoiceQuery(invoice ?? 0, { skip: invoice === undefined });
-  const here = inAddress ?? currentData?.company;
+  const here = inAddress ?? currentData?.companyId;
   const [last, setLast] = useState(here);
   if (here !== undefined && here !== last) setLast(here);
-  return useCompaniesQuery().data?.find((entry) => entry.id === (here ?? last));
+  return useCompaniesQuery().data?.find((detail) => detail.id === (here ?? last));
 }
 
 /** Another page starts at its top. Another year of the same page does not, and going back is up to the browser. */
@@ -75,7 +75,7 @@ function useTopOfPage() {
 
 const countries = new Intl.DisplayNames("en", { type: "region" });
 
-function CompanyMenu({ chosen, onChoose }: { chosen: CompanyEntry | undefined; onChoose: () => void }) {
+function CompanyMenu({ chosen, onChoose }: { chosen: CompanyDetail | undefined; onChoose: () => void }) {
   const companies = useCompaniesQuery().data;
   const location = useLocation();
   if (!companies) return <div className={classes.choice} />;
@@ -91,21 +91,21 @@ function CompanyMenu({ chosen, onChoose }: { chosen: CompanyEntry | undefined; o
         </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
-        {companies.map((entry) => (
+        {companies.map((detail) => (
           <Menu.Item
-            key={entry.id}
+            key={detail.id}
             component={Link}
-            to={samePageOf(entry, location)}
+            to={samePageOf(detail, location)}
             onClick={onChoose}
-            aria-current={entry.id === chosen?.id ? "true" : undefined}
+            aria-current={detail.id === chosen?.id ? "true" : undefined}
             className={classes.option}
-            leftSection={<Avatar name={entry.company.name} color="gray.8" variant="filled" size={32} radius="sm" aria-hidden />}
+            leftSection={<Avatar name={detail.company.name} color="gray.8" variant="filled" size={32} radius="sm" aria-hidden />}
           >
             <Group justify="space-between" gap="xs" wrap="nowrap">
-              <span>{entry.company.name}</span>
-              <Text component="span" size="xs" c="dimmed">{countries.of(entry.company.jurisdiction)}</Text>
+              <span>{detail.company.name}</span>
+              <Text component="span" size="xs" c="dimmed">{countries.of(detail.company.jurisdiction)}</Text>
             </Group>
-            <Text component="span" display="block" size="xs" c="dimmed">{entry.company.about}</Text>
+            <Text component="span" display="block" size="xs" c="dimmed">{detail.company.about}</Text>
           </Menu.Item>
         ))}
       </Menu.Dropdown>
@@ -113,7 +113,7 @@ function CompanyMenu({ chosen, onChoose }: { chosen: CompanyEntry | undefined; o
   );
 }
 
-function Pages({ chosen, onChoose }: { chosen: CompanyEntry; onChoose: () => void }) {
+function Pages({ chosen, onChoose }: { chosen: CompanyDetail; onChoose: () => void }) {
   const { pathname } = useLocation();
   const pages = [
     { name: "Revenue", to: revenueOf(chosen), here: pathname.includes("/revenue"), Icon: IconReportMoney },

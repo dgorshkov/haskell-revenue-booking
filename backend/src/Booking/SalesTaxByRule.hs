@@ -28,7 +28,7 @@ data SalesTaxByRule = SalesTaxByRule
 
 -- | One line item of an invoice, with the tax that the rule put on it.
 data TaxedLineItem = TaxedLineItem
-  { invoice :: InvoiceId
+  { invoiceId :: InvoiceId
   , number :: InvoiceNumber
   , customer :: Text
   , decidedOn :: Day
@@ -57,7 +57,7 @@ salesTaxByRule rules invoices = map forRule rules.salesTax
 
   taxedLineItem invoiceId invoice lineItem tax =
     TaxedLineItem
-      { invoice = invoiceId
+      { invoiceId
       , number = invoice.number
       , customer = invoice.content.customer.name
       , decidedOn = tax.decidedOn
