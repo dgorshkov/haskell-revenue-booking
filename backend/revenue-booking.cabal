@@ -33,10 +33,15 @@ library
   hs-source-dirs:  src
   exposed-modules:
     App.Api
+    App.Demo
+    App.Env
     App.Problem
     App.Refusals
+    App.Server
     App.StorableJson
     App.Store
+    App.Today
+    App.Transaction
     Booking.Activity
     Booking.Books
     Booking.Calendar

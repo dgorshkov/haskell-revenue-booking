@@ -8,6 +8,7 @@ module App.Problem
   , fromInvoice
   , fromCompany
   , fromReport
+  , fromHistory
   , fromSample
   , fromRules
   ) where
@@ -117,8 +118,11 @@ fromReport = \case
   RulesProblem e -> fromRules e
   BeforeTheFirstYear year -> problem Refused ("The company's books start in " <> number year <> ".")
   NotStartedYet year -> problem Refused (number year <> " had not started yet on that day.")
-  BrokenHistory (InvoiceId i) e ->
-    problem Broken ("The stored history of invoice " <> number i <> " cannot be read: " <> number e <> ".")
+  BrokenHistory invoice e -> fromHistory invoice e
+
+fromHistory :: InvoiceId -> ReplayError -> Problem
+fromHistory (InvoiceId i) e =
+  problem Broken ("The stored history of invoice " <> number i <> " cannot be read: " <> number e <> ".")
 
 fromRules :: RuleError -> Problem
 fromRules = \case

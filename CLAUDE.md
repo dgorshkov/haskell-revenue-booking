@@ -41,9 +41,9 @@ Everything together: `docker compose up` (port 3000), `nix flake check` (all tes
 
 ## Architecture
 
-`backend/src/Booking` is the accounting, as pure functions. Only `RuleFiles.hs` reads from disk, and nothing there uses the database or the clock. `backend/src/App` is everything else: the Servant API, storage, and the texts of error messages (`Problem.hs`).
+`backend/src/Booking` is the accounting, as pure functions. Only `RuleFiles.hs` reads from disk, and nothing there uses the database or the clock. `backend/src/App` is everything else: the routes of the API (`Api.hs`), how they are answered (`Server.hs`), storage, and the texts of error messages (`Problem.hs`).
 
-**A change to an invoice** goes through `change` in `App/Api.hs`: lock the company's row, replay the history, compare the version (the number of events) with the one the client sent, then `decide` (`Booking/Invoice.hs`) turns the command into one event or an `InvoiceError`. Sample data goes through `decide` too.
+**A change to an invoice** goes through `change` in `App/Server.hs`: lock the company's row, replay the history, compare the version (the number of events) with the one the client sent, then `decide` (`Booking/Invoice/Decide.hs`) turns the command into one event or an `InvoiceError`. Sample data goes through `decide` too.
 
 A new invoice has no version yet, so `createInvoice` has the client name its request with a UUID instead. The same request again gets the invoice from the first time. With other contents it is a conflict, and the form (`useNewInvoice.ts`) repeats the first request before it saves what was changed.
 
@@ -58,10 +58,10 @@ A new invoice has no version yet, so `createInvoice` has the client name its req
 ## Things to know
 
 - Names follow [docs/glossary.md](docs/glossary.md): one word for each thing, in the code, the API, the pages and the docs.
-- Events are stored as JSON and can never be updated, not even by a migration: a trigger refuses it. Every old form has to stay readable, and `Plain` rejects unknown fields, so renaming or removing a field of an event breaks old data, as does adding one that is not `Maybe`. `LineTaxes` in `Invoice.hs` shows how an old form is read, and `test/stored-events.json` has one event of each kind in its stored form. Companies are ordinary rows and can be migrated, as in `db/002-prepayments.sql`.
+- Events are stored as JSON and can never be updated, not even by a migration: a trigger refuses it. Every old form has to stay readable, and `Plain` rejects unknown fields, so renaming or removing a field of an event breaks old data, as does adding one that is not `Maybe`. The events are in `Booking/Invoice/Event.hs`. `LineTaxes` in `Content.hs` next to it shows how an old form is read, and `test/stored-events.json` has one event of each kind in its stored form. Companies are ordinary rows and can be migrated, as in `db/002-prepayments.sql`.
 - Files in `backend/db` run once each, by name. Add a new one instead of changing one that exists.
 - Every event has two times: `on`, the day it applies to, and `recordedAt`, when it was entered. "As it stood on" filters by `recordedAt`.
-- The server does not know the person's day, so requests carry it (`on`). `latestToday` and `earliestToday` in `Api.hs` are for checking dates and for what nobody asked for.
+- The server does not know the person's day, so requests carry it (`on`). `latestToday` and `earliestToday` in `App/Today.hs` are for checking dates and for what nobody asked for.
 - Money is whole cents everywhere, also in JSON and rule files (`3300000000` is $33M). `Money` has no `Num` instance on purpose: use `<>`, `minus` and `share`. Tax rates are in basis points.
 - `"CA"` is Canada as a jurisdiction and California as a region.
 - `NoFieldSelectors` and `OverloadedRecordDot` are on: write `invoice.terms`, not `terms invoice`. JSON instances come from `deriving via Plain` or `Tagged` (`Booking/Json.hs`).
