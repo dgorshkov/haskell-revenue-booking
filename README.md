@@ -1,6 +1,6 @@
 # Revenue booking
 
-This is an exercise in building a full-stack app for a finance domain. The backend is Haskell, the frontend is React, invoices are event-sourced, and Nix builds the whole thing reproducibly, up to the server image.
+This is an exercise in building a full-stack app for a finance domain. The backend is Haskell, the frontend is React, invoices are event-sourced, and Nix builds the whole thing reproducibly, up to the server image. Claude Code wrote the code, and I made the [main design decisions](#built-with-claude-code).
 
 The domain is revenue recognition: deciding which year an invoice counts in. Book the same invoices differently and a year's revenue can come out very different, and with it the profit and the tax owed for that year.
 
@@ -129,6 +129,18 @@ The frontend doesn't calculate any revenue. It even asks the API which buttons t
 [`flake.lock`](flake.lock) pins nixpkgs, which fixes the compiler, libraries, Postgres, nginx and the OS. npm packages come from `package-lock.json`. From those, the flake builds the backend and frontend, the NixOS module, and a disk image for EC2. CI runs `nix flake check` and the emulator on every pull request.
 
 Docker Compose is there so you can try the app without Nix. It's less strict: Haskell and npm packages are pinned, but the base images and system packages can change.
+
+## Built with Claude Code
+
+Claude Code wrote the code. Left to itself, it would have put invoices in a Postgres table, written the current US rules straight into the code, packed it into Docker images and stopped there, with no tests and no CI.
+
+I asked for this instead:
+
+- **Events, not invoice rows.** Corrections and late entries are normal in accounting. If you overwrite the row, you can't say what the report looked like last June.
+- **A rules file per country and year.** Limits and rates change most years, and countries disagree. With the rules in the code, every one of those changes would be a code change.
+- **A plain REST API.** The frontend works with invoices, payments and reports. It doesn't need to know that invoices are stored as events.
+- **Tests first, and CI from the start.** You can see it in the history: a commit with failing tests, then the one that makes them pass.
+- **Nix for deployment.** The server is described in code and its versions are pinned, so CI can boot it and test it. Docker Compose stayed as the easy way to try the app.
 
 ## Deploying to AWS
 
