@@ -146,15 +146,15 @@ spec book = do
         let books = either (error . show) id (keepBooks smallBook (companyThat prepay) AsTheRulesSay invoices 2027)
             changes = length [() | b <- books, isJust b.change]
             counted = mconcat ([b.amount | y <- books, (_, b) <- y.sales] <> [c.total | y <- books, Just c <- [y.change]])
-            expected = foldMap (`priceAfterCredits` day 2027 12 31) invoices
+            expected = foldMap (`netAfterCreditNotes` day 2027 12 31) invoices
          in checkCoverage . cover 40 (changes > 0) "changes method" . cover 10 (changes > 1) "changes more than once" $
               counted === expected
  where
   methodIn = methodFor company
-  methodFor :: Company -> Integer -> Map Text LiveInvoice -> Either RuleError Method
+  methodFor :: Company -> Integer -> Map Text IssuedInvoice -> Either RuleError Method
   methodFor c y invoices = (.decision.method) . last <$> keepBooks book c AsTheRulesSay invoices y
   testIn = testFor company
-  testFor :: Company -> Integer -> Map Text LiveInvoice -> Maybe TestResult
+  testFor :: Company -> Integer -> Map Text IssuedInvoice -> Maybe TestResult
   testFor c y invoices = either (const Nothing) ((.decision.test) . last) (keepBooks book c AsTheRulesSay invoices y)
 
   restDue y = case rulesFor book us y of
@@ -165,7 +165,7 @@ spec book = do
   changing change = validBook [r {income = r.income {methodChange = change <$> r.income.methodChange}} | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
 
   -- Receipts in millions for 2022 and the years after it.
-  growing :: [Integer] -> Map Text LiveInvoice
+  growing :: [Integer] -> Map Text IssuedInvoice
   growing amounts = Map.fromList [("y" <> key, paidAtOnce y (millions n)) | (key, y, n) <- zip3 ["1", "2", "3", "4", "5"] [2022 ..] amounts]
 
 millions, halfMillions :: Integer -> Money
@@ -189,8 +189,8 @@ companyThat prepayments =
     }
 
 -- | Delivered, issued and paid on the same day, so every method agrees on the year.
-paidAtOnce :: Integer -> Money -> LiveInvoice
-paidAtOnce y price = i {payments = [Dated d (gross i)]}
+paidAtOnce :: Integer -> Money -> IssuedInvoice
+paidAtOnce y price = i {payments = [Dated d (grossTotal i)]}
  where
   d = day y 6 1
   i = issuedWith d (terms d price) []
@@ -212,13 +212,13 @@ data SmallLimits = SmallLimits [Money] RuleBook
 instance Show SmallLimits where
   show (SmallLimits limits _) = show limits
 
-genInvoices :: Gen (Map Int LiveInvoice)
+genInvoices :: Gen (Map Int IssuedInvoice)
 genInvoices = do
   n <- choose (1, 12)
   Map.fromList . zip [1 ..] <$> vectorOf n (settle <$> genLive `suchThat` fits)
  where
   lastDay = day 2027 12 31
-  fits i = i.terms.work.to <= lastDay && all ((<= day 2027 6 1) . (.on)) (i.payments <> i.credits)
+  fits i = i.terms.work.to <= lastDay && all (<= day 2027 6 1) (map (.on) i.payments <> map (.on) i.creditNotes)
   settle i
     | outstanding i == mempty = i
     | otherwise = i {payments = i.payments <> [Dated (day 2027 6 1) (outstanding i)]}

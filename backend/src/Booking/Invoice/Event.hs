@@ -4,9 +4,9 @@
 -- form as well. @test/stored-events.json@ has one of each.
 module Booking.Invoice.Event
   ( Event (..)
-  , IssuedAs (..)
-  , ReissuedAs (..)
-  , Recorded (..)
+  , IssueDetails (..)
+  , ReissueDetails (..)
+  , RecordedEvent (..)
   ) where
 
 import Booking.Invoice.Content
@@ -20,39 +20,39 @@ import GHC.Generics (Generic)
 data Event
   = Drafted Terms
   | Saved Terms
-  | Issued IssuedAs
+  | Issued IssueDetails
   | Edited Terms
-  | -- | The change that was waiting will not be sent.
+  | -- | The pending edit will not be issued.
     EditDiscarded
-  | Reissued ReissuedAs
+  | Reissued ReissueDetails
   | PaymentReceived Money
-  | Credited Credit
+  | Credited CreditNote
   | Voided Text
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON, FromJSON) via Tagged Event
 
-data IssuedAs = IssuedAs
+data IssueDetails = IssueDetails
   { number :: InvoiceNumber
   , terms :: Terms
   , taxes :: [LineTaxes]
   -- ^ For each line, in the same order.
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain IssuedAs
+  deriving (ToJSON, FromJSON) via Plain IssueDetails
 
-data ReissuedAs = ReissuedAs
+data ReissueDetails = ReissueDetails
   { terms :: Terms
   , taxes :: [LineTaxes]
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain ReissuedAs
+  deriving (ToJSON, FromJSON) via Plain ReissueDetails
 
 -- | An event with the day it applies to and the moment we learned of it.
 -- The two differ when something is entered late, and reports need both.
-data Recorded = Recorded
+data RecordedEvent = RecordedEvent
   { on :: Day
   , recordedAt :: UTCTime
   , event :: Event
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON, FromJSON) via Plain Recorded
+  deriving (ToJSON, FromJSON) via Plain RecordedEvent

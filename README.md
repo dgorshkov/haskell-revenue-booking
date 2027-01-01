@@ -117,9 +117,9 @@ flowchart LR
 Most of the logic is in three functions, all pure:
 
 ```haskell
-decide    :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
-replay    :: [Recorded] -> Either ReplayError Invoice
-countedBy :: Method -> LiveInvoice -> Day -> Money
+decide    :: DecisionContext -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
+replay    :: [RecordedEvent] -> Either ReplayError Invoice
+countedBy :: Method -> IssuedInvoice -> Day -> Money
 ```
 
 Every event records both the day it applies to and when it was entered. That's how "As it stood on" works: it ignores anything entered after that moment. Totals aren't stored anywhere, so they can't drift from the events, and a Postgres trigger blocks updates and deletes on the events table. If two people edit the same invoice, the slower one is told to look again.

@@ -21,7 +21,7 @@ import App.StorableJson (StorableJson)
 import App.Store (CompanyId)
 import Booking.Activity (Activity, CreditNote, Payment)
 import Booking.Company
-import Booking.Invoice
+import Booking.Invoice hiding (CreditNote)
 import Booking.Invoice.Action
 import Booking.Json
 import Booking.Money (Money)

@@ -4,7 +4,7 @@ import Booking.Books
 import Booking.Company
 import Booking.Invoice
 import Booking.Invoice.Decide
-import Booking.Invoice.Event
+import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Recognition
 import Booking.Report
 import Booking.Rules
@@ -24,7 +24,7 @@ spec book = do
         `shouldBe` Totals {sales = dollars 1000, adjustment = mempty, revenue = dollars 1000, salesTax = dollars 100}
 
     it "take the tax on a credit off again when the credit is given" $ do
-      let credited = events (day 2025 1 5) (terms (day 2025 1 5) (dollars 1000)) [(day 2026 2 1, GiveCredit (Credit (dollars 220) "late"))]
+      let credited = events (day 2025 1 5) (terms (day 2025 1 5) (dollars 1000)) [(day 2026 2 1, IssueCreditNote (CreditNote (dollars 220) "late"))]
       (reportFor agency 2025 [credited]).totals.salesTax `shouldBe` dollars 100
       (reportFor agency 2026 [credited]).totals.salesTax `shouldBe` dollars (-20)
       (reportFor agency 2026 [credited]).totals.sales `shouldBe` dollars (-200)
@@ -134,16 +134,16 @@ spec book = do
 
   amounts c = (c.before, c.here, c.remaining, c.awaiting)
 
-numbered :: [[Recorded]] -> Map InvoiceId [Recorded]
+numbered :: [[RecordedEvent]] -> Map InvoiceId [RecordedEvent]
 numbered = Map.fromList . zip (map InvoiceId [1 ..])
 
-recorded :: [(Day, Command)] -> [Recorded]
+recorded :: [(Day, Command)] -> [RecordedEvent]
 recorded = either (error . show) id . runEvents (testContext (day 2040 1 1))
 
-events :: Day -> Terms -> [(Day, Command)] -> [Recorded]
+events :: Day -> Terms -> [(Day, Command)] -> [RecordedEvent]
 events on t later = recorded ((on, SaveDraft t) : (on, Issue) : later)
 
-genHistories :: Gen (Map InvoiceId [Recorded])
+genHistories :: Gen (Map InvoiceId [RecordedEvent])
 genHistories = numbered <$> resize 6 (listOf genLife)
 
 -- | Wants cash, and may use it while it is small.

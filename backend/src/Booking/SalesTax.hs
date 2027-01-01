@@ -51,9 +51,9 @@ salesTaxFor book place issuedOn terms = traverse taxesOnLine (toList terms.lines
 
 -- | The tax charged on an invoice by day: all of it when the invoice is issued,
 -- less the tax in each credit on the day it is given.
-taxCharged :: LiveInvoice -> [(Day, Money)]
+taxCharged :: IssuedInvoice -> [(Day, Money)]
 taxCharged i = zip (i.issuedOn : creditDays) (zipWith minus totals (mempty : totals))
  where
-  creditDays = Set.toAscList (Set.fromList (map (.on) i.credits))
-  totals = tax i : map taxAfterCredits creditDays
-  taxAfterCredits d = (gross i `minus` creditedBy i d) `minus` priceAfterCredits i d
+  creditDays = Set.toAscList (Set.fromList (map (.on) i.creditNotes))
+  totals = salesTaxTotal i : map taxAfterCredits creditDays
+  taxAfterCredits d = (grossTotal i `minus` creditedThrough i d) `minus` netAfterCreditNotes i d

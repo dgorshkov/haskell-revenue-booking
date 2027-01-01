@@ -71,11 +71,11 @@ spec book = do
       rateOn (day 2025 4 1) `shouldBe` Right [[1400]]
 
     it "keeps the rate of the original invoice when it is issued again" $ do
-      let world = (testContext (day 2030 1 1)) {taxOn = salesTaxFor (bookWith rules) us}
+      let world = (testContext (day 2030 1 1)) {salesTaxOn = salesTaxFor (bookWith rules) us}
           original = invoiceIn "CA" "software" (day 2025 6 1)
           story = [(day 2025 3 31, SaveDraft original), (day 2025 3 31, Issue), (day 2025 4 10, Edit original {lines = Line "Work" software (dollars 200) :| []}), (day 2025 4 10, Reissue)]
       case run world story of
-        Right (Live i) -> tax i `shouldBe` dollars 30
+        Right (Issued i) -> salesTaxTotal i `shouldBe` dollars 30
         other -> expectationFailure (show other)
 
   describe "missing rules" $ do

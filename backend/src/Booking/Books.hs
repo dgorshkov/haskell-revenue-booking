@@ -91,7 +91,7 @@ data Policy
   deriving stock (Eq, Show)
 
 -- | Keep the books from the company's first year up to and including this one.
-keepBooks :: (Ord key) => RuleBook -> Company -> Policy -> Map key LiveInvoice -> Year -> Either RuleError [YearBooks key]
+keepBooks :: (Ord key) => RuleBook -> Company -> Policy -> Map key IssuedInvoice -> Year -> Either RuleError [YearBooks key]
 keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty mempty []
  where
   -- No invoice can be dated before this year: 'Booking.Invoice.Decide.decide' sees to that.
@@ -184,7 +184,7 @@ testReceipts rule year firstYear receipts =
 
 -- | What the new method would have counted by the end of last year, less what was
 -- counted. Without this, an invoice could be missed or counted twice.
-methodChange :: (Ord key) => MethodChangeRule -> Map key Money -> Map key LiveInvoice -> Year -> Method -> MethodChange key
+methodChange :: (Ord key) => MethodChangeRule -> Map key Money -> Map key IssuedInvoice -> Year -> Method -> MethodChange key
 methodChange rule counted invoices year method =
   MethodChange
     { total

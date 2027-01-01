@@ -8,17 +8,17 @@ module App.Store
   , findCompany
   , lockCompany
   , addInvoice
-  , findRequested
+  , findInvoiceByRequest
   , findHistory
   , companyHistories
-  , append
+  , appendEvent
   , addHistories
-  , issuedIn
+  , countIssued
   ) where
 
 import Booking.Company
 import Booking.Invoice
-import Booking.Invoice.Event (Recorded (..))
+import Booking.Invoice.Event (RecordedEvent (..))
 import Control.Exception (Exception, catch, throwIO, try)
 import Control.Monad (unless, void)
 import Data.Aeson (FromJSON, ToJSON)
@@ -82,17 +82,17 @@ addCompany db company =
 allCompanies :: Connection -> IO [(CompanyId, Company)]
 allCompanies db = do
   rows <- query_ db "select id, details from companies order by id"
-  pure [(CompanyId key, details) | (key, Aeson details) <- rows]
+  pure [(CompanyId company, details) | (company, Aeson details) <- rows]
 
 findCompany :: Connection -> CompanyId -> IO (Maybe Company)
-findCompany db (CompanyId key) = do
-  rows <- query db "select details from companies where id = ?" (Only key)
+findCompany db (CompanyId company) = do
+  rows <- query db "select details from companies where id = ?" (Only company)
   pure (listToMaybe [details | Only (Aeson details) <- rows])
 
 -- | Make other requests for this company wait until this transaction ends.
 lockCompany :: Connection -> CompanyId -> IO ()
-lockCompany db (CompanyId key) =
-  void (query db "select id from companies where id = ? for no key update" (Only key) :: IO [Only Int])
+lockCompany db (CompanyId company) =
+  void (query db "select id from companies where id = ? for no key update" (Only company) :: IO [Only Int])
 
 -- | Add an invoice without events, and remember which request it was for.
 addInvoice :: Connection -> CompanyId -> UUID -> IO InvoiceId
@@ -100,21 +100,21 @@ addInvoice db (CompanyId company) request =
   InvoiceId <$> (onlyValue =<< query db "insert into invoices (company_id, request) values (?, ?) returning id" (company, request))
 
 -- | The invoice that this request has already added.
-findRequested :: Connection -> CompanyId -> UUID -> IO (Maybe InvoiceId)
-findRequested db (CompanyId company) request = do
+findInvoiceByRequest :: Connection -> CompanyId -> UUID -> IO (Maybe InvoiceId)
+findInvoiceByRequest db (CompanyId company) request = do
   rows <- query db "select id from invoices where company_id = ? and request = ?" (company, request)
-  pure (listToMaybe [InvoiceId key | Only key <- rows])
+  pure (listToMaybe [InvoiceId invoice | Only invoice <- rows])
 
 -- | The company an invoice belongs to, and its events, oldest first.
-findHistory :: Connection -> InvoiceId -> IO (Maybe (CompanyId, [Recorded]))
-findHistory db (InvoiceId key) = do
-  owners <- query db "select company_id from invoices where id = ?" (Only key)
-  rows <- query db "select applies_on, recorded_at, event from events where invoice_id = ? order by sequence" (Only key)
+findHistory :: Connection -> InvoiceId -> IO (Maybe (CompanyId, [RecordedEvent]))
+findHistory db (InvoiceId invoice) = do
+  owners <- query db "select company_id from invoices where id = ?" (Only invoice)
+  rows <- query db "select applies_on, recorded_at, event from events where invoice_id = ? order by sequence" (Only invoice)
   pure $ case owners of
-    [Only company] -> Just (CompanyId company, [Recorded on at event | (on, at, Aeson event) <- rows])
+    [Only company] -> Just (CompanyId company, [RecordedEvent on at event | (on, at, Aeson event) <- rows])
     _ -> Nothing
 
-companyHistories :: Connection -> CompanyId -> IO (Map InvoiceId [Recorded])
+companyHistories :: Connection -> CompanyId -> IO (Map InvoiceId [RecordedEvent])
 companyHistories db (CompanyId company) = do
   rows <-
     query
@@ -123,34 +123,36 @@ companyHistories db (CompanyId company) = do
       \from events join invoices on invoices.id = invoice_id \
       \where company_id = ? order by invoice_id, sequence"
       (Only company)
-  pure $ Map.fromAscListWith (flip (<>)) [(InvoiceId key, [Recorded on at event]) | (key, on, at, Aeson event) <- rows]
+  pure $ Map.fromAscListWith (flip (<>)) [(InvoiceId invoice, [RecordedEvent on at event]) | (invoice, on, at, Aeson event) <- rows]
 
 -- | Add an event at this position in an invoice's history.
-append :: Connection -> InvoiceId -> Int -> Recorded -> IO ()
-append db (InvoiceId key) position new =
+appendEvent :: Connection -> InvoiceId -> Int -> RecordedEvent -> IO ()
+appendEvent db (InvoiceId invoice) position new =
   void $
     execute
       db
       "insert into events (invoice_id, sequence, applies_on, recorded_at, event) values (?, ?, ?, ?, ?)"
-      (key, position, new.on, new.recordedAt, Aeson new.event)
+      (invoice, position, new.on, new.recordedAt, Aeson new.event)
 
 -- | Add many new invoices with their events at once.
-addHistories :: Connection -> CompanyId -> [[Recorded]] -> IO ()
+addHistories :: Connection -> CompanyId -> [[RecordedEvent]] -> IO ()
 addHistories db (CompanyId company) histories = do
-  keys <- query db "insert into invoices (company_id) select ? from generate_series(1, ?) returning id" (company, length histories)
+  ids <- query db "insert into invoices (company_id) select ? from generate_series(1, ?) returning id" (company, length histories)
   void $
     executeMany
       db
       "insert into events (invoice_id, sequence, applies_on, recorded_at, event) values (?, ?, ?, ?, ?)"
-      [ (key :: Int, position, new.on, new.recordedAt, Aeson new.event)
-      | (Only key, history) <- zip keys histories
+      [ (invoice :: Int, position, new.on, new.recordedAt, Aeson new.event)
+      | (Only invoice, history) <- zip ids histories
       , (position, new) <- zip [1 :: Int ..] history
       ]
 
 -- | How many invoices the company has issued in this year. Events are never
 -- removed, so this is also the last invoice number used.
-issuedIn :: Connection -> CompanyId -> Year -> IO Int
-issuedIn db (CompanyId company) year =
+--
+-- The name of the event is as in @test/stored-events.json@.
+countIssued :: Connection -> CompanyId -> Year -> IO Int
+countIssued db (CompanyId company) year =
   onlyValue
     =<< query
       db

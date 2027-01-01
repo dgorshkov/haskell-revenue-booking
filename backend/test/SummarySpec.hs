@@ -1,6 +1,6 @@
 module SummarySpec (spec) where
 
-import Booking.Invoice hiding (net, tax)
+import Booking.Invoice
 import Booking.Invoice.Decide
 import Booking.Summary
 import Data.Time (Day)

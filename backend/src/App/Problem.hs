@@ -5,12 +5,12 @@ module App.Problem
   , problem
   , toServerError
   , jsonHeaders
-  , fromInvoice
-  , fromCompany
-  , fromReport
-  , fromHistory
-  , fromSample
-  , fromRules
+  , invoiceProblem
+  , companyProblem
+  , reportProblem
+  , historyProblem
+  , sampleProblem
+  , ruleProblem
   ) where
 
 import Booking.Company
@@ -66,9 +66,9 @@ toServerError p =
 jsonHeaders :: [Header]
 jsonHeaders = [("Content-Type", "application/json;charset=utf-8")]
 
-fromInvoice :: InvoiceError -> Problem
-fromInvoice = \case
-  RulesMissing e -> fromRules e
+invoiceProblem :: InvoiceError -> Problem
+invoiceProblem = \case
+  RulesMissing e -> ruleProblem e
   e -> problem Refused $ case e of
     NotADraft -> "This invoice has already been sent."
     NotIssued -> "This invoice is still a draft. Issue it first."
@@ -79,68 +79,68 @@ fromInvoice = \case
     NothingChanged -> "Nothing has changed."
     AmountNotPositive -> "Amounts have to be more than zero."
     MoreThanOutstanding left -> "Only " <> amount left <> " is left to settle on this invoice."
-    BelowWhatIsSettled settledSoFar ->
-      "The new total is below the " <> amount settledSoFar <> " that is already paid or credited."
-    AlreadySettledInPart -> "An invoice with payments or credits cannot be voided. Give a credit instead."
+    BelowPaidOrCredited soFar ->
+      "The new total is below the " <> amount soFar <> " that is already paid or credited."
+    AlreadyPaidOrCredited -> "An invoice with payments or credits cannot be voided. Give a credit instead."
     InTheFuture on -> date on <> " is in the future."
     BeforeIssueDate issued -> "The invoice was issued on " <> date issued <> ". The date cannot be earlier."
     BeforeItWasSaved saved -> "This version was saved on " <> date saved <> ". The date cannot be earlier."
-    BeforeLatestVersion issued -> "The latest version was issued on " <> date issued <> ". The date cannot be earlier."
-    BeforeTheBooksOpened year -> "The company's books start in " <> number year <> ". Dates cannot be earlier."
+    BeforeLastIssue issued -> "The latest version was issued on " <> date issued <> ". The date cannot be earlier."
+    BeforeTheBooksOpened year -> "The company's books start in " <> shown year <> ". Dates cannot be earlier."
     WorkEndsBeforeItStarts -> "The work cannot end before it starts."
     PaymentDaysNegative -> "The number of days to pay cannot be negative."
     TooFarAhead latest -> "Work and payment have to be over by " <> date latest <> "."
-    TotalTooHigh most -> "An invoice can come to at most " <> amount most <> " without tax."
+    TotalTooHigh limit -> "An invoice can come to at most " <> amount limit <> " without tax."
     CustomerMissing -> "The invoice needs a customer."
     DescriptionMissing -> "Each line needs a description."
     ReasonMissing -> "Give a reason."
-    TextTooLong most -> tooLongFor most
-    TooManyLines most -> "An invoice can have at most " <> number most <> " lines."
+    TextTooLong limit -> tooLongFor limit
+    TooManyLines limit -> "An invoice can have at most " <> shown limit <> " lines."
 
-fromCompany :: CompanyError -> Problem
-fromCompany = \case
+companyProblem :: CompanyError -> Problem
+companyProblem = \case
   NameMissing -> problem Refused "The company needs a name."
-  CompanyTextTooLong most -> problem Refused (tooLongFor most)
-  NoRulesToStartWith e -> fromRules e
+  CompanyTextTooLong limit -> problem Refused (tooLongFor limit)
+  NoRulesToStartWith e -> ruleProblem e
 
 tooLongFor :: Int -> Text
-tooLongFor most = "A text can have at most " <> number most <> " characters."
+tooLongFor limit = "A text can have at most " <> shown limit <> " characters."
 
-fromSample :: SampleError -> Problem
-fromSample = \case
-  YearNotOpen from to -> problem Refused ("Choose a year from " <> number from <> " to " <> number to <> ".")
-  TooManyOrFew most -> problem Refused ("Choose between 1 and " <> number most <> " invoices.")
-  SalesTooLow least -> problem Refused ("Sales have to be at least " <> amount least <> " for each invoice.")
-  NotPossible e -> fromInvoice e
+sampleProblem :: SampleError -> Problem
+sampleProblem = \case
+  YearNotOpen from to -> problem Refused ("Choose a year from " <> shown from <> " to " <> shown to <> ".")
+  TooManyOrFew limit -> problem Refused ("Choose between 1 and " <> shown limit <> " invoices.")
+  SalesTooLow limit -> problem Refused ("Sales have to be at least " <> amount limit <> " for each invoice.")
+  NotPossible e -> invoiceProblem e
 
-fromReport :: ReportError -> Problem
-fromReport = \case
-  RulesProblem e -> fromRules e
-  BeforeTheFirstYear year -> problem Refused ("The company's books start in " <> number year <> ".")
-  NotStartedYet year -> problem Refused (number year <> " had not started yet on that day.")
-  BrokenHistory invoice e -> fromHistory invoice e
+reportProblem :: ReportError -> Problem
+reportProblem = \case
+  RulesProblem e -> ruleProblem e
+  BeforeTheFirstYear year -> problem Refused ("The company's books start in " <> shown year <> ".")
+  NotStartedYet year -> problem Refused (shown year <> " had not started yet on that day.")
+  BrokenHistory invoice e -> historyProblem invoice e
 
-fromHistory :: InvoiceId -> ReplayError -> Problem
-fromHistory (InvoiceId i) e =
-  problem Broken ("The stored history of invoice " <> number i <> " cannot be read: " <> number e <> ".")
+historyProblem :: InvoiceId -> ReplayError -> Problem
+historyProblem (InvoiceId i) e =
+  problem Broken ("The stored history of invoice " <> shown i <> " cannot be read: " <> shown e <> ".")
 
-fromRules :: RuleError -> Problem
-fromRules = \case
-  NoRulesFor (Jurisdiction place) year -> problem Refused ("There are no rules for " <> place <> " in " <> number year <> ".")
+ruleProblem :: RuleError -> Problem
+ruleProblem = \case
+  NoRulesFor (Jurisdiction place) year -> problem Refused ("There are no rules for " <> place <> " in " <> shown year <> ".")
   NoSalesTaxRule (Region place) (Category category) year ->
-    problem Refused ("There is no sales tax rule for " <> category <> " in " <> place <> " in " <> number year <> ".")
+    problem Refused ("There is no sales tax rule for " <> category <> " in " <> place <> " in " <> shown year <> ".")
   NoMethodChangeRule (Jurisdiction place) year ->
-    problem Broken ("The rules for " <> place <> " in " <> number year <> " do not say what happens when a company changes its method.")
+    problem Broken ("The rules for " <> place <> " in " <> shown year <> " do not say what happens when a company changes its method.")
 
-number :: (Show a) => a -> Text
-number = Text.pack . show
+shown :: (Show a) => a -> Text
+shown = Text.pack . show
 
 date :: Day -> Text
-date = number
+date = shown
 
 -- | Written like 1,234.50.
 amount :: Money -> Text
-amount (Money c) = sign <> thousands (number whole) <> "." <> Text.justifyRight 2 '0' (number part)
+amount (Money c) = sign <> thousands (shown whole) <> "." <> Text.justifyRight 2 '0' (shown part)
  where
   (whole, part) = abs c `divMod` 100
   sign = if c < 0 then "-" else ""

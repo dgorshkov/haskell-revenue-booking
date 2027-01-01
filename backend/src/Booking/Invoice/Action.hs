@@ -19,9 +19,9 @@ data Action = ChangeTerms | SendInvoice | DropChange | TakePayment | CreditCusto
 possibleActions :: Invoice -> [Action]
 possibleActions = \case
   Draft _ -> [ChangeTerms, SendInvoice]
-  Live invoice ->
+  Issued invoice ->
     [ChangeTerms]
       <> (if isJust invoice.pendingEdit then [SendInvoice, DropChange] else [])
       <> (if outstanding invoice > mempty then [TakePayment, CreditCustomer] else [])
-      <> [CancelInvoice | settled invoice == mempty]
+      <> [CancelInvoice | paidOrCredited invoice == mempty]
   Void _ -> []

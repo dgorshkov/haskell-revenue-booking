@@ -4,7 +4,7 @@
 module App.Transaction
   ( Stops (..)
   , orProblem
-  , found
+  , orNotFound
   , onDatabase
   , inTransaction
   , lockedCompany
@@ -35,8 +35,8 @@ instance Stops (ExceptT Problem IO) where
 orProblem :: (Stops m) => (e -> Problem) -> Either e a -> m a
 orProblem explain = either (stop . explain) pure
 
-found :: (Stops m) => Text -> IO (Maybe a) -> m a
-found what look = liftIO look >>= maybe (stop (problem NotFound ("There is no such " <> what <> "."))) pure
+orNotFound :: (Stops m) => Text -> IO (Maybe a) -> m a
+orNotFound what look = liftIO look >>= maybe (stop (problem NotFound ("There is no such " <> what <> "."))) pure
 
 onDatabase :: Env -> (Connection -> IO a) -> Handler a
 onDatabase env = liftIO . withDatabase env.pool
@@ -50,7 +50,7 @@ inTransaction env action = do
 
 -- | A company that nobody else can change until the transaction ends.
 lockedCompany :: Connection -> CompanyId -> ExceptT Problem IO Company
-lockedCompany db key = lift (lockCompany db key) *> found "company" (findCompany db key)
+lockedCompany db companyId = lift (lockCompany db companyId) *> orNotFound "company" (findCompany db companyId)
 
 newtype Stopped = Stopped Problem
   deriving stock (Show)

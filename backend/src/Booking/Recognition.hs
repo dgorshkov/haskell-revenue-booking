@@ -51,17 +51,17 @@ data Cause = PaymentArrived | PaymentFellDue | WorkDone | DeferralEnded | Credit
   deriving (ToJSON) via Plain Cause
 
 -- | How much of the price counts as income by the end of this day.
-countedBy :: Method -> LiveInvoice -> Day -> Money
+countedBy :: Method -> IssuedInvoice -> Day -> Money
 countedBy method i d = case method of
   Cash
     -- Settled in full, all that is left counts. The share below can be a cent off when
     -- a credit splits at exactly half a cent, because both parts are rounded up.
-    | paidBy i d == gross i `minus` creditedBy i d -> priceAfterCredits i d
-    | otherwise -> share (paidBy i d `ratioOf` gross i) (net i)
-  Accrual timing -> share (accruedShare timing i d) (priceAfterCredits i d)
+    | paidThrough i d == grossTotal i `minus` creditedThrough i d -> netAfterCreditNotes i d
+    | otherwise -> share (paidThrough i d `ratioOf` grossTotal i) (netTotal i)
+  Accrual timing -> share (accruedShare timing i d) (netAfterCreditNotes i d)
 
 -- | Every day on which income is booked, in order.
-bookings :: Method -> LiveInvoice -> [Booking]
+bookings :: Method -> IssuedInvoice -> [Booking]
 bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Nothing : map Just days) days))
  where
   days = Set.toAscList (Set.fromList (decisiveDays method i))
@@ -75,7 +75,7 @@ bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Noth
    where
     reached = countedBy method (withoutLaterCredits before) d
 
-  withoutLaterCredits before = i {credits = [c | c <- i.credits, Just c.on <= before]}
+  withoutLaterCredits before = i {creditNotes = [c | c <- i.creditNotes, Just c.on <= before]}
 
   causeOn d = case method of
     Cash -> PaymentArrived
@@ -86,19 +86,19 @@ bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Noth
       | otherwise -> PaymentArrived
 
 -- | The days on which the counted amount can change.
-decisiveDays :: Method -> LiveInvoice -> [Day]
-decisiveDays method i = map (.on) i.payments <> map (.on) i.credits <> accrualDays
+decisiveDays :: Method -> IssuedInvoice -> [Day]
+decisiveDays method i = map (.on) i.payments <> map (.on) i.creditNotes <> accrualDays
  where
   accrualDays = case method of
     Cash -> []
     Accrual timing -> earningDays i.terms.work <> case timing.deferral of
       NoDeferral -> dueDays timing
-      UntilEndOfNextYear -> [yearEnd (yearOf d + 1) | d <- dueDays timing <> map (.on) i.payments <> map (.on) i.credits]
+      UntilEndOfNextYear -> [yearEnd (yearOf d + 1) | d <- dueDays timing <> map (.on) i.payments <> map (.on) i.creditNotes]
       UntilEarned -> []
   dueDays timing = [dueDate i | timing.dueCountsAsReceived]
 
 -- | Under accrual: the share of the price that counts by the end of this day.
-accruedShare :: Timing -> LiveInvoice -> Day -> Rational
+accruedShare :: Timing -> IssuedInvoice -> Day -> Rational
 accruedShare timing i d = case timing.deferral of
   NoDeferral -> max (earnedShare i d) (receivedShare timing i d)
   -- What was received by the end of a year has to be counted by the end of the
@@ -110,14 +110,14 @@ accruedShare timing i d = case timing.deferral of
 
 -- | The share of the price received by the end of this day. Under some rules,
 -- money that is due counts as received: the right to it is fixed.
-receivedShare :: Timing -> LiveInvoice -> Day -> Rational
+receivedShare :: Timing -> IssuedInvoice -> Day -> Rational
 receivedShare timing i d
   | timing.dueCountsAsReceived && dueDate i <= d = 1
-  | otherwise = paidBy i d `ratioOf` (gross i `minus` creditedBy i d)
+  | otherwise = paidThrough i d `ratioOf` (grossTotal i `minus` creditedThrough i d)
 
 -- | The share of the work done by the end of this day. Work over a period is
 -- spread evenly by day, and counted at the end of each month.
-earnedShare :: LiveInvoice -> Day -> Rational
+earnedShare :: IssuedInvoice -> Day -> Rational
 earnedShare i d
   | d >= work.to = 1
   | monthsDone < work.from = 0

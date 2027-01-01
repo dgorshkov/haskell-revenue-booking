@@ -3,7 +3,8 @@ module InvoiceSpec (spec) where
 import Booking.Invoice
 import Booking.Invoice.Action
 import Booking.Invoice.Decide
-import Booking.Invoice.Event
+import Booking.Invoice.Event (RecordedEvent (..))
+import Booking.Invoice.Event qualified as Event
 import Booking.Json ()
 import Booking.Money
 import Booking.Rules
@@ -34,7 +35,7 @@ spec = do
   describe "issuing" $ do
     it "fixes the number, the date and the tax" $
       fmap summary (history [saveDraft basic, issue])
-        `shouldBe` Right ("2025-0001", day 2025 1 1, 1, dollars 1100)
+        `shouldBe` Right ("2025-0001", day 2025 1 1, day 2025 1 1, dollars 1100)
 
     it "happens once" $
       history [saveDraft basic, issue, issue] `shouldBe` Left NotADraft
@@ -46,16 +47,16 @@ spec = do
   describe "editing an issued invoice" $ do
     it "leaves the issued version in force until it is reissued" $ do
       fmap summary (history [saveDraft basic, issue, edit bigger])
-        `shouldBe` Right ("2025-0001", day 2025 1 1, 1, dollars 1100)
+        `shouldBe` Right ("2025-0001", day 2025 1 1, day 2025 1 1, dollars 1100)
       fmap summary (history [saveDraft basic, issue, edit bigger, reissue])
-        `shouldBe` Right ("2025-0001", day 2025 1 1, 2, dollars 2200)
+        `shouldBe` Right ("2025-0001", day 2025 1 1, day 2025 1 10, dollars 2200)
 
     it "needs a pending edit before it can be reissued" $
       history [saveDraft basic, issue, reissue] `shouldBe` Left NothingToReissue
 
     it "cannot take the total below what is settled" $
       history [saveDraft bigger, issue, pay (day 2025 1 5) (dollars 1500), edit basic, reissue]
-        `shouldBe` Left (BelowWhatIsSettled (dollars 1500))
+        `shouldBe` Left (BelowPaidOrCredited (dollars 1500))
 
     it "leaves the invoice as it was when the change is thrown away" $ do
       history [saveDraft basic, issue, edit bigger, dropIt] `shouldBe` history [saveDraft basic, issue]
@@ -83,8 +84,8 @@ spec = do
   describe "the day of the latest version" $ do
     it "is the first on which the next change can be saved, or the invoice voided" $ do
       let twice = [saveDraft basic, issue, edit bigger, reissue]
-      history (twice <> [(day 2025 1 9, Edit basic)]) `shouldBe` Left (BeforeLatestVersion (day 2025 1 10))
-      history (twice <> [(day 2025 1 9, VoidInvoice "twice")]) `shouldBe` Left (BeforeLatestVersion (day 2025 1 10))
+      history (twice <> [(day 2025 1 9, Edit basic)]) `shouldBe` Left (BeforeLastIssue (day 2025 1 10))
+      history (twice <> [(day 2025 1 9, VoidInvoice "twice")]) `shouldBe` Left (BeforeLastIssue (day 2025 1 10))
       history (twice <> [(day 2025 1 10, Edit basic), reissue]) `shouldSatisfy` isRight
 
     it "does not hold back payments and credits, which are often entered late" $ do
@@ -116,7 +117,7 @@ spec = do
 
     it "is refused once something has been paid" $
       history [saveDraft basic, issue, pay (day 2025 1 5) (dollars 1), voided]
-        `shouldBe` Left AlreadySettledInPart
+        `shouldBe` Left AlreadyPaidOrCredited
 
     it "drops a change that was waiting, and does not go back before it" $ do
       history [saveDraft basic, issue, edit bigger, voided] `shouldBe` history [saveDraft basic, issue, voided]
@@ -125,7 +126,7 @@ spec = do
 
     it "needs a reason, like a credit" $ do
       history [saveDraft basic, issue, (day 2025 1 20, VoidInvoice "  ")] `shouldBe` Left ReasonMissing
-      history [saveDraft basic, issue, (day 2025 1 20, GiveCredit (Credit (dollars 1) ""))] `shouldBe` Left ReasonMissing
+      history [saveDraft basic, issue, (day 2025 1 20, IssueCreditNote (CreditNote (dollars 1) ""))] `shouldBe` Left ReasonMissing
 
   describe "possible actions" $ do
     it "are changing and sending a draft" $
@@ -176,8 +177,8 @@ spec = do
       payableIn 1000000000 `shouldBe` Left (TooFarAhead (day 2040 1 1))
 
     it "rejects a total above the limit" $ do
-      history [saveDraft (basic `priced` [mostPerInvoice])] `shouldSatisfy` isRight
-      history [saveDraft (basic `priced` [mostPerInvoice, Money 1])] `shouldBe` Left (TotalTooHigh mostPerInvoice)
+      history [saveDraft (basic `priced` [maxNetTotal])] `shouldSatisfy` isRight
+      history [saveDraft (basic `priced` [maxNetTotal, Money 1])] `shouldBe` Left (TotalTooHigh maxNetTotal)
 
     it "needs a customer and a description that are more than spaces" $ do
       history [saveDraft basic {customer = Customer " " (Region "CA")}] `shouldBe` Left CustomerMissing
@@ -202,7 +203,7 @@ spec = do
       let endless = basic {work = Work (day 2025 1 1) (day 120266 12 31)}
           ask command = decide (testContext (day 2030 1 1)) (day 2025 1 1) command
       ask Issue (Just (drafted endless)) `shouldBe` Left (TooFarAhead (day 2040 1 1))
-      ask Reissue (Just (Live (issuedWith (day 2025 1 1) basic []) {pendingEdit = Just (Dated (day 2025 1 1) endless)}))
+      ask Reissue (Just (Issued (issuedWith (day 2025 1 1) basic []) {pendingEdit = Just (Dated (day 2025 1 1) endless)}))
         `shouldBe` Left (TooFarAhead (day 2040 1 1))
 
   describe "stored events" $ do
@@ -210,12 +211,12 @@ spec = do
     -- change the code, not the file. Only a new kind of event is added to it.
     it "keep the form in which they are stored" $ do
       stored <- storedEvents
-      [(toJSON <$> (eitherDecode (encode event) :: Either String Event)) | event <- stored] `shouldBe` map Right stored
+      [(toJSON <$> (eitherDecode (encode event) :: Either String Event.Event)) | event <- stored] `shouldBe` map Right stored
 
     it "have an example of every kind" $ do
       stored <- storedEvents
       traverse (parseEither (withObject "event" (.: "type"))) stored
-        `shouldSatisfy` either (const False) ((== sort (constructors (Proxy @(Rep Event)))) . sort)
+        `shouldSatisfy` either (const False) ((== sort (constructors (Proxy @(Rep Event.Event)))) . sort)
 
     it "can still be read when they were stored with one tax per line" $ do
       let issuedTerms = terms (day 2025 11 1) (dollars 1000)
@@ -230,18 +231,18 @@ spec = do
                     ]
               ]
           oneTax = LineTax {name = "Sales tax", basisPoints = 650, amount = dollars 65, decidedOn = day 2025 11 1, citation = source}
-      eitherDecode (encode stored) `shouldBe` Right (Reissued ReissuedAs {terms = issuedTerms, taxes = [LineTaxes [oneTax]]})
+      eitherDecode (encode stored) `shouldBe` Right (Event.Reissued Event.ReissueDetails {terms = issuedTerms, taxes = [LineTaxes [oneTax]]})
 
     it "survive a round trip through JSON" $
       forAll genLife $ \events -> eitherDecode (encode events) === Right events
 
     it "are refused when they do not form a possible history" $
-      replay [Recorded (day 2025 1 1) (noon (day 2025 1 1)) (PaymentReceived (dollars 1))]
+      replay [RecordedEvent (day 2025 1 1) (noon (day 2025 1 1)) (Event.PaymentReceived (dollars 1))]
         `shouldBe` Left (ImpossibleEvent 0)
 
     it "never settle more than the total, whatever happened" $
       forAll genLife $ \events -> case replay events of
-        Right (Live i) -> counterexample (show i) (settled i <= gross i && settled i >= mempty)
+        Right (Issued i) -> counterexample (show i) (paidOrCredited i <= grossTotal i && paidOrCredited i >= mempty)
         _ -> property True
  where
   attempt action invoice = decide (testContext (day 2040 1 1)) (day 2040 1 1) (request action invoice) (Just invoice)
@@ -252,7 +253,7 @@ spec = do
     (SendInvoice, _) -> Reissue
     (DropChange, _) -> DiscardEdit
     (TakePayment, _) -> RecordPayment (Money 1)
-    (CreditCustomer, _) -> GiveCredit (Credit (Money 1) "discount")
+    (CreditCustomer, _) -> IssueCreditNote (CreditNote (Money 1) "discount")
     (CancelInvoice, _) -> VoidInvoice "mistake"
 
   drafted t = Draft (Dated (day 2025 1 1) t)
@@ -263,9 +264,9 @@ spec = do
   reissue = (day 2025 1 10, Reissue)
   voided = (day 2025 1 20, VoidInvoice "sent twice")
   pay d m = (d, RecordPayment m)
-  credit d m = (d, GiveCredit (Credit m "discount"))
+  credit d m = (d, IssueCreditNote (CreditNote m "discount"))
   history = run (testContext (day 2030 1 1))
-  noRules = (testContext (day 2030 1 1)) {taxOn = \_ _ -> Left (NoSalesTaxRule (Region "CA") software 2025)}
+  noRules = (testContext (day 2030 1 1)) {salesTaxOn = \_ _ -> Left (NoSalesTaxRule (Region "CA") software 2025)}
 
   basic = terms (day 2025 1 1) (dollars 1000)
   bigger = terms (day 2025 1 1) (dollars 2000)
@@ -275,11 +276,11 @@ spec = do
     [] -> t
 
   summary = \case
-    Live i -> let InvoiceNumber n = i.number in (n, i.issuedOn, i.revision, gross i)
-    other -> error ("expected a live invoice, got " <> show other)
+    Issued i -> let InvoiceNumber n = i.number in (n, i.issuedOn, i.lastIssuedOn, grossTotal i)
+    other -> error ("expected an issued invoice, got " <> show other)
   left = \case
-    Live i -> outstanding i
-    other -> error ("expected a live invoice, got " <> show other)
+    Issued i -> outstanding i
+    other -> error ("expected an issued invoice, got " <> show other)
   isVoid = \case
     Void _ -> True
     _ -> False

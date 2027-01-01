@@ -23,7 +23,7 @@ module Gen
 
 import Booking.Invoice
 import Booking.Invoice.Decide
-import Booking.Invoice.Event
+import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Money
 import Booking.Recognition (Timing (..))
 import Booking.Rules
@@ -90,29 +90,29 @@ terms on price =
     }
 
 -- | A world where every line is taxed at 10%.
-testContext :: Day -> Context
+testContext :: Day -> DecisionContext
 testContext now =
-  Context
+  DecisionContext
     { today = now
-    , booksOpenedIn = 2019
+    , firstYear = 2019
     , nextNumber = InvoiceNumber "2025-0001"
-    , taxOn = \on t ->
+    , salesTaxOn = \on t ->
         Right [LineTaxes [LineTax "Sales tax" 1000 (share (1 / 10) l.net) on (Citation "test" "")] | l <- NonEmpty.toList t.lines]
     }
 
 -- | Send requests to an invoice one after another and return its final state.
-run :: Context -> [(Day, Command)] -> Either InvoiceError Invoice
+run :: DecisionContext -> [(Day, Command)] -> Either InvoiceError Invoice
 run context requests = do
   events <- runEvents context requests
   either (error . show) Right (replay events)
 
-runEvents :: Context -> [(Day, Command)] -> Either InvoiceError [Recorded]
+runEvents :: DecisionContext -> [(Day, Command)] -> Either InvoiceError [RecordedEvent]
 runEvents context = go []
  where
   go done [] = Right done
   go done ((on, command) : rest) = do
     event <- decide context on command (either (const Nothing) Just (replay done))
-    go (done <> [Recorded on (noon on) event]) rest
+    go (done <> [RecordedEvent on (noon on) event]) rest
 
 genDay :: Day -> Day -> Gen Day
 genDay a b = (`addDays` a) <$> choose (0, diffDays b a)
@@ -136,7 +136,7 @@ genTerms = do
 
 -- | A random but possible life of an invoice: requests are made at random and
 -- the ones that are refused are dropped.
-genLife :: Gen [Recorded]
+genLife :: Gen [RecordedEvent]
 genLife = do
   first <- genTerms
   start <- genDay (day 2020 1 1) (day 2025 12 31)
@@ -146,15 +146,15 @@ genLife = do
       go done [] = done
       go done ((on, command) : rest) =
         case decide (testContext (day 2040 1 1)) on command (either (const Nothing) Just (replay done)) of
-          Right event -> go (done <> [Recorded on (noon on) event]) rest
+          Right event -> go (done <> [RecordedEvent on (noon on) event]) rest
           Left _ -> go done rest
   pure (go [] (zip days (SaveDraft first : Issue : requests)))
  where
   genRequest first =
     frequency
       [ (6, RecordPayment . Money <$> choose (1, 6000000))
-      , (2, RecordPayment . (`share` netTotal first) <$> elements [1 / 4, 1 / 3, 1 / 2, 1, 11 / 10])
-      , (2, GiveCredit . (`Credit` "discount") . Money <$> choose (1, 1000000))
+      , (2, RecordPayment . (`share` lineItemsTotal first) <$> elements [1 / 4, 1 / 3, 1 / 2, 1, 11 / 10])
+      , (2, IssueCreditNote . (`CreditNote` "discount") . Money <$> choose (1, 1000000))
       , (2, Edit <$> genTerms)
       , (2, pure Reissue)
       , (1, pure DiscardEdit)
@@ -162,13 +162,13 @@ genLife = do
       ]
 
 -- | A random invoice that has been issued and not voided.
-genLive :: Gen LiveInvoice
+genLive :: Gen IssuedInvoice
 genLive = (replay <$> genLife) `suchThatMap` \case
-  Right (Live i) -> Just i
+  Right (Issued i) -> Just i
   _ -> Nothing
 
 -- | An invoice issued on this day, followed by further requests. Tax is 10%.
-issuedWith :: Day -> Terms -> [(Day, Command)] -> LiveInvoice
+issuedWith :: Day -> Terms -> [(Day, Command)] -> IssuedInvoice
 issuedWith on t later = case run (testContext (day 2040 1 1)) ((on, SaveDraft t) : (on, Issue) : later) of
-  Right (Live i) -> i
+  Right (Issued i) -> i
   other -> error (show other)
