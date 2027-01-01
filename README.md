@@ -86,6 +86,34 @@ Written before the code. Besides examples, some of which come from the regulatio
 - Whatever changes of method a company goes through, every settled invoice is counted exactly once.
 - What the API offers as possible actions is what it accepts.
 
+## On a server
+
+The server is described with [NixOS](https://nixos.org): nginx, the backend as a user with few rights, and Postgres. From that one description come a module for any NixOS machine and an image for EC2. You need [Nix](https://nixos.org/download) with flakes turned on.
+
+```sh
+nix run .#emulate keep     # launch it on an emulator of AWS, and have a look around
+nix build .#ami            # the disk image for EC2
+nix flake check            # all tests, in virtual machines (Linux with KVM)
+```
+
+| | |
+|---|---|
+| [`nix/server.nix`](nix/server.nix) | The NixOS module, `services.revenue-booking` |
+| [`nix/ec2.nix`](nix/ec2.nix) | What is different on EC2: the address of the database comes from Parameter Store, and there is no way to log in |
+| [`deploy/main.tf`](deploy/main.tf) | One instance, its role and security groups, and Postgres in RDS, for OpenTofu |
+
+An instance holds no data, so an update is a new image and a new instance.
+
+What the tests show:
+
+- **The module** is tested in two virtual machines: one is the server, the other uses it over the network. The data is still there after a restart.
+- **The image** is the very file that would be uploaded. It is booted in a virtual machine with a stand-in for the metadata service of EC2, then thrown away and booted afresh with the same database.
+- **The launch** runs the files of OpenTofu against [Floci](https://github.com/floci-io/floci). It gives the instance a role that is checked, a real Postgres and a real network, but it starts a container with the same NixOS configuration, not the image. It records the security groups without enforcing them.
+
+None of this has run on AWS itself. For that, the image has to be [imported as an AMI](https://docs.aws.amazon.com/vm-import/latest/userguide/vmimport-image-import.html) first, and the site needs a certificate for HTTPS.
+
+The emulator gives its containers full rights over Docker's machine, because systemd needs them. Run it only where that is fine.
+
 ## Work on it
 
 You need GHC 9.10 and cabal, Node 22, and Postgres with its client library (`libpq-dev` on Debian).

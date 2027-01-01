@@ -1,0 +1,8 @@
+images:
+  - imageId: ami-revenue-booking
+    dockerImage: revenue-booking-ami:latest
+    name: revenue-booking
+    description: The server as a container, from `nix build .#emulated-ami`
+    architecture: x86_64
+    creationDate: "2027-01-01T00:00:00.000Z"
+    guestRuntime: systemd

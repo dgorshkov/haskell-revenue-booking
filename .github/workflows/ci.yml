@@ -87,6 +87,29 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # Also runs the tests of both halves again, with the versions that the server gets.
+  nix:
+    name: Server and EC2 image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: system-features = benchmark big-parallel kvm nixos-test
+      - run: nix flake check --print-build-logs
+
+  emulate:
+    name: Launch on an emulator of AWS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix run .#emulate
+      - if: failure()
+        run: docker compose --project-name revenue-booking-emulator logs
+
   # Compiles everything from nothing, so it runs only once a change is on main.
   start:
     name: Start with one command
