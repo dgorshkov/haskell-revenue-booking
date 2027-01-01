@@ -130,6 +130,7 @@ concat
     , ''Voiding
     , ''Business
     , ''SampleYear
+    , ''NewSampleYear
     , ''Added
     , ''InvoiceEntry
     , ''Action
@@ -172,7 +173,7 @@ main = do
       , getTypeScriptDeclarationsRecursively (Proxy @NewPayment)
       , getTypeScriptDeclarationsRecursively (Proxy @NewCredit)
       , getTypeScriptDeclarationsRecursively (Proxy @Voiding)
-      , getTypeScriptDeclarationsRecursively (Proxy @SampleYear)
+      , getTypeScriptDeclarationsRecursively (Proxy @NewSampleYear)
       , getTypeScriptDeclarationsRecursively (Proxy @Added)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceEntry)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceDetail)

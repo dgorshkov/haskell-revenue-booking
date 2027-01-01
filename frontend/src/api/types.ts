@@ -198,6 +198,11 @@ export interface INewPayment {
   amount: Money;
 }
 
+export interface INewSampleYear {
+  on: Day;
+  plan: SampleYear;
+}
+
 export interface IPayment {
   on: Day;
   amount: Money;
@@ -440,6 +445,8 @@ export type NewCredit = INewCredit;
 export type NewInvoice = INewInvoice;
 
 export type NewPayment = INewPayment;
+
+export type NewSampleYear = INewSampleYear;
 
 export type Payment = IPayment;
 
