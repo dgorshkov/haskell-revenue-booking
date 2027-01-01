@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { InvoiceDetail } from "../api/types";
 import { canadianRules2025, draft, invoice70, rules2025, unpaid } from "../test/examples";
 import { refusal } from "../test/fakeApi";
-import { address, open, section } from "../test/open";
+import { address, chooseCompany, open, section } from "../test/open";
 
 const listed = () =>
   within(screen.getByRole("table"))
@@ -42,6 +42,49 @@ describe("the list of invoices", () => {
     expect(listed()).toEqual(["2024-0001", "2023-0001"]);
     await user.type(screen.getByLabelText("Customer or number"), "x");
     expect(screen.getByText("No invoice matches.")).toBeVisible();
+  });
+
+  it("shows what is open by status, and lists it on request", async () => {
+    const { user } = open("/companies/3/invoices");
+    const unpaidOnes = await screen.findByRole("button", { name: /^Unpaid/ });
+    expect(unpaidOnes).toHaveTextContent("$53,3001 invoice");
+    expect(screen.getByRole("button", { name: /^Drafts/ })).toHaveTextContent("$50,000 + tax1 invoice");
+    expect(screen.getByRole("button", { name: /^Overdue/ })).toHaveTextContent("$0None");
+    await user.click(unpaidOnes);
+    expect(listed()).toEqual(["2025-0009"]);
+    expect(address()).toBe("/companies/3/invoices?status=Unpaid");
+    expect(unpaidOnes).toHaveAttribute("aria-pressed", "true");
+    await user.click(unpaidOnes);
+    expect(listed()).toHaveLength(5);
+    expect(address()).toBe("/companies/3/invoices");
+  });
+
+  it("counts what is open among the invoices that the other filters leave", async () => {
+    const { user } = open("/companies/3/invoices?status=Settled&text=fable");
+    expect(await screen.findByRole("button", { name: /^Unpaid/ })).toHaveTextContent("None");
+    expect(screen.getByRole("button", { name: /^Drafts/ })).toHaveTextContent("1 invoice");
+    await user.click(screen.getByRole("button", { name: /^Drafts/ }));
+    expect(listed()).toEqual(["Draft"]);
+  });
+
+  it("offers to clear the filters when nothing matches", async () => {
+    const { user } = open("/companies/3/invoices?text=nobody&year=2025");
+    await user.click(await screen.findByRole("button", { name: "Clear the filters" }));
+    expect(listed()).toHaveLength(5);
+    expect(address()).toBe("/companies/3/invoices");
+  });
+
+  it("says when there are no invoices at all", async () => {
+    open("/companies/3/invoices", { "/companies/3/invoices": [] });
+    expect(await screen.findByText("There are no invoices yet.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Clear the filters" })).not.toBeInTheDocument();
+  });
+
+  it("is there again, with its filters, on the way back from an invoice", async () => {
+    const { user } = open("/companies/3/invoices?year=2025&status=Settled");
+    await user.click(await screen.findByRole("link", { name: "2025-0004" }));
+    await user.click(await screen.findByRole("link", { name: "All invoices" }));
+    expect(address()).toBe("/companies/3/invoices?year=2025&status=Settled");
   });
 
   it("keeps every letter of a search that is typed faster than the page can follow", async () => {
@@ -91,7 +134,8 @@ describe("the list of invoices", () => {
 
   it("can generate a year of invoices", async () => {
     const { api, user } = open("/companies/3/invoices", { "POST /companies/3/sample-years": { added: 40 } });
-    await user.click(await screen.findByText("Generate a year of invoices"));
+    await user.click(await screen.findByRole("button", { name: "Generate a year" }));
+    expect(screen.getByRole("dialog", { name: "Generate a year of invoices" })).toBeVisible();
     await user.selectOptions(screen.getByLabelText("Year to fill"), "2025");
     await user.selectOptions(screen.getByLabelText("Kind of business"), "Subscriptions");
     await user.clear(screen.getByLabelText("Sales in the year"));
@@ -162,7 +206,7 @@ describe("a new invoice", () => {
     const { api, user } = open("/companies/3/invoices/new", { ...inOntario, "POST /companies/4/invoices": draft });
     await user.type(await screen.findByLabelText("Customer"), "Fable Toys");
     await user.selectOptions(screen.getByLabelText("Place"), "Washington");
-    await user.selectOptions(screen.getByLabelText("Company"), "Tamarack Software");
+    await chooseCompany(user, "Tamarack Software");
     expect(await screen.findByRole("option", { name: "Ontario" })).toBeInTheDocument();
     expect(screen.getByLabelText("Place")).toHaveDisplayValue("Ontario");
     await user.type(screen.getByLabelText("Description"), "Plan");
@@ -287,6 +331,17 @@ describe("an invoice", () => {
     await expect.poll(() => screen.queryByRole("form")).toBeNull();
     // The button may be gone once the invoice is paid, but the heading stays.
     expect(screen.getByRole("heading", { name: "Invoice 2025-0009" })).toHaveFocus();
+  });
+
+  it("opens a form at the side, and closes it with Escape", async () => {
+    const { user } = open("/invoices/71");
+    await user.click(await screen.findByRole("button", { name: "Record a payment" }));
+    const side = screen.getByRole("dialog", { name: "Record a payment" });
+    expect(side).toContainElement(screen.getByLabelText("Amount"));
+    await expect.poll(() => screen.getByLabelText("Date")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Record a payment" })).toHaveFocus();
   });
 
   it("can be credited or voided, with a reason", async () => {

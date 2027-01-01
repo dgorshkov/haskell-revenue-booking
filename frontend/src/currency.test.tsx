@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { nothingYet } from "./test/fakeApi";
-import { open } from "./test/open";
+import { chooseCompany, companyButton, open } from "./test/open";
 
 const unmarked = /(^|[^A])\$\d/;
 
@@ -12,7 +12,7 @@ it.each([
   ["rules", "/companies/4/rules/2025", "Sales tax"],
 ])("shows every amount on the %s page in Canadian dollars", async (_, path, region) => {
   open(path);
-  await screen.findByLabelText("Company");
+  await companyButton();
   if (region) await screen.findByRole("region", { name: region });
   expect((await screen.findAllByText(/CA\$\d/)).length).toBeGreaterThan(0);
   expect(document.body.textContent).not.toMatch(unmarked);
@@ -21,21 +21,21 @@ it.each([
 it("changes the currency with the company", async () => {
   const { user } = open("/companies/3/revenue/2025");
   expect(await screen.findAllByText("$175,000")).toHaveLength(1);
-  await user.selectOptions(await screen.findByLabelText("Company"), "Tamarack Software");
+  await chooseCompany(user, "Tamarack Software");
   expect(await screen.findAllByText("CA$175,000")).toHaveLength(1);
 });
 
 it.each([
-  ["revenue", "/companies/3/revenue/2025", "/companies/4/reports/2025", ".hero"],
-  ["comparison", "/companies/3/revenue/2025", "/companies/4/overview?asIfAlways=cash", ".chart"],
-  ["invoices", "/companies/3/invoices", "/companies/4/invoices", "tbody"],
-  ["sales tax", "/companies/3/rules/2025", "/companies/4/sales-tax/2025", ".tax-rule"],
+  ["revenue", "/companies/3/revenue/2025", "/companies/4/reports/2025", () => screen.queryByRole("region", { name: "Revenue in 2025" })],
+  ["comparison", "/companies/3/revenue/2025", "/companies/4/overview?asIfAlways=cash", () => screen.queryByRole("region", { name: "Cash and accrual side by side" })],
+  ["invoices", "/companies/3/invoices", "/companies/4/invoices", () => screen.queryByRole("table")],
+  ["sales tax", "/companies/3/rules/2025", "/companies/4/sales-tax/2025", () => screen.queryByRole("button", { name: /Washington, IT services/ })],
 ])("does not show the %s of the last company while the next one loads", async (_, path, slow, figures) => {
   const { user } = open(path, { [slow]: nothingYet });
-  await expect.poll(() => document.querySelector(figures)).not.toBeNull();
-  await user.selectOptions(await screen.findByLabelText("Company"), "Tamarack Software");
-  expect(document.querySelector(figures)).toBeNull();
-  expect(screen.getByLabelText("Company")).toHaveFocus();
+  await expect.poll(figures).not.toBeNull();
+  await chooseCompany(user, "Tamarack Software");
+  expect(figures()).toBeNull();
+  await expect.poll(companyButton).toHaveFocus();
 });
 
 it.each([
