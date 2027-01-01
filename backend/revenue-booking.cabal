@@ -46,6 +46,7 @@ library
     Booking.Books
     Booking.Calendar
     Booking.Company
+    Booking.CrossYear
     Booking.DemoCompanies
     Booking.Invoice
     Booking.Invoice.Action

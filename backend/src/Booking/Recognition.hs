@@ -62,29 +62,32 @@ recognizedThrough method i d = case method of
   Accrual timing -> share (recognizedShare timing i d) (netAfterCreditNotes i d)
 
 -- | Everything that is recognized, in order of date.
+--
+-- Two things can happen on one day: more of the net total is recognized, and a credit
+-- note lowers it. They are separate entries, so that each has its own reason.
 revenueEntries :: Method -> IssuedInvoice -> [RevenueEntry]
-revenueEntries method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Nothing : map Just days) days))
+revenueEntries method i = filter ((/= mempty) . (.amount)) (concat (zipWith entriesOn (Nothing : map Just days) days))
  where
   days = Set.toAscList (Set.fromList (recognitionDays method i))
 
-  -- Two things can happen on one day: more of the net total is recognized, and a
-  -- credit note lowers it. They are separate entries, so that each has its own reason.
-  step before d =
-    [ RevenueEntry d (beforeCreditNotes `minus` maybe mempty (recognizedThrough method i) before) (causeOn d)
+  entriesOn previous d =
+    [ RevenueEntry d (beforeCreditNotes `minus` soFar) (causeOn method i d)
     , RevenueEntry d (recognizedThrough method i d `minus` beforeCreditNotes) CreditGiven
     ]
    where
-    beforeCreditNotes = recognizedThrough method (ignoringNewCreditNotes before) d
+    soFar = maybe mempty (recognizedThrough method i) previous
+    -- As if no credit note had been issued since.
+    beforeCreditNotes = recognizedThrough method i {creditNotes = [c | c <- i.creditNotes, Just c.on <= previous]} d
 
-  ignoringNewCreditNotes before = i {creditNotes = [c | c <- i.creditNotes, Just c.on <= before]}
-
-  causeOn d = case method of
-    Cash -> PaymentArrived
-    Accrual timing
-      | earnedShare i d >= recognizedShare timing i d -> WorkDone
-      | timing.deferral /= NoDeferral -> DeferralEnded
-      | timing.dueCountsAsReceived && d == dueDate i -> PaymentFellDue
-      | otherwise -> PaymentArrived
+-- | Why more of an invoice is recognized on this day.
+causeOn :: Method -> IssuedInvoice -> Day -> Cause
+causeOn method i d = case method of
+  Cash -> PaymentArrived
+  Accrual timing
+    | earnedShare i d >= recognizedShare timing i d -> WorkDone
+    | timing.deferral /= NoDeferral -> DeferralEnded
+    | timing.dueCountsAsReceived && d == dueDate i -> PaymentFellDue
+    | otherwise -> PaymentArrived
 
 -- | The days on which the recognized amount can change.
 recognitionDays :: Method -> IssuedInvoice -> [Day]

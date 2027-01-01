@@ -7,8 +7,6 @@ module Booking.Report
   , Totals (..)
   , MonthTotal (..)
   , ReportLine (..)
-  , Crossing (..)
-  , Awaiting (..)
   , Switch (..)
   , ReportError (..)
   , yearlyReport
@@ -20,6 +18,7 @@ module Booking.Report
 import Booking.Books
 import Booking.Calendar
 import Booking.Company
+import Booking.CrossYear
 import Booking.Invoice
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Json
@@ -32,7 +31,7 @@ import Data.Bifunctor (first)
 import Data.List (find, inits, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (listToMaybe, mapMaybe)
+import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime (utctDay))
 import Data.Time.Calendar (Year)
@@ -77,28 +76,6 @@ data ReportLine = ReportLine
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain ReportLine
-
--- | In which years one invoice was recognized, seen from the end of this one.
-data Crossing = Crossing
-  { invoice :: InvoiceId
-  , number :: InvoiceNumber
-  , customer :: Text
-  , issuedOn :: Day
-  , price :: Money
-  , before :: Money
-  , here :: Money
-  , adjusted :: Money
-  -- ^ Settled by this year's change of method.
-  , remaining :: Money
-  , awaiting :: Maybe Awaiting
-  }
-  deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain Crossing
-
--- | What has to happen before the remaining amount counts.
-data Awaiting = AwaitingPayment | AwaitingWork
-  deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain Awaiting
 
 -- | This year uses another method than the year before.
 data Switch = Switch
@@ -163,7 +140,7 @@ yearReport invoices this earlier =
         before <- listToMaybe earlier
         Just Switch {previously = before.decision.method, total = change.adjustment, citation = change.citation}
     , instalments = this.instalments
-    , crossing = mapMaybe (uncurry crossYearInvoice) (Map.toList invoices)
+    , crossing = crossYearInvoices invoices this earlier
     }
  where
   sales = foldMap ((.amount) . snd) this.entries
@@ -181,42 +158,6 @@ yearReport invoices this earlier =
         }
     | Just i <- [Map.lookup key invoices]
     ]
-
-  recognizedHere = recognizedByInvoice this
-  adjustedHere = adjustedByInvoice this
-  recognizedBefore = Map.unionsWith (<>) (concat [[recognizedByInvoice y, adjustedByInvoice y] | y <- earlier])
-  recognizedByInvoice y = Map.fromListWith (<>) [(key, e.amount) | (key, e) <- y.entries]
-  adjustedByInvoice y = maybe Map.empty (.perInvoice) y.methodChange
-
-  crossYearInvoice key i
-    | issuedHere && here /= price = Just crossing
-    | not issuedHere && (here /= mempty || adjusted /= mempty) = Just crossing
-    | otherwise = Nothing
-   where
-    issuedHere = yearOf i.issuedOn == this.year
-    amountIn = Map.findWithDefault mempty key
-    before = amountIn recognizedBefore
-    here = amountIn recognizedHere
-    adjusted = amountIn adjustedHere
-    price = netAfterCreditNotes i (yearEnd this.year)
-    remaining = price `minus` (before <> here <> adjusted)
-    crossing =
-      Crossing
-        { invoice = key
-        , number = i.number
-        , customer = i.terms.customer.name
-        , issuedOn = i.issuedOn
-        , price
-        , before
-        , here
-        , adjusted
-        , remaining
-        , awaiting = if remaining == mempty then Nothing else Just awaited
-        }
-
-  awaited = case this.decision.method of
-    Cash -> AwaitingPayment
-    Accrual _ -> AwaitingWork
 
 -- | The events we knew of at this moment, for a report on this year.
 asItStood :: UTCTime -> Year -> Map InvoiceId [RecordedEvent] -> Either ReportError (Map InvoiceId [RecordedEvent])

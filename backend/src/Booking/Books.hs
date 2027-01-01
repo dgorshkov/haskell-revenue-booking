@@ -11,6 +11,7 @@ module Booking.Books
   , Instalment (..)
   , MethodSelection (..)
   , keepBooks
+  , recognizedByInvoice
   , prepaymentTreatmentFor
   ) where
 
@@ -30,6 +31,7 @@ import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Time.Calendar (Year)
+import Data.Traversable (mapAccumM)
 import GHC.Generics (Generic)
 
 data YearBooks key = YearBooks
@@ -90,54 +92,64 @@ data MethodSelection
     AsIfAlways Basis
   deriving stock (Eq, Show)
 
+-- | What a year has to know about the years before it.
+data CarriedForward key = CarriedForward
+  { method :: Maybe Method
+  -- ^ Of the year before. The first year has none.
+  , receipts :: Map Year Money
+  , recognized :: Map key Money
+  -- ^ For each invoice, adjustments included.
+  , scheduled :: [ScheduledInstallment]
+  -- ^ Installments of earlier adjustments that have not counted yet.
+  }
+
 -- | Keep the books from the company's first year up to and including this one.
 keepBooks :: (Ord key) => RuleBook -> Company -> MethodSelection -> Map key IssuedInvoice -> Year -> Either RuleError [YearBooks key]
-keepBooks ruleBook company selection invoices lastYear = go firstYear Nothing Map.empty mempty []
+keepBooks ruleBook company selection invoices lastYear =
+  snd <$> mapAccumM keepYear nothingYet [company.startedIn .. lastYear]
  where
-  -- No invoice can be dated before this year: 'Booking.Invoice.Decide.decide' sees to that.
-  firstYear = company.startedIn
+  -- No invoice can be dated before the first year: 'Booking.Invoice.Decide.decide' sees to that.
+  nothingYet = CarriedForward {method = Nothing, receipts = Map.empty, recognized = Map.empty, scheduled = []}
 
-  -- Receipts so far by year, what has been recognized per invoice, and the
-  -- installments of adjustments that are still to come.
-  go year previous receipts recognized scheduled
-    | year > lastYear = Right []
-    | otherwise = do
-        rules <- rulesFor ruleBook company.jurisdiction year
-        let decision = chooseMethod selection company rules firstYear receipts
-        (methodChange, earlier) <- case previous of
-          Just method | method /= decision.method -> do
-            rule <- maybe (Left (NoMethodChangeRule company.jurisdiction year)) Right rules.income.methodChange
-            let early = if decision.method == Cash then maybe id (accelerate year) rule.restDueOnReturnToCash else id
-            Right (Just (changeMethod rule recognized invoices year decision.method), early scheduled)
-          _ -> Right (Nothing, scheduled)
-        let entries = entriesIn decision.method year
-            perInvoice = maybe Map.empty (.perInvoice) methodChange
-            recognizedNow = Map.unionsWith (<>) [recognized, perInvoice, Map.fromListWith (<>) [(key, e.amount) | (key, e) <- entries]]
-            (now, later) = partition ((== year) . (.due)) (maybe [] (scheduleOf year decision.method) methodChange <> earlier)
-            books =
-              YearBooks
-                { year
-                , decision
-                , entries
-                , methodChange
-                , instalments = map (.installment) now
-                }
-        (books :) <$> go (year + 1) (Just decision.method) (Map.insert year (foldMap ((.amount) . snd) entries) receipts) recognizedNow later
+  keepYear before year = do
+    rules <- rulesFor ruleBook company.jurisdiction year
+    let decision = chooseMethod selection company rules before.receipts
+        switched = maybe False (/= decision.method) before.method
+    changeRule <- if switched then Just <$> methodChangeRule rules else Right Nothing
+    let entries = entriesIn decision.method year
+        methodChange = changeMethod before.recognized invoices year decision.method <$> changeRule
+        earlier = case changeRule >>= (.restDueOnReturnToCash) of
+          Just citation | decision.method == Cash -> accelerate year citation before.scheduled
+          _ -> before.scheduled
+        (now, later) = partition ((== year) . (.due)) (foldMap (scheduleOf year decision.method) methodChange <> earlier)
+        after =
+          CarriedForward
+            { method = Just decision.method
+            , receipts = Map.insert year (foldMap ((.amount) . snd) entries) before.receipts
+            , recognized = Map.unionsWith (<>) [before.recognized, foldMap (.perInvoice) methodChange, recognizedByInvoice entries]
+            , scheduled = later
+            }
+    Right (after, YearBooks {year, decision, entries, methodChange, instalments = map (.installment) now})
 
-  entriesIn method year = Map.findWithDefault [] year (entriesByYear method)
+  methodChangeRule rules =
+    maybe (Left (NoMethodChangeRule company.jurisdiction rules.year)) Right rules.income.methodChange
+
+  entriesIn method year = Map.findWithDefault [] year (Map.findWithDefault Map.empty method entriesByMethod)
 
   -- Worked out once per method, and only for the methods that are used.
-  entriesByYear method = Map.findWithDefault Map.empty method entriesByMethod
-  entriesByMethod = Lazy.fromList [(method, group method) | method <- everyMethod]
+  entriesByMethod = Lazy.fromList [(method, entriesByYear method) | method <- everyMethod]
   everyMethod = Cash : [Accrual Timing {dueCountsAsReceived, deferral} | dueCountsAsReceived <- [False, True], deferral <- [minBound ..]]
   -- Each entry goes to the front, because adding to the end copies the whole list.
-  group method =
+  entriesByYear method =
     fmap reverse . Map.fromListWith (<>) $
       [(yearOf e.on, [(key, e)]) | (key, i) <- Map.toList invoices, e <- revenueEntries method i]
 
+recognizedByInvoice :: (Ord key) => [(key, RevenueEntry)] -> Map key Money
+recognizedByInvoice entries = Map.fromListWith (<>) [(key, e.amount) | (key, e) <- entries]
+
 -- | Which method applies this year.
-chooseMethod :: MethodSelection -> Company -> RuleSet -> Year -> Map Year Money -> Decision
-chooseMethod selection company rules firstYear receipts = case selection of
+chooseMethod :: MethodSelection -> Company -> RuleSet -> Map Year Money -> Decision
+chooseMethod selection company rules receipts = case selection of
   AsIfAlways basis -> Decision {wanted = basis, method = methodFor basis, cashRule = Nothing, test = Nothing}
   AsTheRulesSay -> case company.wants of
     AccrualBasis -> Decision {wanted = AccrualBasis, method = methodFor AccrualBasis, cashRule = Nothing, test = Nothing}
@@ -147,7 +159,7 @@ chooseMethod selection company rules firstYear receipts = case selection of
        in case cashRule of
             Just (Always _) -> wantsCash Cash Nothing
             Just (UpTo test) ->
-              let result = testReceipts test rules.year firstYear receipts
+              let result = testReceipts test rules.year company.startedIn receipts
                in wantsCash (methodFor (if result.passed then CashBasis else AccrualBasis)) (Just result)
             _ -> wantsCash (methodFor AccrualBasis) Nothing
  where
@@ -184,8 +196,8 @@ testReceipts rule year firstYear receipts =
 
 -- | What the new method would have recognized by the end of last year, less what was
 -- recognized. Without this, an invoice could be missed or counted twice.
-changeMethod :: (Ord key) => MethodChangeRule -> Map key Money -> Map key IssuedInvoice -> Year -> Method -> MethodChange key
-changeMethod rule recognized invoices year method =
+changeMethod :: (Ord key) => Map key Money -> Map key IssuedInvoice -> Year -> Method -> MethodChangeRule -> MethodChange key
+changeMethod recognized invoices year method rule =
   MethodChange
     { adjustment
     , perInvoice
