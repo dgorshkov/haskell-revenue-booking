@@ -60,5 +60,8 @@ testers.runNixOSTest {
         machine.start()
         visitor.wait_until_succeeds(f"curl --fail --silent {api}/companies", timeout=300)
         assert companies().count("Kept") == 1, companies()
+
+    with subtest("an ordinary start has nothing to report"):
+        machine.fail("journalctl --boot --unit revenue-booking --grep NOTICE")
   '';
 }
