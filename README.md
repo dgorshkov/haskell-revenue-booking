@@ -1,8 +1,19 @@
 # Revenue booking
 
-**Which year does an invoice count in?** This demo app answers that for companies in the US and Canada, and shows why.
+An exercise in building a full-stack app for a finance domain, with real rules and sources:
 
-Take a three-year plan for $36,000, sold and paid on November 1, 2024. The same invoice gives three different answers:
+- **The domain** is revenue recognition: which year does an invoice count in, under the tax rules of the US and Canada from 2019 to 2027? [The problem](#the-problem)
+- **Event sourcing** models it. What happens to an invoice is stored as events that never change, and everything else is worked out from them. [How](#event-sourcing)
+- **Haskell and React** share the work. The accounting is pure Haskell functions behind a REST API, and the React frontend shows what they answer. [How](#haskell-for-the-domain-react-for-the-screen)
+- **Nix** makes it reproducible, from the compiler to the disk image of the server, and tests the result in virtual machines. [How](#nix-for-reproducibility)
+
+It is not a product and not tax advice. The companies, customers and invoices are made up.
+
+**Use it:** [Run it](#run-it) · [Things to try](#things-to-try) · [Work on the code](#work-on-the-code) · [The rules](docs/rules.md) · [On a server](docs/deploy.md) · [Left out](#left-out)
+
+## The problem
+
+Take a three-year plan for $36,000, sold and paid on November 1, 2024. Which year's revenue is it? That depends on the method and the country:
 
 | Counts in | 2024 | 2025 | 2026 | 2027 |
 |---|--:|--:|--:|--:|
@@ -10,11 +21,11 @@ Take a three-year plan for $36,000, sold and paid on November 1, 2024. The same 
 | Accrual, US rules | $2,005.48 | $33,994.52 | | |
 | Accrual, Canadian rules | $2,005.48 | $12,000.00 | $12,000.00 | $9,994.52 |
 
-On top of that, the rules change every year, a growing company can be forced from one method to the other, and invoices get corrected, credited and paid late. The app keeps track of all of it, sales tax included.
+A company does not simply choose. In the US, one that grows beyond a limit has to give up the cash method, and the limit changes nearly every year. At the switch, some income would be counted twice and some never, so the difference has to be worked out and spread over up to four years. Meanwhile, invoices are corrected, credited and paid late, and sales tax changes in the middle of a year.
 
-> This is a demonstration, not tax advice. The companies, customers and invoices are made up.
+That makes it a good exercise: the rules are precise, they change over time, and being off by a cent is wrong. [docs/rules.md](docs/rules.md) explains them.
 
-**Contents:** [Run it](#run-it) · [Things to try](#things-to-try) · [How revenue is decided](#how-revenue-is-decided) · [How it is built](#how-it-is-built) · [Work on the code](#work-on-the-code) · [Left out](#left-out)
+<img src="docs/revenue.png" width="640" alt="The revenue page of Quickstep Systems for 2025, the year in which it has to switch from cash to accrual">
 
 ## Run it
 
@@ -52,35 +63,6 @@ The database starts with four companies, and invoices from 2019 on.
 3. **Cross a tax date.** Issue an invoice for IT services in Washington that start on September 30, 2025, and another for October 1. Only the second is taxed.
 4. **Outgrow the cash method.** On the invoices page of Fernhill Design, generate 2024 with sales of $200M. From 2025 on, it may not use cash any more.
 
-<img src="docs/revenue.png" width="640" alt="The revenue page of Quickstep Systems for 2025, the year in which it has to switch from cash to accrual">
-
-## How revenue is decided
-
-Each year, the app first decides which method the company uses. The method then decides when each invoice counts.
-
-```mermaid
-flowchart LR
-    method{"Wants cash,<br/>and may use it<br/>this year?"}
-    cash["<b>Cash</b><br/>Counts when the<br/>money arrives"]
-    accrual{"<b>Accrual</b><br/>Paid before the<br/>work is done?"}
-    done["Counts when the<br/>work is done"]
-    us["Waits for the work,<br/>to the end of<br/>next year at most"]
-    canada["Waits for the work,<br/>however long<br/>it takes"]
-
-    method -- yes --> cash
-    method -- no --> accrual
-    accrual -- no --> done
-    accrual -- "yes, in the US" --> us
-    accrual -- "yes, in Canada" --> canada
-```
-
-- **Who may use cash:** in the US, a corporation whose average receipts over the three years before stay within a limit, $31M in 2025. In Canada, no corporation.
-- **What counts as paid:** in the US, a payment that has fallen due counts as well, even if the money has not arrived. In Canada, only money that has.
-
-When the method changes from one year to the next, some income would be counted twice and some never. The app works out the difference and books it as an adjustment, in the US over up to four years.
-
-**The rules are data, not code.** There is one file per country and year, from 2019 to 2027, and each rule names its source: [`backend/rules`](backend/rules). [docs/rules.md](docs/rules.md) describes them in words, with sales tax, weak spots, and how to add a year or a country.
-
 ## How it is built
 
 ```mermaid
@@ -99,25 +81,57 @@ flowchart LR
     rules -- "read and checked<br/>at the start" --> app
 ```
 
-- **Everything that happens to an invoice is stored as an event.** A trigger in Postgres refuses to change or delete one. The state of an invoice and every report are worked out from the events, so they cannot get out of step, and any earlier report can be shown again.
-- **The accounting needs no database and no clock.** Start reading at [`Recognition.hs`](backend/src/Booking/Recognition.hs), which answers one question: how much of this invoice has been counted by the end of a given day? Then [`Books.hs`](backend/src/Booking/Books.hs) picks the method for each year and adjusts for changes.
-- **The backend decides, the frontend shows.** The API sends the answers, the reasons, and even the list of actions that are possible on an invoice. The TypeScript types are generated from the Haskell types.
-- **Two people can work at once.** A change names the version it is based on, and is refused when somebody else was faster. Invoice numbers have no gaps.
+### Event sourcing
 
-An invoice goes through these states:
+Accounting has always worked like this: nothing in the books is erased, and a mistake is put right with another entry. So an invoice is not a row that gets updated, but a list of events: drafted, issued, paid, credited, and so on.
 
 ```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Draft
-    Draft --> Issued: issue
-    Issued --> Issued: part payment, credit, or corrected version
-    Issued --> Settled: nothing left to pay
-    Settled --> Issued: corrected to a higher price
-    Issued --> Void: only if nothing was paid or credited
+flowchart LR
+    request["<b>Command</b><br/>Record a payment"]
+    decide{"<b>decide</b><br/>Is that possible?"}
+    refused["Refused,<br/>with a reason"]
+    events[("<b>Events</b><br/>in Postgres")]
+    state["<b>Invoice</b><br/>as it is now"]
+    reports["<b>Reports</b><br/>for any year"]
+
+    request --> decide
+    decide -- no --> refused
+    decide -- "yes: a new event" --> events
+    events -- replay --> state
+    events -- "replay, then count" --> reports
+    state -- "what decide knows" --> decide
 ```
 
-A draft counts nowhere. Issuing gives the invoice its number and fixes its tax, and a corrected version works the tax out again. A void invoice keeps its number and its history, but counts nowhere.
+Three functions carry most of it, and none of them touches a database:
+
+```haskell
+decide    :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
+replay    :: [Recorded] -> Either ReplayError Invoice
+countedBy :: Method -> LiveInvoice -> Day -> Money
+```
+
+What this brings:
+
+- **Reports from the past.** Each event has two dates: the day it applies to, and the moment it was entered. Leaving out what was entered later gives any report as it stood on an earlier day.
+- **Nothing gets out of step.** No balance or total is stored, so none can be wrong. A trigger in Postgres refuses to change or delete an event.
+- **Two people can work at once.** A change names the version it is based on, and is refused when somebody else was faster.
+
+What it costs: a report reads all events of a company, and events in an old format have to stay readable forever. Only invoices are stored this way. Companies are ordinary rows.
+
+### Haskell for the domain, React for the screen
+
+- **Pure accounting.** [`backend/src/Booking`](backend/src/Booking) knows no database and no clock, and [`backend/src/App`](backend/src/App) is the thin layer around it. Start reading at [`Recognition.hs`](backend/src/Booking/Recognition.hs), which answers one question: how much of this invoice has been counted by the end of a given day? Then [`Books.hs`](backend/src/Booking/Books.hs) picks the method for each year, and [`Invoice.hs`](backend/src/Booking/Invoice.hs) has the events.
+- **Rules as data.** There is [one JSON file per country and year](backend/rules), and each rule names its source. They are checked when the backend starts.
+- **Properties, not only examples.** The tests make up random invoices and check what must always hold. Once an invoice is settled, its bookings add up to its price, to the cent, under both methods. Whatever changes of method a company goes through, every settled invoice is counted exactly once.
+- **One source of truth.** The frontend calculates no revenue. The API sends it the answers, the reasons, and even the list of actions that are possible on an invoice. Its TypeScript types are generated from the Haskell types, and CI fails when they differ.
+
+### Nix for reproducibility
+
+[`flake.lock`](flake.lock) pins one revision of nixpkgs, and with it the compiler, the libraries, Postgres, nginx and the operating system. The npm packages are pinned by `package-lock.json`. From that, [`flake.nix`](flake.nix) builds the backend, the frontend, a NixOS module, and a disk image for EC2.
+
+`nix flake check` builds all of it, runs the tests, and boots the server and the image in virtual machines. CI does the same for every pull request. [docs/deploy.md](docs/deploy.md) has the details.
+
+Docker Compose and the setup by hand are there for convenience. They pin the versions of the Haskell and npm packages, but not everything below them.
 
 ## Work on the code
 
@@ -165,12 +179,6 @@ cabal run -v0 typescript > ../frontend/src/api/types.ts
 | `DATABASE_URL` | backend | `postgres://localhost/revenue_booking` |
 | `PORT` | backend | `8080` |
 | `API_URL` | frontend, in development | `http://localhost:8080` |
-
-Besides examples, some of which come from the regulations, the tests check properties on random invoices:
-
-- Once an invoice is settled, its bookings add up to its price, to the cent, under both methods.
-- Whatever changes of method a company goes through, every settled invoice is counted exactly once.
-- What the API offers as possible actions is what it accepts.
 
 ## Left out
 

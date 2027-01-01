@@ -6,6 +6,26 @@ There is one file per country and year, from 2019 to 2027, in [`backend/rules`](
 
 ## Income
 
+Each year, the app first decides which method the company uses. The method then decides when each invoice counts.
+
+```mermaid
+flowchart LR
+    method{"Wants cash,<br/>and may use it<br/>this year?"}
+    cash["<b>Cash</b><br/>Counts when the<br/>money arrives"]
+    accrual{"<b>Accrual</b><br/>Paid before the<br/>work is done?"}
+    done["Counts when the<br/>work is done"]
+    us["Waits for the work,<br/>to the end of<br/>next year at most"]
+    canada["Waits for the work,<br/>however long<br/>it takes"]
+
+    method -- yes --> cash
+    method -- no --> accrual
+    accrual -- no --> done
+    accrual -- "yes, in the US" --> us
+    accrual -- "yes, in Canada" --> canada
+```
+
+In the US, a payment that has fallen due counts as paid here, even if the money has not arrived.
+
 | | United States | Canada |
 |---|---|---|
 | **Who may use cash** | A corporation whose average receipts over the three years before stay within a limit: $26M in 2019, $33M in 2027 | No corporation, whatever its size |
