@@ -2,11 +2,13 @@
 
 This is an exercise in building a full-stack app for a finance domain. The backend is Haskell, the frontend is React, invoices are event-sourced, and Nix builds the whole thing reproducibly, up to the server image.
 
-The domain is revenue recognition: deciding which year an invoice counts in. The rules are the real US and Canadian ones for 2019 to 2027, with links to the sources. The companies and invoices are made up, and none of this is tax advice.
+The domain is revenue recognition: deciding which year an invoice counts in. Book the same invoices differently and a year's revenue can come out very different, and with it the profit and the tax owed for that year.
+
+The rules are the real US and Canadian ones for 2019 to 2027, with links to the sources. The companies and invoices are made up, and none of this is tax advice.
 
 ## The problem
 
-Say a company sells a three-year plan for $36,000 and gets paid on November 1, 2024. Which year's revenue is that?
+Say a SaaS company sells a three-year subscription for $36,000. It starts on November 1, 2024, and the customer pays for all of it that day. Which year's revenue is that?
 
 | Counts in | 2024 | 2025 | 2026 | 2027 |
 |---|--:|--:|--:|--:|
@@ -14,7 +16,7 @@ Say a company sells a three-year plan for $36,000 and gets paid on November 1, 2
 | Accrual, US rules | $2,005.48 | $33,994.52 | | |
 | Accrual, Canadian rules | $2,005.48 | $12,000.00 | $12,000.00 | $9,994.52 |
 
-With the cash method you count money when it arrives. With accrual you count it as you do the work, and countries disagree about how long you can put off the rest. In the US it all has to be counted by the end of the following year.
+With the cash method you count money when it arrives. With accrual you count it as you provide the service, and countries disagree about how long you can put off the rest. In the US it all has to be counted by the end of the following year.
 
 Companies don't always get to pick, either. A US corporation has to stop using cash once its average receipts pass a limit, and that limit goes up most years. When it switches, some invoices would be counted twice and others never, so you have to work out the difference and spread it over up to four years. Add late payments, credits, corrected invoices and sales tax rates that change in July, and it gets interesting.
 
