@@ -22,7 +22,7 @@ Companies don't always get to pick, either. A US corporation has to stop using c
 
 The details are in [docs/rules.md](docs/rules.md).
 
-<img src="docs/revenue.png" width="640" alt="The revenue page of Quickstep Systems for 2025, the year in which it has to switch from cash to accrual">
+<img src="docs/tour.gif" width="800" alt="A walk through the app. Quickstep Systems has to switch from cash to accrual in 2025. An invoice is written, issued and partly paid, and a sales tax rule opens to the invoices it was used on.">
 
 ## Running it
 
