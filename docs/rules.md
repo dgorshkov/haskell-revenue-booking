@@ -55,7 +55,7 @@ A new country is a new folder. That works as long as its rules have the same sha
 
 The backend checks the files at startup and won't start if a file is in the wrong place, if a tax has gaps or overlaps in its dates, or if the same tax is listed twice for one place and product. If there's no file for a year, you get an error instead of a report. Quietly using the previous year's rules would give you a wrong number that looks fine.
 
-## What's left out
+## Out of scope
 
 - Income tax itself.
 - US companies with audited financial statements, which have a different prepayment rule.

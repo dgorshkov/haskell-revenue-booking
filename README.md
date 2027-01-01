@@ -163,8 +163,8 @@ tofu apply -var image=ami-…    # the id printed by the upload
 
 The emulator doesn't cover everything. It runs the same NixOS config in a container instead of booting the image (the VM test does that), and it doesn't enforce security groups. For real use you'd also need HTTPS and a login.
 
-## What's missing
+## Out of scope
 
 - There's no login. Anyone who can reach the app can use it.
 - You can't close a year. If you correct an old invoice, that year's report changes, though "As it stood on" still shows the old version.
-- It doesn't calculate income tax, and it leaves out a lot of sales tax detail. There's a list in [docs/rules.md](docs/rules.md#whats-left-out).
+- It doesn't calculate income tax, and it leaves out a lot of sales tax detail. There's a list in [docs/rules.md](docs/rules.md#out-of-scope).
