@@ -58,21 +58,7 @@ server env =
         for (Map.toList histories) $ \(invoiceId, history) -> do
           current <- currentState invoiceId history
           pure (InvoiceEntry invoiceId (summarize today current))
-    , createInvoice = \companyId new -> do
-        invoiceId <- inTransaction env $ \db -> do
-          company <- lockedCompany db companyId
-          lift (findInvoiceByRequest db companyId new.request) >>= \case
-            Just invoiceId -> do
-              (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
-              when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Event.Drafted new.terms)]) $
-                stop (problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
-              pure invoiceId
-            Nothing -> do
-              event <- decideEvent env db companyId company new.on (SaveDraft new.terms) Nothing
-              invoiceId <- lift (addInvoice db companyId new.request)
-              lift (appendEvent db invoiceId 1 event)
-              pure invoiceId
-        showInvoice env invoiceId
+    , createInvoice = createInvoice env
     , addSampleYear = \companyId new -> do
         now <- liftIO env.now
         when (new.on > latestToday now) $ stop (invoiceProblem (InTheFuture new.on))
@@ -115,6 +101,26 @@ companyEntry :: Env -> CompanyId -> Company -> Handler CompanyEntry
 companyEntry env companyId company = do
   ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction company.startedIn)
   pure CompanyEntry {id = companyId, company, currency = ruleSet.currency}
+
+-- | The same request again adds nothing, and gets the invoice from the first time.
+createInvoice :: Env -> CompanyId -> NewInvoice -> Handler InvoiceDetail
+createInvoice env companyId new = do
+  invoiceId <- inTransaction env $ \db -> do
+    company <- lockedCompany db companyId
+    lift (findInvoiceByRequest db companyId new.request) >>= maybe (add db company) (sameAsBefore db)
+  showInvoice env invoiceId
+ where
+  add db company = do
+    event <- decideEvent env db companyId company new.on (SaveDraft new.terms) Nothing
+    invoiceId <- lift (addInvoice db companyId new.request)
+    lift (appendEvent db invoiceId 1 event)
+    pure invoiceId
+
+  sameAsBefore db invoiceId = do
+    (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
+    when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Event.Drafted new.terms)]) $
+      stop (problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
+    pure invoiceId
 
 -- | Do something to an invoice. What exactly may depend on its current state.
 changeInvoice :: Env -> InvoiceId -> Int -> Day -> (Invoice -> Command) -> Handler InvoiceDetail

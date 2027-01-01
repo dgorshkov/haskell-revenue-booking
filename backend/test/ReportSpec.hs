@@ -2,6 +2,7 @@ module ReportSpec (spec) where
 
 import Booking.Books
 import Booking.Company
+import Booking.CrossYear
 import Booking.Invoice
 import Booking.Invoice.Decide
 import Booking.Invoice.Event (RecordedEvent (..))

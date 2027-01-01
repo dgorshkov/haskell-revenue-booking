@@ -11,6 +11,7 @@ import App.Store
 import Booking.Activity (Activity, CreditNote, Payment, What)
 import Booking.Books
 import Booking.Company
+import Booking.CrossYear
 import Booking.Invoice hiding (CreditNote)
 import Booking.Invoice.Action
 import Booking.Json
