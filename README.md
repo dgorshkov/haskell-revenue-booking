@@ -92,7 +92,7 @@ The server is described with [NixOS](https://nixos.org): nginx, the backend as a
 
 ```sh
 nix run .#emulate keep     # launch it on an emulator of AWS, and have a look around
-nix build .#ami            # the disk image for EC2
+nix build .#ami            # the disk image for EC2 (Linux with KVM)
 nix flake check            # all tests, in virtual machines (Linux with KVM)
 ```
 
@@ -110,7 +110,18 @@ What the tests show:
 - **The image** is the very file that would be uploaded. It is booted in a virtual machine with a stand-in for the metadata service of EC2, then thrown away and booted afresh with the same database.
 - **The launch** runs the files of OpenTofu against [Floci](https://github.com/floci-io/floci). It gives the instance a role that is checked, a real Postgres and a real network, but it starts a container with the same NixOS configuration, not the image. It records the security groups without enforcing them.
 
-None of this has run on AWS itself. For that, the image has to be [imported as an AMI](https://docs.aws.amazon.com/vm-import/latest/userguide/vmimport-image-import.html) first, and the site needs a certificate for HTTPS.
+To launch it on AWS, with [credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-configure.html) for an account, and `us-east-1` as its region:
+
+```sh
+nix build .#ami
+nix run github:NixOS/amis#upload-ami -- --ebs-direct --prefix revenue-booking- --image-info result/nix-support/image-info.json
+cd deploy
+tofu init
+tofu apply -var image=ami-…                          # the id that the upload printed
+tofu apply -var image=ami-… -var password_version=2  # later: a new password for the database
+```
+
+This has not been done yet: nothing here has run on AWS itself. The site also needs a certificate for HTTPS before anyone uses it for real.
 
 The emulator gives its containers full rights over Docker's machine, because systemd needs them. Run it only where that is fine.
 

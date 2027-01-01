@@ -4,10 +4,14 @@ testers.runNixOSTest {
   name = "revenue-booking-server";
 
   nodes = {
-    machine = {
-      imports = [ server ];
-      services.revenue-booking.enable = true;
-    };
+    machine =
+      { pkgs, ... }:
+      {
+        imports = [ server ];
+        services.revenue-booking.enable = true;
+        # A machine may have chosen its own Postgres already.
+        services.postgresql.package = pkgs.postgresql_17;
+      };
     visitor = { };
   };
 
@@ -42,6 +46,12 @@ testers.runNixOSTest {
         assert user != "root", user
         machine.succeed("systemd-analyze security --threshold=30 revenue-booking.service")
 
+    with subtest("the app comes back when Postgres does"):
+        machine.succeed("systemctl stop postgresql.service")
+        visitor.fail(f"curl --fail --silent {api}/companies")
+        machine.succeed("systemctl start postgresql.service")
+        visitor.wait_until_succeeds(f"curl --fail --silent {api}/companies", timeout=60)
+
     with subtest("the data survives a restart"):
         new = json.dumps(dict(name="Kept", about="", jurisdiction="US", kind="Corporation",
                               startedIn=2024, wants="CashBasis", prepayments="Defer"))
@@ -50,5 +60,8 @@ testers.runNixOSTest {
         machine.start()
         visitor.wait_until_succeeds(f"curl --fail --silent {api}/companies", timeout=300)
         assert companies().count("Kept") == 1, companies()
+
+    with subtest("an ordinary start has nothing to report"):
+        machine.fail("journalctl --boot --unit revenue-booking --grep NOTICE")
   '';
 }

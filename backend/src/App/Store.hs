@@ -64,6 +64,8 @@ migrate db folder = do
   withTransaction db $ do
     -- Two servers starting together take turns.
     _ <- query_ db "select pg_advisory_xact_lock(4481)::text" :: IO [Only Text]
+    -- Postgres would remark on every start that the table is there already.
+    _ <- execute_ db "set local client_min_messages to warning"
     _ <- execute_ db "create table if not exists migrations (name text primary key)"
     done <- map fromOnly <$> query_ db "select name from migrations"
     for_ (filter (`notElem` done) files) $ \file -> do
