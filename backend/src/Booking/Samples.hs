@@ -77,8 +77,8 @@ leastSales = Money 500
 
 -- | The histories of a year's invoices, in order of invoice number. Nothing in them
 -- is dated after today. The numbers continue after those already used that year.
-sampleYear :: RuleBook -> Company -> Day -> Int -> SampleYear -> Either SampleError [[Recorded]]
-sampleYear book company today used plan = do
+sampleYear :: RuleBook -> Company -> UTCTime -> Day -> Int -> SampleYear -> Either SampleError [[Recorded]]
+sampleYear book company _now today used plan = do
   when (plan.year < company.startedIn || plan.year > lastYear) $ Left (YearNotOpen company.startedIn lastYear)
   when (plan.invoices < 1 || plan.invoices > mostInvoices) $ Left (TooManyOrFew mostInvoices)
   when (plan.sales < foldMap (const leastSales) [1 .. plan.invoices]) $ Left (SalesTooLow leastSales)

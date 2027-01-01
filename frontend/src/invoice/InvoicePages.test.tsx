@@ -229,6 +229,14 @@ describe("an invoice", () => {
     expect(await within(years).findByRole("link", { name: "2025" })).toHaveAttribute("href", "/companies/3/revenue/2025");
   });
 
+  it.each([
+    ["NotSent", "Nowhere. Only issued invoices count."],
+    ["Cancelled", "Nowhere. This invoice is void."],
+  ] as const)("says why an invoice that is %s counts nowhere", async (status, why) => {
+    open("/invoices/72", { "/invoices/72": { ...draft, summary: { ...draft.summary, status } } });
+    expect(await section("Where it counts")).toHaveTextContent(why);
+  });
+
   it("does not lead to a year that has no rules yet", async () => {
     open("/invoices/71");
     const years = await section("Where it counts");

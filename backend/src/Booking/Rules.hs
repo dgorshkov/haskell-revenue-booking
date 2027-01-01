@@ -157,6 +157,9 @@ data Deferral = NoDeferral | UntilEndOfNextYear | UntilEarned
 data MethodChangeRule = MethodChangeRule
   { increaseOverYears :: Int
   , decreaseOverYears :: Int
+  , restDueOnReturnToCash :: Maybe Citation
+  -- ^ Present where what is left of an earlier change to accrual counts at once when
+  -- the company goes back to cash. Otherwise it stays spread.
   , citation :: Citation
   }
   deriving stock (Eq, Show, Generic)

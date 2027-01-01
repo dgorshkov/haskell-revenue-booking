@@ -32,6 +32,7 @@ describe("the rule book", () => {
     expect(row(/^Cash for an individual/)).toHaveTextContent("At any size");
     expect(row(/^Payment before the work is done/)).toHaveTextContent("May wait until the next year");
     expect(row(/^Change of method/)).toHaveTextContent("An increase is spread over 4 years, a decrease counts at once");
+    expect(row(/^Back to cash/)).toHaveTextContent("What is left of an earlier increase counts at once");
     expect(within(income).getAllByRole("link", { name: "Rev. Proc. 2024-40" })).toHaveLength(5);
   });
 

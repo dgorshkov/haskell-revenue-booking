@@ -55,6 +55,10 @@
       "citation": {
         "label": "Rev. Proc. 2015-13, section 7.03",
         "url": "https://www.irs.gov/pub/irs-drop/rp-15-13.pdf"
+      },
+      "restDueOnReturnToCash": {
+        "label": "Rev. Proc. 2024-23, section 15.17(7)(a)",
+        "url": "https://www.irs.gov/pub/irs-drop/rp-24-23.pdf"
       }
     }
   },

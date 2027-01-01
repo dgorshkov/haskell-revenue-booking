@@ -121,6 +121,7 @@ export interface IInstalment {
   part: number;
   parts: number;
   amount: Money;
+  broughtForward: Citation | null;
 }
 
 export interface IInvoiceDetail {
@@ -165,6 +166,7 @@ export interface ILineTax {
 export interface IMethodChangeRule {
   increaseOverYears: number;
   decreaseOverYears: number;
+  restDueOnReturnToCash: Citation | null;
   citation: Citation;
 }
 

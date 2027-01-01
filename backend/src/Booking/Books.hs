@@ -74,6 +74,8 @@ data Instalment = Instalment
   , part :: Int
   , parts :: Int
   , amount :: Money
+  , broughtForward :: Maybe Citation
+  -- ^ Why this part and all later ones count now, if they do.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Instalment
@@ -197,7 +199,7 @@ methodChange rule counted invoices year method =
 
 instalmentsIn :: Year -> (Year, MethodChange key) -> [Instalment]
 instalmentsIn year (changedIn, change) =
-  [ Instalment {changedIn, part, parts = length change.schedule, amount}
+  [ Instalment {changedIn, part, parts = length change.schedule, amount, broughtForward = Nothing}
   | (part, (due, amount)) <- zip [1 ..] change.schedule
   , due == year
   ]
