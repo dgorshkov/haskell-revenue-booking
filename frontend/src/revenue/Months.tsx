@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { Accordion, Anchor, Group, Table, Text } from "@mantine/core";
 import { Link } from "react-router";
 import type { Cause, Report, ReportLine } from "../api/types";
 import { date, monthName } from "../format";
 import { useMoney } from "../money";
-import { Section } from "../ui";
+import { DataTable, LongText, NumberCell, OpeningRows, Section } from "../ui";
 
 const causes: Record<Cause, string> = {
   PaymentArrived: "Payment arrived",
@@ -16,32 +16,26 @@ const causes: Record<Cause, string> = {
 /** Sales by month. Each month opens to the bookings behind it. */
 export function Months({ report }: { report: Report }) {
   const { whole } = useMoney();
-  const [open, setOpen] = useState<number>();
   const linesIn = (month: number) => report.lines.filter((line) => Number(line.on.slice(5, 7)) === month);
   return (
     <Section title="Sales by month">
-      <ul className="months">
+      <OpeningRows>
         {report.months.map(({ month, sales }) => {
           const lines = linesIn(month);
-          const isOpen = open === month;
           return (
-            <li key={month}>
-              <button
-                type="button"
-                className="month"
-                aria-expanded={isOpen}
-                disabled={lines.length === 0}
-                onClick={() => { setOpen(isOpen ? undefined : month); }}
-              >
-                <span>{monthName(month)}</span>
-                <span className="quiet">{bookings(lines.length)}</span>
-                <span className="number">{whole(sales)}</span>
-              </button>
-              {isOpen && <Lines lines={lines} />}
-            </li>
+            <Accordion.Item key={month} value={String(month)}>
+              <Accordion.Control disabled={lines.length === 0}>
+                <Group component="span" gap="md" wrap="nowrap">
+                  <Text component="span" w={88}>{monthName(month)}</Text>
+                  <Text component="span" size="sm" c="dimmed" flex={1}>{bookings(lines.length)}</Text>
+                  <span>{whole(sales)}</span>
+                </Group>
+              </Accordion.Control>
+              <Accordion.Panel><Lines lines={lines} /></Accordion.Panel>
+            </Accordion.Item>
           );
         })}
-      </ul>
+      </OpeningRows>
     </Section>
   );
 }
@@ -51,29 +45,18 @@ const bookings = (count: number) => (count === 0 ? "" : count === 1 ? "1 booking
 function Lines({ lines }: { lines: ReportLine[] }) {
   const { exact } = useMoney();
   return (
-    <div className="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Invoice</th>
-            <th scope="col">Customer</th>
-            <th scope="col">Why it counts</th>
-            <th scope="col" className="number">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, index) => (
-            <tr key={index}>
-              <td>{date(line.on)}</td>
-              <td><Link to={`/invoices/${line.invoice}`}>{line.number}</Link></td>
-              <td>{line.customer}</td>
-              <td>{causes[line.cause]}</td>
-              <td className="number">{exact(line.amount)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable columns={["Date", "Invoice", "Customer", "Why it counts", { number: "Amount" }]}>
+      <Table.Tbody>
+        {lines.map((line, index) => (
+          <Table.Tr key={index}>
+            <Table.Td>{date(line.on)}</Table.Td>
+            <Table.Td><Anchor inherit component={Link} to={`/invoices/${line.invoice}`}>{line.number}</Anchor></Table.Td>
+            <Table.Td><LongText>{line.customer}</LongText></Table.Td>
+            <Table.Td>{causes[line.cause]}</Table.Td>
+            <NumberCell>{exact(line.amount)}</NumberCell>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </DataTable>
   );
 }

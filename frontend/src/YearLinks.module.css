@@ -1,0 +1,5 @@
+.years { display: flex; flex-wrap: wrap; width: fit-content; padding: 2px; border-radius: 10px; background: var(--chosen); font-size: var(--mantine-font-size-sm); }
+.years:empty { display: none; }
+.years a { padding: 4px 12px; border-radius: 8px; color: var(--mantine-color-dimmed); text-decoration: none; }
+.years a:hover { color: var(--mantine-color-text); }
+.years a[aria-current] { background: var(--mantine-color-body); color: var(--mantine-color-text); box-shadow: 0 0 2px rgb(175 178 206 / 0.56), 0 1px 4px rgb(4 4 52 / 0.1); }

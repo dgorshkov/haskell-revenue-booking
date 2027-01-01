@@ -1,60 +1,62 @@
-import { useRef, type RefObject } from "react";
-import { Link } from "react-router";
+import { Anchor, SimpleGrid, Stack, Table, Text, Timeline } from "@mantine/core";
+import { IconArrowLeft } from "@tabler/icons-react";
+import { useRef } from "react";
+import { Link, useLocation } from "react-router";
+import { invoicesOf } from "../address";
 import { useCompaniesQuery, useInvoiceQuery, useRulesQuery } from "../api/api";
 import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Jurisdiction, Spread, Status, Terms, Line, LineTax } from "../api/types";
 import { date, percent } from "../format";
 import { InCurrencyOf, useMoney } from "../money";
-import { Top } from "../Top";
-import { Loading, Section, Source, Trouble } from "../ui";
+import { useTitle } from "../title";
+import { DataTable, Heading, Loading, LongText, Notice, NumberCell, Section, Source, Trouble } from "../ui";
 import { Actions } from "./Actions";
-import { activities, statuses } from "./words";
+import { StatusBadge } from "./StatusBadge";
+import { activities } from "./words";
 
 export function InvoicePage({ id }: { id: InvoiceId }) {
   const { data: invoice, error, refetch } = useInvoiceQuery(id);
   const company = useCompaniesQuery().data?.find((entry) => entry.id === invoice?.company)?.company;
   const heading = useRef<HTMLHeadingElement>(null);
+  useTitle(invoice ? nameOf(invoice) : "Invoice", company?.name);
+  // An invoice that was shown stays when it cannot be read again, and with it a form that is being filled in.
+  if (!invoice) return error ? <Trouble error={error} retry={refetch} /> : <Loading />;
+  const { summary, terms, draft, counts } = invoice;
   return (
-    <InCurrencyOf company={invoice?.company}>
-      <Top title={invoice ? nameOf(invoice) : "Invoice"} company={invoice?.company} pageOf={(next) => `/companies/${next.id}/invoices`} />
-      <main className="page">
-        {error ? (
-          <Trouble error={error} retry={refetch} />
-        ) : invoice ? (
-          <>
-            <Heading invoice={invoice} title={heading} />
-            {company && <Actions invoice={invoice} jurisdiction={company.jurisdiction} onSaved={() => heading.current?.focus()} />}
-            <WhatWasSold invoice={invoice} />
-            {company && <WhereItCounts counts={invoice.counts} status={invoice.summary.status} company={invoice.company} jurisdiction={company.jurisdiction} />}
-            <WhatHappened invoice={invoice} />
-          </>
-        ) : (
-          <Loading />
-        )}
-      </main>
+    <InCurrencyOf company={invoice.company}>
+      <BackToList company={invoice.company} />
+      <Heading title={nameOf(invoice)} titleRef={heading} label={<StatusBadge status={summary.status} />} about={about(invoice)} />
+      {company && <Actions invoice={invoice} jurisdiction={company.jurisdiction} onSaved={() => heading.current?.focus()} />}
+      <Stack>
+        {draft && <ChangeWaiting from={terms} to={draft} />}
+        <WhatWasSold invoice={invoice} />
+        <SimpleGrid cols={{ base: 1, md: 2 }}>
+          {company && <WhereItCounts counts={counts} status={summary.status} company={invoice.company} jurisdiction={company.jurisdiction} />}
+          <WhatHappened invoice={invoice} />
+        </SimpleGrid>
+      </Stack>
     </InCurrencyOf>
   );
 }
 
 const nameOf = ({ summary }: InvoiceDetail) => (summary.number ? `Invoice ${summary.number}` : "Draft invoice");
 
-function Heading({ invoice, title }: { invoice: InvoiceDetail; title: RefObject<HTMLHeadingElement | null> }) {
-  const { summary, terms, draft } = invoice;
-  const { exact } = useMoney();
+const about = ({ terms: { customer }, summary: { issuedOn, dueOn } }: InvoiceDetail) =>
+  [`${customer.name}, ${customer.region}`, issuedOn && `Issued ${date(issuedOn)}`, dueOn && `Due ${date(dueOn)}`].filter(Boolean).join(" · ");
+
+/** With the filters that the list had. */
+function BackToList({ company }: { company: CompanyId }) {
+  const state = useLocation().state as { list?: string } | null;
   return (
-    <>
-      <h1 ref={title} tabIndex={-1}>{nameOf(invoice)}</h1>
-      <p className="about">
-        {terms.customer.name}, {terms.customer.region} · {statuses[summary.status]}
-        {summary.issuedOn && ` · Issued ${date(summary.issuedOn)}`}
-        {summary.dueOn && ` · Due ${date(summary.dueOn)}`}
-      </p>
-      {draft && (
-        <p className="notice">
-          The customer has not received this change yet: {exact(priceOf(draft))} without tax, in place of {exact(summary.net)}.
-        </p>
-      )}
-    </>
+    <Anchor component={Link} to={invoicesOf(company) + (state?.list ?? "")} size="sm" c="dimmed" display="inline-block" mb="xs">
+      <IconArrowLeft size={14} aria-hidden style={{ verticalAlign: "-2px", marginRight: 4 }} />
+      All invoices
+    </Anchor>
   );
+}
+
+function ChangeWaiting({ from, to }: { from: Terms; to: Terms }) {
+  const { exact } = useMoney();
+  return <Notice>The customer has not received this change yet: {exact(priceOf(to))} without tax, in place of {exact(priceOf(from))}.</Notice>;
 }
 
 const priceOf = (terms: Terms) => terms.lines.reduce((total, line) => total + line.net, 0);
@@ -64,50 +66,38 @@ function WhatWasSold({ invoice: { summary, terms, taxes } }: { invoice: InvoiceD
   const isDraft = summary.number === null;
   return (
     <Section title="What was sold">
-      <p className="quiet">
+      <Text c="dimmed" size="sm">
         {terms.work.from === terms.work.to
           ? `Work on ${date(terms.work.from)}`
           : `Work from ${date(terms.work.from)} to ${date(terms.work.to)}`}
-      </p>
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Description</th>
-              <th scope="col" className="number">Price</th>
-              <th scope="col" className="tax">Tax</th>
-              <th scope="col" className="number">Rate</th>
-              <th scope="col" className="number">Amount</th>
-              <th scope="col">Rule</th>
-            </tr>
-          </thead>
-          <tbody>
-            {terms.lines.map((line, index) => (
-              <LineRows key={index} line={line} taxes={taxes[index] ?? []} />
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Total</th>
-              <td className="number">{exact(summary.net)}</td>
-              {isDraft ? (
-                <td colSpan={4} />
-              ) : (
-                <>
-                  <td colSpan={2} />
-                  <td className="number">{exact(summary.tax)}</td>
-                  <td />
-                </>
-              )}
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <p>
+      </Text>
+      <DataTable columns={["Description", { number: "Price" }, "Tax", { number: "Rate" }, { number: "Amount" }, "Rule"]}>
+        <Table.Tbody>
+          {terms.lines.map((line, index) => (
+            <LineRows key={index} line={line} taxes={taxes[index] ?? []} />
+          ))}
+        </Table.Tbody>
+        <Table.Tfoot>
+          <Table.Tr>
+            <Table.Th scope="row">Total</Table.Th>
+            <NumberCell>{exact(summary.net)}</NumberCell>
+            {isDraft ? (
+              <Table.Td colSpan={4} />
+            ) : (
+              <>
+                <Table.Td colSpan={2} />
+                <NumberCell>{exact(summary.tax)}</NumberCell>
+                <Table.Td />
+              </>
+            )}
+          </Table.Tr>
+        </Table.Tfoot>
+      </DataTable>
+      <Text mt="sm">
         {isDraft
           ? `Without tax: ${exact(summary.net)}. Tax is added when the invoice is issued.`
           : `With tax: ${exact(summary.gross)}. Left to settle: ${exact(summary.outstanding)}.`}
-      </p>
+      </Text>
     </Section>
   );
 }
@@ -118,15 +108,15 @@ function LineRows({ line, taxes: [first, ...others] }: { line: Line; taxes: Line
   const rows = others.length + 1;
   return (
     <>
-      <tr>
-        <td rowSpan={rows}>{line.description}</td>
-        <td rowSpan={rows} className="number">{exact(line.net)}</td>
-        {first ? <TaxCells tax={first} /> : <td colSpan={4}>Decided when it is issued</td>}
-      </tr>
+      <Table.Tr>
+        <Table.Td rowSpan={rows}><LongText>{line.description}</LongText></Table.Td>
+        <NumberCell rowSpan={rows}>{exact(line.net)}</NumberCell>
+        {first ? <TaxCells tax={first} /> : <Table.Td colSpan={4}>Decided when it is issued</Table.Td>}
+      </Table.Tr>
       {others.map((tax) => (
-        <tr key={tax.name}>
+        <Table.Tr key={tax.name} data-continues>
           <TaxCells tax={tax} />
-        </tr>
+        </Table.Tr>
       ))}
     </>
   );
@@ -136,12 +126,12 @@ function TaxCells({ tax }: { tax: LineTax }) {
   const { exact } = useMoney();
   return (
     <>
-      <td className="tax">{tax.name}</td>
-      <td className="number">{percent(tax.basisPoints)}</td>
-      <td className="number">{exact(tax.amount)}</td>
-      <td>
+      <Table.Td>{tax.name}</Table.Td>
+      <NumberCell>{percent(tax.basisPoints)}</NumberCell>
+      <NumberCell>{exact(tax.amount)}</NumberCell>
+      <Table.Td>
         <Source citation={tax.citation} />
-      </td>
+      </Table.Td>
     </>
   );
 }
@@ -151,14 +141,14 @@ function WhereItCounts({ counts, status, company, jurisdiction }: { counts: ByMe
   return (
     <Section title="Where it counts">
       {counts ? (
-        <table className="counts">
-          <tbody>
+        <Table verticalSpacing="sm" horizontalSpacing={0}>
+          <Table.Tbody>
             <Counted name="Cash" spread={counts.cash} company={company} covered={covered} />
             <Counted name="Accrual" spread={counts.accrual} company={company} covered={covered} />
-          </tbody>
-        </table>
+          </Table.Tbody>
+        </Table>
       ) : (
-        <p>Nowhere. {status === "Cancelled" ? "This invoice is void." : "Only issued invoices count."}</p>
+        <Text>Nowhere. {status === "Cancelled" ? "This invoice is void." : "Only issued invoices count."}</Text>
       )}
     </Section>
   );
@@ -168,18 +158,18 @@ function WhereItCounts({ counts, status, company, jurisdiction }: { counts: ByMe
 function Counted({ name, spread, company, covered }: { name: string; spread: Spread; company: CompanyId; covered: number[] }) {
   const { exact } = useMoney();
   return (
-    <tr>
-      <th scope="row">{name}</th>
-      <td>
+    <Table.Tr>
+      <Table.Th scope="row" fw={450} style={{ verticalAlign: "top" }}>{name}</Table.Th>
+      <Table.Td>
         {spread.years.map(({ year, amount }) => (
           <div key={year}>
-            {exact(amount)} in {covered.includes(year) ? <Link to={`/companies/${company}/revenue/${year}`}>{year}</Link> : year}
+            {exact(amount)} in {covered.includes(year) ? <Anchor inherit underline="always" component={Link} to={`/companies/${company}/revenue/${year}`}>{year}</Anchor> : year}
           </div>
         ))}
         {spread.waiting !== 0 && <div>{exact(spread.waiting)} when it is paid</div>}
         {spread.years.length === 0 && spread.waiting === 0 && "Nothing is left to count."}
-      </td>
-    </tr>
+      </Table.Td>
+    </Table.Tr>
   );
 }
 
@@ -187,16 +177,16 @@ function WhatHappened({ invoice: { activity } }: { invoice: InvoiceDetail }) {
   const { exact } = useMoney();
   return (
     <Section title="What happened">
-      <ol className="activity">
+      <Timeline role="list" active={activity.length} bulletSize={12} lineWidth={2} styles={{ itemTitle: { fontWeight: 450, fontSize: "var(--mantine-font-size-sm)" } }}>
         {activity.map((entry, index) => (
-          <li key={index}>
-            <time dateTime={entry.on}>{date(entry.on)}</time>
-            <span>{activities[entry.what]}</span>
-            <span className="number">{entry.amount === null ? "" : exact(entry.amount)}</span>
-            <span className="quiet">{entry.note}</span>
-          </li>
+          <Timeline.Item key={index} role="listitem" title={activities[entry.what] + (entry.amount === null ? "" : ` ${exact(entry.amount)}`)}>
+            <Text size="sm" c="dimmed">
+              <time dateTime={entry.on}>{date(entry.on)}</time>
+              {entry.note && ` · ${entry.note}`}
+            </Text>
+          </Timeline.Item>
         ))}
-      </ol>
+      </Timeline>
     </Section>
   );
 }

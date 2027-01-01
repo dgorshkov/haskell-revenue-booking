@@ -22,7 +22,19 @@ Companies don't always get to pick, either. A US corporation has to stop using c
 
 The details are in [docs/rules.md](docs/rules.md).
 
-<img src="docs/revenue.png" width="640" alt="The revenue page of Quickstep Systems for 2025, the year in which it has to switch from cash to accrual">
+## The frontend
+
+<img src="docs/tour.gif" width="800" alt="A walk through the app. Quickstep Systems has to switch from cash to accrual in 2025. An invoice is written, issued and partly paid, and a sales tax rule opens to the invoices it was used on.">
+
+You pick a company at the top of the sidebar. Under it are three pages:
+
+- **Revenue** shows what counted in a year, and why the company was on cash or accrual. Below that you can compare both methods over all the years, open each month, and see which invoices count in a different year from the one they were issued in. Set "As it stood on" to get the report as it looked on an earlier day.
+- **Invoices** starts with what's overdue, unpaid, partly paid or still a draft. Each invoice has its own page with the tax on every line, the years it counts in under both methods, and everything that has happened to it. Payments, credits and changes open in a panel at the side, so you can still see the invoice.
+- **Rules** has the limits and tax rates for a year, with links to the sources. Open a sales tax rule to see which invoices it was used on.
+
+It works on a phone too, and has a dark mode.
+
+It is built with React, Redux Toolkit Query and [Mantine](https://mantine.dev), and the layout and colors are modeled on [Mercury's demo](https://demo.mercury.com/dashboard). It doesn't calculate any revenue, and it even asks the API which buttons to show on an invoice. After every change it reads the numbers on the screen again. The filters and the chosen year are in the address, so you can bookmark what you're looking at.
 
 ## Running it
 
@@ -122,7 +134,7 @@ The tax rules are [JSON files](backend/rules), one per country and year, so a ne
 
 Besides the usual examples, there are property tests that generate random invoices. One checks that a settled invoice's bookings always add up to its price, to the cent. Another puts a company through random method changes and checks that every settled invoice is still counted exactly once.
 
-The frontend doesn't calculate any revenue. It even asks the API which buttons to show on an invoice. Its TypeScript types are generated from the Haskell ones, and CI fails if they're out of date.
+The frontend's TypeScript types are generated from the Haskell ones, and CI fails if they're out of date.
 
 ### Nix
 

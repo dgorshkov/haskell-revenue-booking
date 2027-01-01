@@ -1,3 +1,4 @@
+import { Text } from "@mantine/core";
 import type { Instalment, Money, Report } from "../api/types";
 import { methodName } from "../format";
 import { useMoney } from "../money";
@@ -8,17 +9,17 @@ export function ChangeOfMethod({ report }: { report: Report }) {
   const { whole } = useMoney();
   if (!report.switch && report.instalments.length === 0) return null;
   return (
-    <Section title="Change of method" className="highlight">
+    <Section title="Change of method">
       {report.switch && (
-        <p>
+        <Text>
           In {report.year} the company changed from {methodName(report.switch.previously)} to {methodName(report.decision.method)}.{" "}
           {effect(report.switch.total, whole)} <Source citation={report.switch.citation} />
-        </p>
+        </Text>
       )}
       {report.instalments.map((instalment) => (
-        <p key={instalment.changedIn}>
+        <Text key={instalment.changedIn} mt="xs">
           {share(instalment, whole)} {instalment.broughtForward && <Source citation={instalment.broughtForward} />}
-        </p>
+        </Text>
       ))}
     </Section>
   );

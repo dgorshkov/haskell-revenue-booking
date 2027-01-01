@@ -1,0 +1,5 @@
+.badge { font-weight: 450; letter-spacing: 0; text-transform: none; }
+.button { font-weight: 450; }
+.input:user-invalid { border-color: var(--mantine-color-error); }
+.label { margin-bottom: 4px; font-size: var(--mantine-font-size-xs); font-weight: 450; color: var(--mantine-color-dimmed); }
+.title { font-size: var(--mantine-font-size-lg); font-weight: 500; }

@@ -1,10 +1,11 @@
+import { Stack, Table } from "@mantine/core";
 import type { ReactNode } from "react";
 import { prepaymentRule } from "../accrual";
 import { useCompaniesQuery, useRulesQuery } from "../api/api";
 import type { CashAccess, Citation, CompanyId, EntityKind, IncomeRules, Jurisdiction, Money } from "../api/types";
 import { useMoney } from "../money";
-import { Top } from "../Top";
-import { Loading, Section, Source, Trouble } from "../ui";
+import { useTitle } from "../title";
+import { Heading, Loading, Section, Source, Trouble } from "../ui";
 import { YearLinks } from "../YearLinks";
 import { RuleChanges } from "./RuleChanges";
 import { SalesTaxRules } from "./SalesTaxRules";
@@ -12,15 +13,13 @@ import { SalesTaxRules } from "./SalesTaxRules";
 export function RulesPage({ id, year }: { id: CompanyId; year: number }) {
   const companies = useCompaniesQuery();
   const company = companies.data?.find((entry) => entry.id === id)?.company;
+  useTitle(`Rules ${year}`, company?.name);
   return (
     <>
-      <Top title={`Rules ${year}`} company={id} pageOf={(next) => `/companies/${next.id}/rules/${year}`} />
-      <main className="page">
-        <h1>Rules for {year}</h1>
-        {companies.error && <Trouble error={companies.error} retry={companies.refetch} />}
-        {companies.data && !company && <p>There is no such company.</p>}
-        {company && <Rules jurisdiction={company.jurisdiction} company={id} year={year} />}
-      </main>
+      <Heading title={`Rules for ${year}`} />
+      {companies.error && <Trouble error={companies.error} retry={companies.refetch} />}
+      {companies.data && !company && <p>There is no such company.</p>}
+      {company && <Rules jurisdiction={company.jurisdiction} company={id} year={year} />}
     </>
   );
 }
@@ -31,7 +30,7 @@ function Rules({ jurisdiction, company, year }: { jurisdiction: Jurisdiction; co
   if (!sets) return <Loading />;
   const rules = sets.find((set) => set.year === year);
   return (
-    <>
+    <Stack>
       <YearLinks years={sets.map((set) => set.year)} chosen={year} pageOf={(chosen) => `/companies/${company}/rules/${chosen}`} />
       {rules ? (
         <>
@@ -42,7 +41,7 @@ function Rules({ jurisdiction, company, year }: { jurisdiction: Jurisdiction; co
       ) : (
         <p>There are no rules for {year}.</p>
       )}
-    </>
+    </Stack>
   );
 }
 
@@ -52,8 +51,8 @@ function Income({ rules: { accrual, cashMethod, prepayments, methodChange } }: {
   const { whole } = useMoney();
   return (
     <Section title="Income">
-      <table className="rules">
-        <tbody>
+      <Table verticalSpacing="sm" horizontalSpacing={0}>
+        <Table.Tbody>
           {(Object.keys(kinds) as EntityKind[]).map((kind) => (
             <Rule key={kind} name={`Cash for ${kinds[kind]}`} {...cashRule(cashMethod[kind], whole)} />
           ))}
@@ -69,8 +68,8 @@ function Income({ rules: { accrual, cashMethod, prepayments, methodChange } }: {
           {methodChange?.restDueOnReturnToCash && (
             <Rule name="Back to cash" text="What is left of an earlier increase counts at once." citation={methodChange.restDueOnReturnToCash} />
           )}
-        </tbody>
-      </table>
+        </Table.Tbody>
+      </Table>
     </Section>
   );
 }
@@ -94,11 +93,11 @@ function cashRule(access: CashAccess | undefined, whole: (money: Money) => strin
 
 function Rule({ name, text, citation }: { name: string; text: ReactNode; citation?: Citation }) {
   return (
-    <tr>
-      <th scope="row">{name}</th>
-      <td>
+    <Table.Tr>
+      <Table.Th scope="row" w="32%" fw={450} pr="md" style={{ verticalAlign: "top" }}>{name}</Table.Th>
+      <Table.Td>
         {text} {citation && <Source citation={citation} />}
-      </td>
-    </tr>
+      </Table.Td>
+    </Table.Tr>
   );
 }

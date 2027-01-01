@@ -1,8 +1,11 @@
+import { Alert, Button, Modal } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { IconCircleCheck, IconSparkles } from "@tabler/icons-react";
 import { useState } from "react";
 import { useAddSampleYearMutation } from "../api/api";
 import type { Business, CompanyId } from "../api/types";
 import { parseMoney, thisYear, today } from "../format";
-import { Field, Form, MoneyField } from "../ui";
+import { Choice, CountField, Fields, Form, MoneyField } from "../ui";
 
 const businesses: Record<Business, string> = {
   Projects: "Projects",
@@ -11,11 +14,32 @@ const businesses: Record<Business, string> = {
   ProjectsAndSubscriptions: "Projects and subscriptions",
 };
 
+interface Props {
+  id: CompanyId;
+  startedIn: number;
+}
+
+const title = "Generate a year of invoices";
+
 /** Fills a year with made-up invoices, payments and credits. */
-export function GenerateYear({ id, startedIn }: { id: CompanyId; startedIn: number }) {
+export function GenerateYear(props: Props) {
+  const [opened, { open, close }] = useDisclosure();
+  return (
+    <>
+      <Button variant="default" leftSection={<IconSparkles size={16} />} onClick={open}>
+        Generate a year
+      </Button>
+      <Modal opened={opened} onClose={close} title={title} closeButtonProps={{ "aria-label": "Close" }} radius="lg" size="lg">
+        <YearForm {...props} />
+      </Modal>
+    </>
+  );
+}
+
+function YearForm({ id, startedIn }: Props) {
   const last = thisYear();
-  const [year, setYear] = useState(last);
-  const [business, setBusiness] = useState<Business>("Projects");
+  const [year, setYear] = useState(String(last));
+  const [business, setBusiness] = useState<string>("Projects");
   const [sales, setSales] = useState("1,000,000");
   const [invoices, setInvoices] = useState("50");
   const [generate, result] = useAddSampleYearMutation();
@@ -24,37 +48,23 @@ export function GenerateYear({ id, startedIn }: { id: CompanyId; startedIn: numb
     const money = parseMoney(sales);
     if (money === undefined) return;
     const seed = Math.floor(Math.random() * 1_000_000);
-    return generate({ company: id, body: { on: today(), plan: { year, business, sales: money, invoices: Number(invoices), seed } } });
+    const plan = { year: Number(year), business: business as Business, sales: money, invoices: Number(invoices), seed };
+    return generate({ company: id, body: { on: today(), plan } });
   };
 
   return (
-    <details className="section">
-      <summary>Generate a year of invoices</summary>
-      <Form title="Generate a year of invoices" submit="Generate" busy={result.isLoading} error={result.error} onSubmit={submit}>
-        <div className="fields">
-          <Field label="Year to fill">
-            <select value={year} onChange={(event) => { setYear(Number(event.target.value)); }}>
-              {Array.from({ length: last - startedIn + 1 }, (_, index) => (
-                <option key={index}>{last - index}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Kind of business">
-            <select value={business} onChange={(event) => { setBusiness(event.target.value as Business); }}>
-              {Object.entries(businesses).map(([value, name]) => (
-                <option key={value} value={value}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <MoneyField label="Sales in the year" value={sales} change={setSales} />
-          <Field label="Number of invoices">
-            <input type="number" required min={1} value={invoices} onChange={(event) => { setInvoices(event.target.value); }} />
-          </Field>
-        </div>
-      </Form>
-      {result.data && <p role="status">{result.data.added === 1 ? "1 invoice was" : `${result.data.added} invoices were`} added.</p>}
-    </details>
+    <Form title={title} submit="Generate" busy={result.isLoading} error={result.error} onSubmit={submit}>
+      <Fields>
+        <Choice first label="Year to fill" options={Array.from({ length: last - startedIn + 1 }, (_, index) => String(last - index))} value={year} change={setYear} />
+        <Choice label="Kind of business" options={Object.entries(businesses).map(([value, label]) => ({ value, label }))} value={business} change={setBusiness} />
+        <MoneyField label="Sales in the year" value={sales} change={setSales} />
+        <CountField label="Number of invoices" min={1} value={invoices} change={setInvoices} />
+      </Fields>
+      {result.data && (
+        <Alert role="status" color="green" icon={<IconCircleCheck />}>
+          {result.data.added === 1 ? "1 invoice was" : `${result.data.added} invoices were`} added.
+        </Alert>
+      )}
+    </Form>
   );
 }

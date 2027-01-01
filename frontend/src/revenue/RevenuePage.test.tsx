@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { report2024, report2025 } from "../test/examples";
-import { address, open, section } from "../test/open";
+import { address, chooseCompany, open, section } from "../test/open";
 
 describe("the revenue page", () => {
   it("opens the first company in the last finished year", async () => {
@@ -69,7 +69,7 @@ describe("the revenue page", () => {
     const { user } = open("/companies/3/revenue/2025");
     await user.click(await screen.findByRole("link", { name: "2024" }));
     expect(await screen.findByRole("heading", { name: "Revenue in 2024" })).toBeVisible();
-    await user.selectOptions(screen.getByLabelText("Company"), "Fernhill Design");
+    await chooseCompany(user, "Fernhill Design");
     expect(address()).toBe("/companies/1/revenue/2024");
   });
 
@@ -77,11 +77,11 @@ describe("the revenue page", () => {
     const { user } = open("/companies/3/revenue/2025");
     const comparison = await section("Cash and accrual side by side");
     expect(await within(comparison).findByRole("link", { name: "2024 Cash in force: cash $4,000, accrual $8,000" })).toBeVisible();
-    await user.click(within(comparison).getByText("Show as a table"));
+    await user.click(within(comparison).getByRole("radio", { name: "Table" }));
     const row = within(comparison).getByRole("row", { name: /2025/ });
     expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["$9,000", "$4,500", "Accrual"]);
-    // It has no links, so without this the keyboard could not scroll it on a narrow screen.
-    expect(within(comparison).getByRole("group", { name: "Revenue by year" })).toHaveAttribute("tabindex", "0");
+    await user.click(within(comparison).getByRole("link", { name: "2024" }));
+    expect(address()).toBe("/companies/3/revenue/2024");
   });
 
   it("lists what changed in the rules that year, with sources", async () => {
@@ -122,6 +122,14 @@ describe("the revenue page", () => {
     expect(screen.getByLabelText("As it stood on")).toHaveValue("");
   });
 
+  it("asks for an earlier date only where it changes something", async () => {
+    const { user } = open("/companies/3/revenue/2025");
+    expect(await screen.findByLabelText("As it stood on")).toBeVisible();
+    await user.click(await screen.findByRole("link", { name: "Invoices" }));
+    await screen.findByRole("table");
+    expect(screen.queryByLabelText("As it stood on")).not.toBeInTheDocument();
+  });
+
   it("waits for a whole year while a date is typed", async () => {
     open("/companies/3/revenue/2025", { "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.999Z": report2025 });
     const field = await screen.findByLabelText("As it stood on");
@@ -148,7 +156,7 @@ describe("the revenue page", () => {
     expect(comparison).toHaveTextContent("This part always uses everything known today.");
     await user.click(within(comparison).getByRole("link", { name: /^2024/ }));
     expect(address()).toBe("/companies/3/revenue/2024?asOf=2025-06-30");
-    await user.selectOptions(screen.getByLabelText("Company"), "Fernhill Design");
+    await chooseCompany(user, "Fernhill Design");
     expect(address()).toBe("/companies/1/revenue/2024?asOf=2025-06-30");
   });
 

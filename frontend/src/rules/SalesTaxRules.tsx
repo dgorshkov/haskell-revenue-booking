@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { Accordion, Anchor, Table, Text } from "@mantine/core";
 import { Link } from "react-router";
 import { useSalesTaxQuery } from "../api/api";
 import type { CompanyId, DecidedBy, RatePeriod, RuleUse, TaxedLine } from "../api/types";
 import { date, percent } from "../format";
 import { useMoney } from "../money";
-import { Loading, Section, Source, Trouble } from "../ui";
+import { DataTable, Loading, LongText, NumberCell, OpeningRows, Section, Source, Trouble } from "../ui";
+import classes from "./SalesTaxRules.module.css";
 
 const deciding: Record<DecidedBy, string> = {
   ServiceStart: "The day the service starts decides the rate.",
@@ -15,34 +16,36 @@ const deciding: Record<DecidedBy, string> = {
 /** Each rule opens to the invoice lines it was used on. */
 export function SalesTaxRules({ company, year }: { company: CompanyId; year: number }) {
   const { data: uses, error, refetch } = useSalesTaxQuery({ company, year });
-  const [open, setOpen] = useState<string>();
   const { whole } = useMoney();
   return (
     <Section title="Sales tax">
-      <p className="quiet">Open a rule to see where this company used it. What counts here is the day that decides the rate, and credits are
-        left out. The revenue page counts sales tax in the year of the invoice, less credits.</p>
+      <Text c="dimmed" size="sm" mb="sm">Open a rule to see where this company used it. What counts here is the day that decides the rate, and credits are
+        left out. The revenue page counts sales tax in the year of the invoice, less credits.</Text>
       {error && <Trouble error={error} retry={refetch} />}
       {!uses && !error && <Loading />}
-      <ul className="months">
+      <OpeningRows>
         {uses?.map((use) => {
-          const key = `${use.rule.region} ${use.rule.category} ${use.rule.name}`;
+          // The value ends up in ids, where a space is not allowed.
+          const key = `${use.rule.region} ${use.rule.category} ${use.rule.name}`.replaceAll(" ", "-");
           return (
-            <li key={key}>
-              <button type="button" className="month tax-rule" aria-expanded={open === key} onClick={() => { setOpen(open === key ? undefined : key); }}>
-                <span>
-                  {use.rule.regionName}, {use.rule.categoryName}
+            <Accordion.Item key={key} value={key}>
+              <Accordion.Control>
+                <span className={classes.rule}>
+                  <span>
+                    {use.rule.regionName}, {use.rule.categoryName}
+                  </span>
+                  <span className={classes.quiet}>
+                    {use.rule.name} {rates(use.rule.rates)}
+                  </span>
+                  <span className={classes.quiet}>{used(use.lines.length)}</span>
+                  <span className={classes.amount}>{whole(use.tax)}</span>
                 </span>
-                <span>
-                  {use.rule.name} {rates(use.rule.rates)}
-                </span>
-                <span className="quiet">{used(use.lines.length)}</span>
-                <span className="number">{whole(use.tax)}</span>
-              </button>
-              {open === key && <Use use={use} year={year} />}
-            </li>
+              </Accordion.Control>
+              <Accordion.Panel><Use use={use} year={year} /></Accordion.Panel>
+            </Accordion.Item>
           );
         })}
-      </ul>
+      </OpeningRows>
     </Section>
   );
 }
@@ -57,43 +60,31 @@ const rates = (periods: RatePeriod[]) =>
 
 function Use({ use: { rule, lines }, year }: { use: RuleUse; year: number }) {
   return (
-    <div className="opened">
-      <p>
+    <>
+      <Text size="sm" mb="xs">
         {deciding[rule.decidedBy]} <Source citation={rule.citation} />
-      </p>
-      {lines.length === 0 ? <p>No invoice of this company needed this rule in {year}.</p> : <Lines lines={lines} />}
-    </div>
+      </Text>
+      {lines.length === 0 ? <Text size="sm">No invoice of this company needed this rule in {year}.</Text> : <Lines lines={lines} />}
+    </>
   );
 }
 
 function Lines({ lines }: { lines: TaxedLine[] }) {
   const { exact } = useMoney();
   return (
-    <div className="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Deciding day</th>
-            <th scope="col">Invoice</th>
-            <th scope="col">Customer</th>
-            <th scope="col" className="number">Price</th>
-            <th scope="col" className="number">Rate</th>
-            <th scope="col" className="number">Sales tax</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line, index) => (
-            <tr key={index}>
-              <td>{date(line.decidedOn)}</td>
-              <td><Link to={`/invoices/${line.invoice}`}>{line.number}</Link></td>
-              <td>{line.customer}</td>
-              <td className="number">{exact(line.net)}</td>
-              <td className="number">{percent(line.basisPoints)}</td>
-              <td className="number">{exact(line.tax)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable columns={["Deciding day", "Invoice", "Customer", { number: "Price" }, { number: "Rate" }, { number: "Sales tax" }]}>
+      <Table.Tbody>
+        {lines.map((line, index) => (
+          <Table.Tr key={index}>
+            <Table.Td>{date(line.decidedOn)}</Table.Td>
+            <Table.Td><Anchor inherit component={Link} to={`/invoices/${line.invoice}`}>{line.number}</Anchor></Table.Td>
+            <Table.Td><LongText>{line.customer}</LongText></Table.Td>
+            <NumberCell>{exact(line.net)}</NumberCell>
+            <NumberCell>{percent(line.basisPoints)}</NumberCell>
+            <NumberCell>{exact(line.tax)}</NumberCell>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </DataTable>
   );
 }

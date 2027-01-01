@@ -1,43 +1,45 @@
+import { Text } from "@mantine/core";
 import { whenAccrualCounts } from "../accrual";
 import type { Decision } from "../api/types";
 import { methodName, years } from "../format";
 import { useMoney } from "../money";
 import { Section, Source } from "../ui";
+import classes from "./WhyThisMethod.module.css";
 
 export function WhyThisMethod({ decision, year }: { decision: Decision; year: number }) {
   return (
     <Section title={`Why ${methodName(decision.method)}`}>
       <Reason decision={decision} year={year} />
-      <p className="quiet">{meaning(decision)}</p>
+      <Text c="dimmed" mt="sm">{meaning(decision)}</Text>
     </Section>
   );
 }
 
 function Reason({ decision: { wanted, cashRule, test }, year }: { decision: Decision; year: number }) {
   const { whole } = useMoney();
-  if (wanted === "AccrualBasis") return <p>The company has chosen accrual.</p>;
+  if (wanted === "AccrualBasis") return <Text>The company has chosen accrual.</Text>;
   if (!test) {
     return (
-      <p>
+      <Text>
         {cashRule?.type === "Always"
           ? "The company wants cash, and may use it at any size."
           : "The company wants cash, but the rules do not allow it at any size."}{" "}
         {cashRule && <Source citation={cashRule.value.citation} />}
-      </p>
+      </Text>
     );
   }
-  if (test.overYears.length === 0) return <p>The company wants cash, and has no earlier years to be judged by.</p>;
+  if (test.overYears.length === 0) return <Text>The company wants cash, and has no earlier years to be judged by.</Text>;
   return (
     <>
-      <p>
-        Average receipts for {years(test.overYears)} were <strong>{whole(test.average)}</strong>. That is{" "}
-        {test.passed ? "within" : "above"} the {year} limit of <strong>{whole(test.limit)}</strong>, so the company{" "}
+      <Text>
+        Average receipts for {years(test.overYears)} were <Text span fw={600}>{whole(test.average)}</Text>. That is{" "}
+        {test.passed ? "within" : "above"} the {year} limit of <Text span fw={600}>{whole(test.limit)}</Text>, so the company{" "}
         {test.passed ? "may use cash." : "has to use accrual."}
-      </p>
+      </Text>
       <Meter value={test.average} limit={test.limit} />
-      <p>
+      <Text>
         <Source citation={test.citation} />
-      </p>
+      </Text>
     </>
   );
 }
@@ -47,9 +49,9 @@ function Meter({ value, limit }: { value: number; limit: number }) {
   const end = Math.max(value, limit) * 1.1;
   const share = (amount: number) => `${(amount / end) * 100}%`;
   return (
-    <div className="meter" aria-hidden="true">
-      <div className="meter-fill" style={{ width: share(value) }} data-over={value > limit} />
-      <div className="meter-limit" style={{ left: share(limit) }} />
+    <div className={classes.meter} aria-hidden="true">
+      <div className={classes.fill} style={{ width: share(value) }} data-over={value > limit} />
+      <div className={classes.limit} style={{ left: share(limit) }} />
       <span style={{ right: `calc(100% - ${share(limit)})` }}>Limit</span>
     </div>
   );

@@ -1,3 +1,6 @@
+import { Button, Drawer, Group, Text } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
+import { IconArrowBackUp, IconBan, IconCash, IconPencil, IconReceiptRefund, IconSend } from "@tabler/icons-react";
 import { useState } from "react";
 import {
   useCreditMutation,
@@ -9,7 +12,7 @@ import {
 } from "../api/api";
 import type { Action, InvoiceDetail, Jurisdiction } from "../api/types";
 import { editable, parseMoney, today } from "../format";
-import { DayField, Form, MoneyField, TextField } from "../ui";
+import { DayField, Fields, Form, MoneyField, TextField } from "../ui";
 import { TermsForm } from "./TermsForm";
 
 interface ActionsProps {
@@ -19,15 +22,25 @@ interface ActionsProps {
   onSaved: () => void;
 }
 
-/** The backend says what is possible now. Each button opens its own form. */
+const icons: Record<Action, typeof IconPencil> = {
+  ChangeTerms: IconPencil,
+  SendInvoice: IconSend,
+  DropChange: IconArrowBackUp,
+  TakePayment: IconCash,
+  CreditCustomer: IconReceiptRefund,
+  CancelInvoice: IconBan,
+};
+
+/** The backend says what is possible now. Each button opens its own form at the side. */
 export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
   const [chosen, setChosen] = useState<{ action: Action; button: HTMLButtonElement }>();
+  const [opened, { open, close }] = useDisclosure();
   const cancel = () => {
-    setChosen(undefined);
+    close();
     chosen?.button.focus();
   };
   const saved = () => {
-    setChosen(undefined);
+    close();
     onSaved();
   };
   const isDraft = invoice.summary.number === null;
@@ -39,31 +52,52 @@ export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
     CreditCustomer: "Give a credit",
     CancelInvoice: "Void",
   };
-  if (invoice.actions.length === 0) return null;
-  const open = chosen && invoice.actions.includes(chosen.action) ? chosen.action : undefined;
-  const props = open && { invoice, title: names[open], cancel, saved };
+  const next = (["SendInvoice", "TakePayment"] as const).find((action) => invoice.actions.includes(action));
+  const action = chosen?.action;
+  const props = action && { invoice, title: names[action], cancel, saved };
 
   return (
-    <section className="section" aria-label="Actions">
-      <p className="buttons">
-        {invoice.actions.map((action) => (
-          <button
-            key={action}
-            type="button"
-            aria-expanded={action === open}
-            onClick={(event) => { setChosen(action === open ? undefined : { action, button: event.currentTarget }); }}
-          >
-            {names[action]}
-          </button>
-        ))}
-      </p>
-      {props && open === "ChangeTerms" && <ChangeTerms {...props} jurisdiction={jurisdiction} />}
-      {props && open === "SendInvoice" && <Send {...props} />}
-      {props && open === "DropChange" && <Discard {...props} />}
-      {props && open === "TakePayment" && <TakePayment {...props} />}
-      {props && open === "CreditCustomer" && <GiveCredit {...props} />}
-      {props && open === "CancelInvoice" && <VoidInvoice {...props} />}
-    </section>
+    <>
+      {invoice.actions.length > 0 && (
+        <Group component="section" aria-label="Actions" gap="xs" mb="lg">
+          {invoice.actions.map((action) => {
+            const Icon = icons[action];
+            return (
+              <Button
+                key={action}
+                variant={action === next ? "filled" : "default"}
+                leftSection={<Icon size={16} />}
+                aria-haspopup="dialog"
+                onClick={(event) => {
+                  setChosen({ action, button: event.currentTarget });
+                  open();
+                }}
+              >
+                {names[action]}
+              </Button>
+            );
+          })}
+        </Group>
+      )}
+      {/* The keyboard goes back by hand, because after saving the button may be gone. */}
+      <Drawer
+        opened={opened && action !== undefined && invoice.actions.includes(action)}
+        onClose={cancel}
+        returnFocus={false}
+        closeOnClickOutside={false}
+        position="right"
+        size={action === "ChangeTerms" ? "lg" : "md"}
+        title={props?.title}
+        closeButtonProps={{ "aria-label": "Close" }}
+      >
+        {props && action === "ChangeTerms" && <ChangeTerms {...props} jurisdiction={jurisdiction} />}
+        {props && action === "SendInvoice" && <Send {...props} />}
+        {props && action === "DropChange" && <Discard {...props} />}
+        {props && action === "TakePayment" && <TakePayment {...props} />}
+        {props && action === "CreditCustomer" && <GiveCredit {...props} />}
+        {props && action === "CancelInvoice" && <VoidInvoice {...props} />}
+      </Drawer>
+    </>
   );
 }
 
@@ -95,9 +129,9 @@ function ChangeTerms({ invoice, title, cancel, saved, jurisdiction }: Props & { 
       onCancel={cancel}
       extra={
         error && invoice.version !== version && (
-          <button type="button" onClick={startAgain}>
+          <Button variant="light" onClick={startAgain}>
             Start again from the latest version
-          </button>
+          </Button>
         )
       }
       onSubmit={async (on, next) => {
@@ -115,10 +149,10 @@ function Send({ invoice: { id, version, summary }, title, cancel, saved }: Props
   };
   return (
     <Form title={title} submit="Issue invoice" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
-      {summary.number !== null && <p className="quiet">The number and the first issue date stay the same. The tax is worked out again.</p>}
-      <div className="fields">
-        <DayField label="Date" value={on} change={setOn} />
-      </div>
+      {summary.number !== null && <Text c="dimmed">The number and the first issue date stay the same. The tax is worked out again.</Text>}
+      <Fields>
+        <DayField first label="Date" value={on} change={setOn} />
+      </Fields>
     </Form>
   );
 }
@@ -130,7 +164,7 @@ function Discard({ invoice: { id, version }, title, cancel, saved }: Props) {
   };
   return (
     <Form title={title} submit="Discard" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
-      <p className="quiet">The customer keeps the version they have. The history shows that there was a change.</p>
+      <Text c="dimmed">The customer keeps the version they have. The history shows that there was a change.</Text>
     </Form>
   );
 }
@@ -145,10 +179,10 @@ function TakePayment({ invoice: { id, version, summary }, title, cancel, saved }
   };
   return (
     <Form title={title} submit="Save payment" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
-      <div className="fields">
-        <DayField label="Date" value={on} change={setOn} />
+      <Fields>
+        <DayField first label="Date" value={on} change={setOn} />
         <MoneyField label="Amount" value={amount} change={setAmount} />
-      </div>
+      </Fields>
     </Form>
   );
 }
@@ -164,11 +198,11 @@ function GiveCredit({ invoice: { id, version }, title, cancel, saved }: Props) {
   };
   return (
     <Form title={title} submit="Save credit" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
-      <div className="fields">
-        <DayField label="Date" value={on} change={setOn} />
+      <Fields>
+        <DayField first label="Date" value={on} change={setOn} />
         <MoneyField label="Amount with tax" value={amount} change={setAmount} />
         <TextField label="Reason" value={reason} change={setReason} />
-      </div>
+      </Fields>
     </Form>
   );
 }
@@ -182,11 +216,11 @@ function VoidInvoice({ invoice: { id, version }, title, cancel, saved }: Props) 
   };
   return (
     <Form title={title} submit="Void invoice" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
-      <p className="quiet">A void invoice keeps its number and its history, but counts nowhere. This cannot be undone.</p>
-      <div className="fields">
-        <DayField label="Date" value={on} change={setOn} />
+      <Text c="dimmed">A void invoice keeps its number and its history, but counts nowhere. This cannot be undone.</Text>
+      <Fields>
+        <DayField first label="Date" value={on} change={setOn} />
         <TextField label="Reason" value={reason} change={setReason} />
-      </div>
+      </Fields>
     </Form>
   );
 }

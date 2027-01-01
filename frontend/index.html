@@ -4,6 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
+    <script>
+      // Light or dark, as Mantine remembers it. Without this, a dark page is white until the app has loaded.
+      {
+        const chosen = localStorage.getItem("mantine-color-scheme-value");
+        const dark = chosen === "dark" || (chosen !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.mantineColorScheme = dark ? "dark" : "light";
+      }
+    </script>
     <title>Revenue booking</title>
   </head>
   <body>

@@ -1,30 +1,35 @@
+import { Text } from "@mantine/core";
 import { useNavigate } from "react-router";
 import { useCompaniesQuery, useCreateInvoiceMutation } from "../api/api";
 import type { CompanyId, Day, Terms } from "../api/types";
-import { Top } from "../Top";
-import { Section } from "../ui";
+import { useTitle } from "../title";
+import { Heading, Loading, Section, Trouble } from "../ui";
 import { TermsForm } from "./TermsForm";
 
 export function NewInvoicePage({ id }: { id: CompanyId }) {
-  const company = useCompaniesQuery().data?.find((entry) => entry.id === id)?.company;
+  const companies = useCompaniesQuery();
+  const company = companies.data?.find((entry) => entry.id === id)?.company;
   const [create, { isLoading, error }] = useCreateInvoiceMutation();
   const navigate = useNavigate();
+  useTitle("New invoice", company?.name);
   const save = async (on: Day, terms: Terms) => {
     const { data } = await create({ company: id, body: { on, terms } });
     if (data) await navigate(`/invoices/${data.id}`, { replace: true });
   };
   return (
     <>
-      <Top title="New invoice" company={id} pageOf={(next) => `/companies/${next.id}/invoices/new`} />
-      <main className="page">
-        <h1>New invoice</h1>
+      <Heading title="New invoice" about="A draft has no number and does not count anywhere until it is issued." />
+      {company ? (
         <Section title="Draft">
-          <p className="quiet">A draft has no number and does not count anywhere until it is issued.</p>
-          {company && (
-            <TermsForm title="New invoice" submit="Save draft" jurisdiction={company.jurisdiction} busy={isLoading} error={error} onSubmit={save} />
-          )}
+          <TermsForm title="New invoice" submit="Save draft" jurisdiction={company.jurisdiction} busy={isLoading} error={error} onSubmit={save} />
         </Section>
-      </main>
+      ) : companies.error ? (
+        <Trouble error={companies.error} retry={companies.refetch} />
+      ) : companies.isLoading ? (
+        <Loading />
+      ) : (
+        <Text>There is no such company.</Text>
+      )}
     </>
   );
 }
