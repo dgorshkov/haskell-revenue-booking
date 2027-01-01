@@ -53,7 +53,7 @@ export const today = (): Day => {
 export const thisYear = () => new Date().getFullYear();
 
 /** The moment a day ends on the person's own clock. */
-export const endOf = (day: Day) => new Date(`${day}T23:59:59`).toISOString();
+export const endOf = (day: Day) => new Date(`${day}T23:59:59.999`).toISOString();
 
 export const monthName = (month: number) => monthFormat.format(new Date(Date.UTC(2000, month - 1)));
 

@@ -155,7 +155,7 @@ describe("the revenue page", () => {
   it("counts what was entered until midnight on the person's own clock", async () => {
     vi.stubEnv("TZ", "America/Vancouver");
     open("/companies/3/revenue/2025?asOf=2025-06-30", {
-      "/companies/3/reports/2025?asOf=2025-07-01T06%3A59%3A59.000Z": { ...report2025, totals: { ...report2025.totals, revenue: 990_000 } },
+      "/companies/3/reports/2025?asOf=2025-07-01T06%3A59%3A59.999Z": { ...report2025, totals: { ...report2025.totals, revenue: 990_000 } },
     });
     expect(await screen.findByText("$9,900")).toBeVisible();
   });
