@@ -32,7 +32,7 @@ spec book = do
 
   it "keeps two taxes on the same line apart" $ do
     let two = withSalesTax (const [taxRule "Federal" 500, taxRule "Provincial" 997.5]) 2025
-        used = usesOfSalesTax two [(InvoiceId 1, issuedUnder (either (error . show) id (ruleBook [two])) (day 2025 5 1) (terms (day 2025 5 1) (dollars 1000)))]
+        used = usesOfSalesTax two [(InvoiceId 1, issuedUnder (validBook [two]) (day 2025 5 1) (terms (day 2025 5 1) (dollars 1000)))]
     [(u.rule.name, u.tax, length u.lines) | u <- used]
       `shouldBe` [("Federal", dollars 50, 1), ("Provincial", Money 9975, 1)]
 

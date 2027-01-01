@@ -14,6 +14,7 @@ module Booking.Books
   , timingFor
   ) where
 
+import Booking.Calendar
 import Booking.Company
 import Booking.Invoice
 import Booking.Json
@@ -28,7 +29,6 @@ import Data.List.NonEmpty (NonEmpty (..), groupBy)
 import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Time (fromGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 
@@ -193,7 +193,7 @@ methodChange rule counted invoices year method =
     , citation = rule.citation
     }
  where
-  lastDay = fromGregorian (year - 1) 12 31
+  lastDay = yearEnd (year - 1)
   perInvoice = Map.filter (/= mempty) (Map.mapWithKey difference invoices)
   difference key i = countedBy method i lastDay `minus` Map.findWithDefault mempty key counted
   total = fold perInvoice

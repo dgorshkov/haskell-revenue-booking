@@ -30,7 +30,9 @@ import App.Store
 import Booking.Activity (Activity, CreditNote, Payment, creditsIn, paymentsIn)
 import Booking.Activity qualified as Activity
 import Booking.Books (Policy (..), timingFor)
+import Booking.Calendar (yearOf)
 import Booking.Company
+import Booking.DemoCompanies
 import Booking.Invoice
 import Booking.Invoice.Action
 import Booking.Invoice.Decide

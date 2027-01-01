@@ -103,13 +103,13 @@ spec book = do
           ]
 
     it "keeps spreading it where the rules do not ask for that" $
-      (instalments =<< changing (\rule -> rule {restDueOnReturnToCash = Nothing}))
+      (instalments (changing (\rule -> rule {restDueOnReturnToCash = Nothing})))
         `shouldBe` Right [(y, [Instalment 2025 n 4 (dollars 125000) Nothing]) | (y, n) <- [(2025, 1), (2026, 2), (2027, 3)]]
 
   it "stops when the method changes and there is no rule for that" $ do
     let withoutRule = [r {income = r.income {methodChange = Nothing}} | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
-        books = (`keepBooks` company) <$> ruleBook withoutRule
-        lastMethod invoices = fmap ((.decision.method) . last) . (\keep -> keep AsTheRulesSay invoices 2025) =<< books
+        books = keepBooks (validBook withoutRule) company
+        lastMethod invoices = fmap ((.decision.method) . last) (books AsTheRulesSay invoices 2025)
     lastMethod (growing [1, 1, 1]) `shouldBe` Right Cash
     lastMethod (growing [25, 33, 41]) `shouldBe` Left (NoMethodChangeRule us 2025)
 
@@ -162,7 +162,7 @@ spec book = do
     Left e -> error (show e)
 
   -- The real rules with another rule for a change of method.
-  changing change = ruleBook [r {income = r.income {methodChange = change <$> r.income.methodChange}} | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
+  changing change = validBook [r {income = r.income {methodChange = change <$> r.income.methodChange}} | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
 
   -- Receipts in millions for 2022 and the years after it.
   growing :: [Integer] -> Map Text LiveInvoice
@@ -200,7 +200,7 @@ genSmallLimits :: RuleBook -> Gen SmallLimits
 genSmallLimits book = do
   let sets = [r | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
   limits <- vectorOf (length sets) (Money <$> choose (1, 8000000))
-  pure (SmallLimits limits (either (error . show) id (ruleBook (zipWith lower limits sets))))
+  pure (SmallLimits limits (validBook (zipWith lower limits sets)))
  where
   lower limit r = r {income = r.income {cashMethod = Map.map (lowerTest limit) r.income.cashMethod}}
   lowerTest limit = \case

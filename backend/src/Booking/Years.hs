@@ -6,11 +6,11 @@ module Booking.Years
   , byMethod
   ) where
 
+import Booking.Calendar
 import Booking.Invoice
 import Booking.Json
 import Booking.Money
 import Booking.Recognition
-import Booking.Rules (yearOf)
 import Data.Aeson (ToJSON)
 import Data.Map.Strict qualified as Map
 import Data.Time.Calendar (Year)

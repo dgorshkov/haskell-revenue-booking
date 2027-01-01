@@ -99,7 +99,7 @@ spec book = do
   taxesUnder rules = salesTaxFor (bookWith rules) us
   bookWith rules = either (error . show) id $ do
     r <- rulesFor book us 2025
-    ruleBook [r {salesTax = rules}]
+    pure $ validBook [r {salesTax = rules}]
 
   invoiceIn region category start =
     (terms start (dollars 100))

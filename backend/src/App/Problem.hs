@@ -125,7 +125,8 @@ fromRules = \case
   NoRulesFor (Jurisdiction place) year -> problem Refused ("There are no rules for " <> place <> " in " <> number year <> ".")
   NoSalesTaxRule (Region place) (Category category) year ->
     problem Refused ("There is no sales tax rule for " <> category <> " in " <> place <> " in " <> number year <> ".")
-  e -> problem Broken ("The rule files have a mistake: " <> number e <> ".")
+  NoMethodChangeRule (Jurisdiction place) year ->
+    problem Broken ("The rules for " <> place <> " in " <> number year <> " do not say what happens when a company changes its method.")
 
 number :: (Show a) => a -> Text
 number = Text.pack . show

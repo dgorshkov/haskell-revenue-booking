@@ -39,7 +39,9 @@ library
     App.Store
     Booking.Activity
     Booking.Books
+    Booking.Calendar
     Booking.Company
+    Booking.DemoCompanies
     Booking.Invoice
     Booking.Invoice.Action
     Booking.Invoice.Content

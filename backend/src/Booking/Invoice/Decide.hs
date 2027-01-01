@@ -8,6 +8,7 @@ module Booking.Invoice.Decide
   , decide
   ) where
 
+import Booking.Calendar
 import Booking.Invoice
 import Booking.Invoice.Event
 import Booking.Money

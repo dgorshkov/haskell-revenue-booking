@@ -1,6 +1,7 @@
 -- | Sales tax by place, product and date.
 module Booking.SalesTax (salesTaxFor, taxCharged) where
 
+import Booking.Calendar
 import Booking.Invoice
 import Booking.Money
 import Booking.Rules

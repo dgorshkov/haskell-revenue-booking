@@ -5,6 +5,7 @@ module Booking.TaxUse
   , usesOfSalesTax
   ) where
 
+import Booking.Calendar
 import Booking.Invoice hiding (net, tax)
 import Booking.Json
 import Booking.Money

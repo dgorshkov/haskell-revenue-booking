@@ -1,5 +1,3 @@
-{-# LANGUAGE PatternSynonyms #-}
-
 -- | When the price of one invoice counts as income.
 --
 -- Everything here follows from one question: how much of this invoice has been
@@ -14,15 +12,14 @@ module Booking.Recognition
   , bookings
   ) where
 
+import Booking.Calendar
 import Booking.Invoice
 import Booking.Json
 import Booking.Money
-import Booking.Rules (Deferral (..), yearOf)
+import Booking.Rules (Deferral (..))
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Set qualified as Set
-import Data.Time (Day, addDays, diffDays, fromGregorian)
-import Data.Time.Calendar (DayPeriod (..), Year, pattern YearMonthDay)
-import Data.Time.Calendar.Month (pattern YearMonth)
+import Data.Time (Day, addDays, diffDays)
 import GHC.Generics (Generic)
 
 data Method
@@ -135,15 +132,3 @@ earningDays :: Work -> [Day]
 earningDays work = takeWhile (< work.to) (iterate nextMonthEnd (monthEnd work.from)) <> [work.to]
  where
   nextMonthEnd = monthEnd . addDays 1
-
-monthEnd :: Day -> Day
-monthEnd d = let YearMonthDay y m _ = d in periodLastDay (YearMonth y m)
-
--- | The latest month end up to and including this day.
-lastMonthEnd :: Day -> Day
-lastMonthEnd d
-  | d == monthEnd d = d
-  | otherwise = let YearMonthDay y m _ = d in addDays (-1) (YearMonthDay y m 1)
-
-yearEnd :: Year -> Day
-yearEnd y = fromGregorian y 12 31

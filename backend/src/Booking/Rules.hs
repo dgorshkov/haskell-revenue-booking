@@ -28,13 +28,14 @@ module Booking.Rules
     -- * The rule book
   , RuleBook
   , RuleError (..)
+  , RuleFileError (..)
   , ruleBook
   , checkFileName
   , rulesFor
   , yearsCovered
-  , yearOf
   ) where
 
+import Booking.Calendar
 import Booking.Json
 import Booking.Money
 import Control.Monad (foldM, unless)
@@ -54,7 +55,7 @@ import Data.Map.Strict qualified as Map
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Text qualified as Text
-import Data.Time (Day, addDays, fromGregorian, toGregorian)
+import Data.Time (Day, addDays)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
 import Web.HttpApiData (FromHttpApiData)
@@ -208,18 +209,23 @@ data RatePeriod = RatePeriod
 -- | Rule sets that have been checked, looked up by jurisdiction and year.
 newtype RuleBook = RuleBook (Map (Jurisdiction, Year) RuleSet)
 
+-- | A rule that is needed does not exist.
 data RuleError
   = NoRulesFor Jurisdiction Year
-  | TwoRuleSetsFor Jurisdiction Year
-  | FileNameMismatch FilePath
-  | SameTaxTwice Year Region Category Text
-  | RatesDoNotCoverYear Year Region Category
   | NoSalesTaxRule Region Category Year
   | NoMethodChangeRule Jurisdiction Year
   deriving stock (Eq, Show)
 
+-- | A mistake in the rule files. They are checked when the server starts.
+data RuleFileError
+  = TwoRuleSetsFor Jurisdiction Year
+  | FileNameMismatch FilePath
+  | SameTaxTwice Year Region Category Text
+  | RatesDoNotCoverYear Year Region Category
+  deriving stock (Eq, Show)
+
 -- | Check a list of rule sets and make them searchable.
-ruleBook :: [RuleSet] -> Either RuleError RuleBook
+ruleBook :: [RuleSet] -> Either RuleFileError RuleBook
 ruleBook sets = do
   traverse_ checkRates sets
   traverse_ checkNames sets
@@ -233,13 +239,13 @@ ruleBook sets = do
 
 -- | Every sales tax rule has to say something about every day of its year,
 -- and never two things about the same day.
-checkRates :: RuleSet -> Either RuleError ()
+checkRates :: RuleSet -> Either RuleFileError ()
 checkRates rules = for_ rules.salesTax $ \rule ->
   unless (covers (sortOn (.from) rule.rates)) $
     Left (RatesDoNotCoverYear rules.year rule.region rule.category)
  where
-  firstDay = fromGregorian rules.year 1 1
-  lastDay = fromGregorian rules.year 12 31
+  firstDay = yearStart rules.year
+  lastDay = yearEnd rules.year
 
   covers periods = go firstDay periods
   go expected = \case
@@ -247,14 +253,14 @@ checkRates rules = for_ rules.salesTax $ \rule ->
     p : rest -> p.from == expected && p.to >= p.from && go (addDays 1 p.to) rest
 
 -- | On an invoice line, two taxes with the same name could not be told apart.
-checkNames :: RuleSet -> Either RuleError ()
+checkNames :: RuleSet -> Either RuleFileError ()
 checkNames rules = for_ (rules.salesTax \\ nubBy same rules.salesTax) $ \rule ->
   Left (SameTaxTwice rules.year rule.region rule.category rule.name)
  where
   same a b = (a.region, a.category, a.name) == (b.region, b.category, b.name)
 
 -- | A rule file has to be stored under its own jurisdiction and year.
-checkFileName :: FilePath -> FilePath -> RuleSet -> Either RuleError ()
+checkFileName :: FilePath -> FilePath -> RuleSet -> Either RuleFileError ()
 checkFileName folder file rules
   | folder == Text.unpack name && file == show rules.year <> ".json" = Right ()
   | otherwise = Left (FileNameMismatch (folder <> "/" <> file))
@@ -269,6 +275,3 @@ rulesFor (RuleBook sets) place year =
 
 yearsCovered :: RuleBook -> Jurisdiction -> [Year]
 yearsCovered (RuleBook sets) place = [year | (j, year) <- Map.keys sets, j == place]
-
-yearOf :: Day -> Year
-yearOf d = let (y, _, _) = toGregorian d in y
