@@ -70,18 +70,18 @@ invoiceProblem :: InvoiceError -> Problem
 invoiceProblem = \case
   RulesMissing e -> ruleProblem e
   e -> problem Refused $ case e of
-    NotADraft -> "This invoice has already been sent."
+    NotADraft -> "This invoice has already been issued."
     NotIssued -> "This invoice is still a draft. Issue it first."
     InvoiceIsVoid -> "This invoice is void and cannot change any more."
     NoInvoiceYet -> "Save a draft first."
-    NothingToReissue -> "There are no changes to send."
-    NothingToDiscard -> "There is no change to discard."
+    NothingToReissue -> "There is no pending edit to issue."
+    NothingToDiscard -> "There is no pending edit to discard."
     NothingChanged -> "Nothing has changed."
     AmountNotPositive -> "Amounts have to be more than zero."
     MoreThanOutstanding left -> "Only " <> amount left <> " is left to settle on this invoice."
     BelowPaidOrCredited soFar ->
       "The new total is below the " <> amount soFar <> " that is already paid or credited."
-    AlreadyPaidOrCredited -> "An invoice with payments or credits cannot be voided. Give a credit instead."
+    AlreadyPaidOrCredited -> "An invoice with payments or credit notes cannot be voided. Issue a credit note instead."
     InTheFuture on -> date on <> " is in the future."
     BeforeIssueDate issued -> "The invoice was issued on " <> date issued <> ". The date cannot be earlier."
     BeforeItWasSaved saved -> "This version was saved on " <> date saved <> ". The date cannot be earlier."
@@ -92,10 +92,10 @@ invoiceProblem = \case
     TooFarAhead latest -> "Work and payment have to be over by " <> date latest <> "."
     TotalTooHigh limit -> "An invoice can come to at most " <> amount limit <> " without tax."
     CustomerMissing -> "The invoice needs a customer."
-    DescriptionMissing -> "Each line needs a description."
+    DescriptionMissing -> "Each line item needs a description."
     ReasonMissing -> "Give a reason."
     TextTooLong limit -> tooLongFor limit
-    TooManyLines limit -> "An invoice can have at most " <> shown limit <> " lines."
+    TooManyLineItems limit -> "An invoice can have at most " <> shown limit <> " line items."
 
 companyProblem :: CompanyError -> Problem
 companyProblem = \case

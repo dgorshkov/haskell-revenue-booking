@@ -1,6 +1,6 @@
 # Glossary
 
-One word for each thing, the same in the code, the API, the pages and the docs. The code is still being moved to these words, in [#95](https://github.com/dgorshkov/haskell-revenue-booking/issues/95), [#96](https://github.com/dgorshkov/haskell-revenue-booking/issues/96) and [#98](https://github.com/dgorshkov/haskell-revenue-booking/issues/98).
+One word for each thing, the same in the code, the API, the pages and the docs.
 
 ## Invoices
 

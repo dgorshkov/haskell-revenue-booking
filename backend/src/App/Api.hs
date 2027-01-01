@@ -4,33 +4,33 @@
 module App.Api
   ( Api (..)
   , CompanyEntry (..)
-  , NewInvoice (..)
-  , DraftChange (..)
-  , Issuing (..)
-  , Discarding (..)
-  , NewPayment (..)
-  , NewSampleYear (..)
-  , NewCredit (..)
-  , Voiding (..)
-  , Added (..)
+  , CreateInvoiceRequest (..)
+  , SaveDraftRequest (..)
+  , IssueRequest (..)
+  , DiscardEditRequest (..)
+  , RecordPaymentRequest (..)
+  , SampleYearRequest (..)
+  , CreditNoteRequest (..)
+  , VoidRequest (..)
+  , SampleYearResult (..)
   , InvoiceEntry (..)
   , InvoiceDetail (..)
   ) where
 
 import App.StorableJson (StorableJson)
 import App.Store (CompanyId)
-import Booking.Activity (Activity, CreditNote, Payment)
+import Booking.Activity (Activity, CreditNoteEntry, PaymentEntry)
 import Booking.Company
-import Booking.Invoice hiding (CreditNote)
-import Booking.Invoice.Action
+import Booking.Invoice
+import Booking.Invoice.Action (Action)
 import Booking.Json
 import Booking.Money (Money)
-import Booking.RecognitionByYear (ByMethod)
+import Booking.RecognitionByYear (RecognitionByMethod)
 import Booking.Report
 import Booking.Rules
 import Booking.SalesTaxByRule
 import Booking.Samples
-import Booking.Summary
+import Booking.Summary (Summary)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime)
@@ -48,15 +48,15 @@ data Api mode = Api
         :- "companies"
           :> Capture "company" CompanyId
           :> "invoices"
-          :> ReqBody '[StorableJson] NewInvoice
+          :> ReqBody '[StorableJson] CreateInvoiceRequest
           :> PostCreated '[JSON] InvoiceDetail
   , addSampleYear ::
       mode
         :- "companies"
           :> Capture "company" CompanyId
           :> "sample-years"
-          :> ReqBody '[StorableJson] NewSampleYear
-          :> PostCreated '[JSON] Added
+          :> ReqBody '[StorableJson] SampleYearRequest
+          :> PostCreated '[JSON] SampleYearResult
   , report ::
       mode
         :- "companies"
@@ -72,21 +72,21 @@ data Api mode = Api
           :> Capture "company" CompanyId
           :> "overview"
           :> QueryParam "asIfAlways" Basis
-          :> Get '[JSON] [YearInShort]
+          :> Get '[JSON] [YearOverview]
   , invoice :: mode :- "invoices" :> Capture "invoice" InvoiceId :> Get '[JSON] InvoiceDetail
-  , saveDraft :: mode :- ChangeInvoice "draft" DraftChange Put
-  , issue :: mode :- ChangeInvoice "issue" Issuing Post
-  , discard :: mode :- ChangeInvoice "discard" Discarding Post
-  , pay :: mode :- ChangeInvoice "payments" NewPayment PostCreated
-  , credit :: mode :- ChangeInvoice "credits" NewCredit PostCreated
-  , void :: mode :- ChangeInvoice "void" Voiding Post
+  , saveDraft :: mode :- ChangeInvoice "draft" SaveDraftRequest Put
+  , issue :: mode :- ChangeInvoice "issue" IssueRequest Post
+  , discard :: mode :- ChangeInvoice "discard" DiscardEditRequest Post
+  , pay :: mode :- ChangeInvoice "payments" RecordPaymentRequest PostCreated
+  , creditNote :: mode :- ChangeInvoice "credit-notes" CreditNoteRequest PostCreated
+  , void :: mode :- ChangeInvoice "void" VoidRequest Post
   , salesTax ::
       mode
         :- "companies"
           :> Capture "company" CompanyId
           :> "sales-tax"
           :> Capture "year" Year
-          :> Get '[JSON] [RuleUse]
+          :> Get '[JSON] [SalesTaxByRule]
   , rules :: mode :- "rules" :> Capture "jurisdiction" Jurisdiction :> Get '[JSON] [RuleSet]
   }
   deriving stock (Generic)
@@ -104,42 +104,41 @@ data CompanyEntry = CompanyEntry
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain CompanyEntry
 
--- | The client makes up the name of the request. When no answer arrives, it can send
+-- | The client makes up the id of the request. When no answer arrives, it can send
 -- the same request again without adding a second invoice.
-data NewInvoice = NewInvoice {request :: UUID, on :: Day, terms :: Terms}
+data CreateInvoiceRequest = CreateInvoiceRequest {requestId :: UUID, on :: Day, content :: InvoiceContent}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain NewInvoice
+  deriving (FromJSON) via Plain CreateInvoiceRequest
 
 -- Changes to an invoice. Each one names the version it is based on, and is refused
 -- when somebody else has changed the invoice since.
 
--- | The next version to send: the draft itself, or a correction to an invoice that
--- the customer already has.
-data DraftChange = DraftChange {version :: Int, on :: Day, terms :: Terms}
+-- | The draft itself, or an edit to an invoice that the customer already has.
+data SaveDraftRequest = SaveDraftRequest {version :: Int, on :: Day, content :: InvoiceContent}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain DraftChange
+  deriving (FromJSON) via Plain SaveDraftRequest
 
--- | Send the draft, for the first time or again.
-data Issuing = Issuing {version :: Int, on :: Day}
+-- | Issue the draft, or reissue with the pending edit.
+data IssueRequest = IssueRequest {version :: Int, on :: Day}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain Issuing
+  deriving (FromJSON) via Plain IssueRequest
 
--- | Throw away a correction that was not sent. The customer keeps what they have.
-data Discarding = Discarding {version :: Int, on :: Day}
+-- | Drop the pending edit. The customer keeps what they have.
+data DiscardEditRequest = DiscardEditRequest {version :: Int, on :: Day}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain Discarding
+  deriving (FromJSON) via Plain DiscardEditRequest
 
-data NewPayment = NewPayment {version :: Int, on :: Day, amount :: Money}
+data RecordPaymentRequest = RecordPaymentRequest {version :: Int, on :: Day, amount :: Money}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain NewPayment
+  deriving (FromJSON) via Plain RecordPaymentRequest
 
-data NewCredit = NewCredit {version :: Int, on :: Day, amount :: Money, reason :: Text}
+data CreditNoteRequest = CreditNoteRequest {version :: Int, on :: Day, amount :: Money, reason :: Text}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain NewCredit
+  deriving (FromJSON) via Plain CreditNoteRequest
 
-data Voiding = Voiding {version :: Int, on :: Day, reason :: Text}
+data VoidRequest = VoidRequest {version :: Int, on :: Day, reason :: Text}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain Voiding
+  deriving (FromJSON) via Plain VoidRequest
 
 data InvoiceEntry = InvoiceEntry {id :: InvoiceId, summary :: Summary}
   deriving stock (Eq, Show, Generic)
@@ -150,29 +149,28 @@ data InvoiceDetail = InvoiceDetail
   , company :: CompanyId
   , version :: Int
   , summary :: Summary
-  , terms :: Terms
-  -- ^ What the customer has, or the draft if nothing was sent yet.
-  , draft :: Maybe Terms
-  -- ^ A correction that has not been sent.
+  , content :: InvoiceContent
+  -- ^ What the customer has, or the draft if it was never issued.
+  , pendingEdit :: Maybe InvoiceContent
   , taxes :: [LineTaxes]
-  -- ^ For each line, in the same order.
-  , payments :: [Payment]
-  , credits :: [CreditNote]
+  -- ^ For each line item, in the same order.
+  , payments :: [PaymentEntry]
+  , creditNotes :: [CreditNoteEntry]
   , activity :: [Activity]
   , actions :: [Action]
   -- ^ What can be done with the invoice now.
-  , counts :: Maybe ByMethod
-  -- ^ In which years it counts. A draft or a void invoice counts in none.
+  , recognition :: Maybe RecognitionByMethod
+  -- ^ A draft or a void invoice has none.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain InvoiceDetail
 
 -- | The day it is for the person who asks, and what to invent up to that day.
-data NewSampleYear = NewSampleYear {on :: Day, plan :: SampleYear}
+data SampleYearRequest = SampleYearRequest {on :: Day, plan :: SampleYear}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain NewSampleYear
+  deriving (FromJSON) via Plain SampleYearRequest
 
 -- | How many invoices were added.
-newtype Added = Added {added :: Int}
+newtype SampleYearResult = SampleYearResult {added :: Int}
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain Added
+  deriving (ToJSON) via Plain SampleYearResult

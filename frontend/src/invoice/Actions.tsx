@@ -3,17 +3,17 @@ import { useDisclosure } from "@mantine/hooks";
 import { IconArrowBackUp, IconBan, IconCash, IconPencil, IconReceiptRefund, IconSend } from "@tabler/icons-react";
 import { useState } from "react";
 import {
-  useCreditMutation,
-  useDiscardMutation,
+  useDiscardEditMutation,
+  useIssueCreditNoteMutation,
   useIssueMutation,
-  usePayMutation,
+  useRecordPaymentMutation,
   useSaveDraftMutation,
   useVoidInvoiceMutation,
 } from "../api/api";
 import type { Action, InvoiceDetail, Jurisdiction } from "../api/types";
 import { editable, parseMoney, today } from "../format";
 import { DayField, Fields, Form, MoneyField, TextField } from "../ui";
-import { TermsForm } from "./TermsForm";
+import { InvoiceForm } from "./InvoiceForm";
 
 interface ActionsProps {
   invoice: InvoiceDetail;
@@ -23,12 +23,12 @@ interface ActionsProps {
 }
 
 const icons: Record<Action, typeof IconPencil> = {
-  ChangeTerms: IconPencil,
-  SendInvoice: IconSend,
-  DropChange: IconArrowBackUp,
-  TakePayment: IconCash,
-  CreditCustomer: IconReceiptRefund,
-  CancelInvoice: IconBan,
+  Edit: IconPencil,
+  Issue: IconSend,
+  DiscardEdit: IconArrowBackUp,
+  RecordPayment: IconCash,
+  IssueCreditNote: IconReceiptRefund,
+  Void: IconBan,
 };
 
 /** The backend says what is possible now. Each button opens its own form at the side. */
@@ -45,14 +45,14 @@ export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
   };
   const isDraft = invoice.summary.number === null;
   const names: Record<Action, string> = {
-    ChangeTerms: "Change",
-    SendInvoice: isDraft ? "Issue" : "Issue again",
-    DropChange: "Discard the change",
-    TakePayment: "Record a payment",
-    CreditCustomer: "Give a credit",
-    CancelInvoice: "Void",
+    Edit: "Edit",
+    Issue: isDraft ? "Issue" : "Reissue",
+    DiscardEdit: "Discard the edit",
+    RecordPayment: "Record a payment",
+    IssueCreditNote: "Issue a credit note",
+    Void: "Void",
   };
-  const next = (["SendInvoice", "TakePayment"] as const).find((action) => invoice.actions.includes(action));
+  const next = (["Issue", "RecordPayment"] as const).find((action) => invoice.actions.includes(action));
   const action = chosen?.action;
   const props = action && { invoice, title: names[action], cancel, saved };
 
@@ -86,16 +86,16 @@ export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
         returnFocus={false}
         closeOnClickOutside={false}
         position="right"
-        size={action === "ChangeTerms" ? "lg" : "md"}
+        size={action === "Edit" ? "lg" : "md"}
         title={props?.title}
         closeButtonProps={{ "aria-label": "Close" }}
       >
-        {props && action === "ChangeTerms" && <ChangeTerms {...props} jurisdiction={jurisdiction} />}
-        {props && action === "SendInvoice" && <Send {...props} />}
-        {props && action === "DropChange" && <Discard {...props} />}
-        {props && action === "TakePayment" && <TakePayment {...props} />}
-        {props && action === "CreditCustomer" && <GiveCredit {...props} />}
-        {props && action === "CancelInvoice" && <VoidInvoice {...props} />}
+        {props && action === "Edit" && <EditInvoice {...props} jurisdiction={jurisdiction} />}
+        {props && action === "Issue" && <IssueInvoice {...props} />}
+        {props && action === "DiscardEdit" && <DiscardEdit {...props} />}
+        {props && action === "RecordPayment" && <RecordPayment {...props} />}
+        {props && action === "IssueCreditNote" && <IssueCreditNote {...props} />}
+        {props && action === "Void" && <VoidInvoice {...props} />}
       </Drawer>
     </>
   );
@@ -109,21 +109,21 @@ interface Props {
 }
 
 /** Sticks to the version that the form was filled from, so that it cannot replace a newer one unseen. */
-function ChangeTerms({ invoice, title, cancel, saved, jurisdiction }: Props & { jurisdiction: Jurisdiction }) {
+function EditInvoice({ invoice, title, cancel, saved, jurisdiction }: Props & { jurisdiction: Jurisdiction }) {
   const [start, setStart] = useState(invoice);
-  const { id, version, terms, draft, summary } = start;
+  const { id, version, content, pendingEdit, summary } = start;
   const [save, { isLoading, error, reset }] = useSaveDraftMutation();
   const startAgain = () => {
     setStart(invoice);
     reset();
   };
   return (
-    <TermsForm
+    <InvoiceForm
       key={version}
       title={title}
-      submit={summary.number === null ? "Save draft" : "Save change"}
+      submit={summary.number === null ? "Save draft" : "Save edit"}
       jurisdiction={jurisdiction}
-      terms={draft ?? terms}
+      content={pendingEdit ?? content}
       busy={isLoading}
       error={error}
       onCancel={cancel}
@@ -135,13 +135,13 @@ function ChangeTerms({ invoice, title, cancel, saved, jurisdiction }: Props & { 
         )
       }
       onSubmit={async (on, next) => {
-        if ((await save({ id, body: { version, on, terms: next } })).data) saved();
+        if ((await save({ id, body: { version, on, content: next } })).data) saved();
       }}
     />
   );
 }
 
-function Send({ invoice: { id, version, summary }, title, cancel, saved }: Props) {
+function IssueInvoice({ invoice: { id, version, summary }, title, cancel, saved }: Props) {
   const [on, setOn] = useState(today());
   const [issue, { isLoading, error }] = useIssueMutation();
   const submit = async () => {
@@ -157,25 +157,25 @@ function Send({ invoice: { id, version, summary }, title, cancel, saved }: Props
   );
 }
 
-function Discard({ invoice: { id, version }, title, cancel, saved }: Props) {
-  const [discard, { isLoading, error }] = useDiscardMutation();
+function DiscardEdit({ invoice: { id, version }, title, cancel, saved }: Props) {
+  const [discardEdit, { isLoading, error }] = useDiscardEditMutation();
   const submit = async () => {
-    if ((await discard({ id, body: { version, on: today() } })).data) saved();
+    if ((await discardEdit({ id, body: { version, on: today() } })).data) saved();
   };
   return (
     <Form title={title} submit="Discard" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
-      <Text c="dimmed">The customer keeps the version they have. The history shows that there was a change.</Text>
+      <Text c="dimmed">The customer keeps the version they have. The history shows that there was an edit.</Text>
     </Form>
   );
 }
 
-function TakePayment({ invoice: { id, version, summary }, title, cancel, saved }: Props) {
+function RecordPayment({ invoice: { id, version, summary }, title, cancel, saved }: Props) {
   const [on, setOn] = useState(today());
   const [amount, setAmount] = useState(editable(summary.outstanding));
-  const [pay, { isLoading, error }] = usePayMutation();
+  const [recordPayment, { isLoading, error }] = useRecordPaymentMutation();
   const submit = async () => {
     const money = parseMoney(amount);
-    if (money !== undefined && (await pay({ id, body: { version, on, amount: money } })).data) saved();
+    if (money !== undefined && (await recordPayment({ id, body: { version, on, amount: money } })).data) saved();
   };
   return (
     <Form title={title} submit="Save payment" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
@@ -187,17 +187,17 @@ function TakePayment({ invoice: { id, version, summary }, title, cancel, saved }
   );
 }
 
-function GiveCredit({ invoice: { id, version }, title, cancel, saved }: Props) {
+function IssueCreditNote({ invoice: { id, version }, title, cancel, saved }: Props) {
   const [on, setOn] = useState(today());
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
-  const [credit, { isLoading, error }] = useCreditMutation();
+  const [issueCreditNote, { isLoading, error }] = useIssueCreditNoteMutation();
   const submit = async () => {
     const money = parseMoney(amount);
-    if (money !== undefined && (await credit({ id, body: { version, on, amount: money, reason } })).data) saved();
+    if (money !== undefined && (await issueCreditNote({ id, body: { version, on, amount: money, reason } })).data) saved();
   };
   return (
-    <Form title={title} submit="Save credit" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
+    <Form title={title} submit="Save credit note" busy={isLoading} error={error} onSubmit={submit} onCancel={cancel}>
       <Fields>
         <DayField first label="Date" value={on} change={setOn} />
         <MoneyField label="Amount with tax" value={amount} change={setAmount} />

@@ -14,8 +14,8 @@ import Data.Time (Day)
 --
 -- A region and product without a rule is an error. An invoice that is known to be
 -- untaxed has a rule that says 0%.
-salesTaxFor :: RuleBook -> Jurisdiction -> Day -> Terms -> Either RuleError [LineTaxes]
-salesTaxFor ruleBook jurisdiction issuedOn terms = traverse taxesOnLineItem (toList terms.lines)
+salesTaxFor :: RuleBook -> Jurisdiction -> Day -> InvoiceContent -> Either RuleError [LineTaxes]
+salesTaxFor ruleBook jurisdiction issuedOn content = traverse taxesOnLineItem (toList content.lines)
  where
   -- The rules in force when the invoice is issued say which taxes there are, and
   -- which date decides the rate of each.
@@ -25,8 +25,8 @@ salesTaxFor ruleBook jurisdiction issuedOn terms = traverse taxesOnLineItem (toL
 
   taxOnLineItem lineItem ruleAtIssue = do
     let decidedOn = case ruleAtIssue.decidedBy of
-          ServiceStart -> workStarts terms
-          PaymentDue -> dueOn issuedOn terms
+          ServiceStart -> workStarts content
+          PaymentDue -> dueOn issuedOn content
           InvoiceDate -> issuedOn
     rulesOnTaxDate <- rulesOn decidedOn lineItem.category
     (rule, period) <-
@@ -43,11 +43,11 @@ salesTaxFor ruleBook jurisdiction issuedOn terms = traverse taxesOnLineItem (toL
 
   rulesOn date category = do
     rules <- rulesFor ruleBook jurisdiction (yearOf date)
-    case filter (\r -> r.region == terms.customer.region && r.category == category) rules.salesTax of
+    case filter (\r -> r.region == content.customer.region && r.category == category) rules.salesTax of
       [] -> Left (missing date category)
       found -> Right found
 
-  missing date category = NoSalesTaxRule terms.customer.region category (yearOf date)
+  missing date category = NoSalesTaxRule content.customer.region category (yearOf date)
 
 -- | The tax charged on an invoice by day: all of it when the invoice is issued,
 -- less the tax in each credit note on its day.

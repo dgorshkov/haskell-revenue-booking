@@ -1,30 +1,30 @@
-import type { Status, What } from "../api/types";
+import type { ActivityKind, Status } from "../api/types";
 
 export const statuses: Record<Status, string> = {
-  NotSent: "Draft",
+  Draft: "Draft",
   Unpaid: "Unpaid",
-  PartlyPaid: "Partly paid",
+  PartlySettled: "Partly settled",
   Overdue: "Overdue",
   Settled: "Settled",
-  Cancelled: "Void",
+  Void: "Void",
 };
 
 export const statusColors: Record<Status, string> = {
-  NotSent: "gray",
+  Draft: "gray",
   Unpaid: "indigo",
-  PartlyPaid: "teal",
+  PartlySettled: "teal",
   Overdue: "orange",
   Settled: "green",
-  Cancelled: "gray",
+  Void: "gray",
 };
 
-export const activities: Record<What, string> = {
+export const activities: Record<ActivityKind, string> = {
   DraftSaved: "Draft saved",
-  Sent: "Issued",
-  ChangeSaved: "Change saved",
-  ChangeDiscarded: "Change discarded",
-  SentAgain: "Issued again",
-  Paid: "Payment",
-  Credited: "Credit",
+  Issued: "Issued",
+  EditSaved: "Edit saved",
+  EditDiscarded: "Edit discarded",
+  Reissued: "Reissued",
+  PaymentReceived: "Payment received",
+  CreditNoteIssued: "Credit note issued",
   Voided: "Voided",
 };

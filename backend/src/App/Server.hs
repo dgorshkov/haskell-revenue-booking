@@ -9,13 +9,12 @@ import App.Refusals (explainRefusals, refuseLarge)
 import App.Store
 import App.Today
 import App.Transaction
-import Booking.Activity (Payment (..))
-import Booking.Activity qualified as Activity
+import Booking.Activity (CreditNoteEntry (..), PaymentEntry (..), activity)
 import Booking.Books (MethodSelection (..), prepaymentTreatmentFor)
 import Booking.Calendar (yearOf)
 import Booking.Company
 import Booking.Invoice
-import Booking.Invoice.Action
+import Booking.Invoice.Action (possibleActions)
 import Booking.Invoice.Decide
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Invoice.Event qualified as Event
@@ -25,7 +24,7 @@ import Booking.Rules
 import Booking.SalesTax (salesTaxFor)
 import Booking.SalesTaxByRule
 import Booking.Samples
-import Booking.Summary
+import Booking.Summary (summarize)
 import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
@@ -63,7 +62,7 @@ server env =
         now <- liftIO env.now
         when (new.on > latestToday now) $ stop (invoiceProblem (InTheFuture new.on))
         inTransaction env $ \db -> addSample env db now new.on companyId new.plan
-        pure (Added new.plan.invoices)
+        pure (SampleYearResult new.plan.invoices)
     , report = \companyId year asOf asIfAlways -> do
         (company, histories) <- companyWithHistories env companyId
         orProblem reportProblem $ do
@@ -75,14 +74,14 @@ server env =
         orProblem reportProblem (yearOverviews env.ruleBook company (selection asIfAlways) histories lastYear)
     , invoice = showInvoice env
     , saveDraft = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
-        Draft _ -> SaveDraft request.terms
-        _ -> Edit request.terms
+        Draft _ -> SaveDraft request.content
+        _ -> Edit request.content
     , issue = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
         Draft _ -> Issue
         _ -> Reissue
     , discard = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const DiscardEdit)
     , pay = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (RecordPayment request.amount))
-    , credit = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (IssueCreditNote CreditNote {amount = request.amount, reason = request.reason}))
+    , creditNote = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (IssueCreditNote CreditNote {amount = request.amount, reason = request.reason}))
     , void = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (VoidInvoice request.reason))
     , salesTax = \companyId year -> do
         (company, histories) <- companyWithHistories env companyId
@@ -103,22 +102,22 @@ companyEntry env companyId company = do
   pure CompanyEntry {id = companyId, company, currency = ruleSet.currency}
 
 -- | The same request again adds nothing, and gets the invoice from the first time.
-createInvoice :: Env -> CompanyId -> NewInvoice -> Handler InvoiceDetail
+createInvoice :: Env -> CompanyId -> CreateInvoiceRequest -> Handler InvoiceDetail
 createInvoice env companyId new = do
   invoiceId <- inTransaction env $ \db -> do
     company <- lockedCompany db companyId
-    lift (findInvoiceByRequest db companyId new.request) >>= maybe (add db company) (sameAsBefore db)
+    lift (findInvoiceByRequest db companyId new.requestId) >>= maybe (add db company) (sameAsBefore db)
   showInvoice env invoiceId
  where
   add db company = do
-    event <- decideEvent env db companyId company new.on (SaveDraft new.terms) Nothing
-    invoiceId <- lift (addInvoice db companyId new.request)
+    event <- decideEvent env db companyId company new.on (SaveDraft new.content) Nothing
+    invoiceId <- lift (addInvoice db companyId new.requestId)
     lift (appendEvent db invoiceId 1 event)
     pure invoiceId
 
   sameAsBefore db invoiceId = do
     (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
-    when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Event.Drafted new.terms)]) $
+    when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Event.Drafted new.content)]) $
       stop (problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
     pure invoiceId
 
@@ -159,35 +158,35 @@ showInvoice env invoiceId = do
   (companyId, history) <- orNotFound "invoice" (withDatabase env.pool (`findHistory` invoiceId))
   company <- orNotFound "company" (withDatabase env.pool (`findCompany` companyId))
   current <- currentState invoiceId history
-  counts <- case current of
+  recognition <- case current of
     Issued i -> do
       ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction (yearOf i.issuedOn))
       pure (Just (recognitionByMethod (prepaymentTreatmentFor company ruleSet) i))
     _ -> pure Nothing
-  let detail terms draft taxes payments credits =
+  let detail content pendingEdit taxes payments creditNotes =
         InvoiceDetail
           { id = invoiceId
           , company = companyId
           , version = length history
           , summary = summarize (earliestToday now) current
-          , terms
-          , draft
+          , content
+          , pendingEdit
           , taxes
           , payments
-          , credits
-          , activity = Activity.activity history
+          , creditNotes
+          , activity = activity history
           , actions = possibleActions current
-          , counts
+          , recognition
           }
       issued i =
         detail
-          i.terms
+          i.content
           ((.value) <$> i.pendingEdit)
           i.taxes
-          [Payment {on = payment.on, amount = payment.value} | payment <- i.payments]
-          [Activity.CreditNote {on = note.on, amount = note.value.amount, reason = note.value.reason} | note <- i.creditNotes]
+          [PaymentEntry {on = payment.on, amount = payment.value} | payment <- i.payments]
+          [CreditNoteEntry {on = note.on, amount = note.value.amount, reason = note.value.reason} | note <- i.creditNotes]
   pure $ case current of
-    Draft (Dated _ terms) -> detail terms Nothing [] [] []
+    Draft (Dated _ content) -> detail content Nothing [] [] []
     Issued i -> issued i
     Void i -> issued i
 

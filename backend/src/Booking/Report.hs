@@ -6,11 +6,11 @@ module Booking.Report
   ( Report (..)
   , Totals (..)
   , MonthTotal (..)
-  , ReportLine (..)
-  , Switch (..)
+  , ReportEntry (..)
+  , MethodChangeSummary (..)
   , ReportError (..)
   , yearlyReport
-  , YearInShort (..)
+  , YearOverview (..)
   , yearOverviews
   , asItStood
   ) where
@@ -39,34 +39,35 @@ import GHC.Generics (Generic)
 
 data Report = Report
   { year :: Year
-  , decision :: Decision
+  , decision :: MethodDecision
   , totals :: Totals
   , months :: [MonthTotal]
-  , lines :: [ReportLine]
-  , switch :: Maybe Switch
-  , instalments :: [Instalment]
-  , crossing :: [Crossing]
+  , entries :: [ReportEntry]
+  , methodChange :: Maybe MethodChangeSummary
+  , installments :: [Installment]
+  , crossYearInvoices :: [CrossYearInvoice]
   -- ^ Invoices that belong partly or wholly to another year than their issue date.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Report
 
 data Totals = Totals
-  { sales :: Money
+  { recognized :: Money
+  -- ^ From invoices, without the adjustment.
   , adjustment :: Money
   , revenue :: Money
-  -- ^ Sales and adjustment together.
+  -- ^ Both together.
   , salesTax :: Money
   -- ^ Charged to customers. It is owed to the state and is not revenue.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Totals
 
-data MonthTotal = MonthTotal {month :: Int, sales :: Money}
+data MonthTotal = MonthTotal {month :: Int, recognized :: Money}
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain MonthTotal
 
-data ReportLine = ReportLine
+data ReportEntry = ReportEntry
   { invoice :: InvoiceId
   , number :: InvoiceNumber
   , customer :: Text
@@ -75,25 +76,25 @@ data ReportLine = ReportLine
   , cause :: Cause
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain ReportLine
+  deriving (ToJSON) via Plain ReportEntry
 
--- | This year uses another method than the year before.
-data Switch = Switch
-  { previously :: Method
-  , total :: Money
+-- | This year uses a different method from the year before.
+data MethodChangeSummary = MethodChangeSummary
+  { previousMethod :: Method
+  , adjustment :: Money
   , citation :: Citation
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain Switch
+  deriving (ToJSON) via Plain MethodChangeSummary
 
 -- | One row of an overview over several years.
-data YearInShort = YearInShort
+data YearOverview = YearOverview
   { year :: Year
-  , decision :: Decision
+  , decision :: MethodDecision
   , totals :: Totals
   }
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain YearInShort
+  deriving (ToJSON) via Plain YearOverview
 
 data ReportError
   = RulesProblem RuleError
@@ -121,9 +122,9 @@ reportsThrough ruleBook company selection histories lastYear = do
     _ -> Nothing
 
 -- | Every year from the company's first up to and including this one.
-yearOverviews :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [YearInShort]
+yearOverviews :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [YearOverview]
 yearOverviews ruleBook company selection histories lastYear =
-  map (\r -> YearInShort {year = r.year, decision = r.decision, totals = r.totals})
+  map (\r -> YearOverview {year = r.year, decision = r.decision, totals = r.totals})
     <$> reportsThrough ruleBook company selection histories lastYear
 
 -- | Put one year's books into a report. Earlier years come latest first.
@@ -132,26 +133,26 @@ yearReport invoices this earlier =
   Report
     { year = this.year
     , decision = this.decision
-    , totals = Totals {sales, adjustment, revenue = sales <> adjustment, salesTax}
+    , totals = Totals {recognized, adjustment, revenue = recognized <> adjustment, salesTax}
     , months = [MonthTotal m (foldMap (.amount) [e | (_, e) <- this.entries, monthOf e.on == m]) | m <- [1 .. 12]]
-    , lines = sortOn (\l -> (l.on, l.number)) (concatMap line this.entries)
-    , switch = do
+    , entries = sortOn (\l -> (l.on, l.number)) (concatMap entry this.entries)
+    , methodChange = do
         change <- this.methodChange
         before <- listToMaybe earlier
-        Just Switch {previously = before.decision.method, total = change.adjustment, citation = change.citation}
-    , instalments = this.instalments
-    , crossing = crossYearInvoices invoices this earlier
+        Just MethodChangeSummary {previousMethod = before.decision.method, adjustment = change.adjustment, citation = change.citation}
+    , installments = this.installments
+    , crossYearInvoices = crossYearInvoices invoices this earlier
     }
  where
-  sales = foldMap ((.amount) . snd) this.entries
-  adjustment = foldMap (.amount) this.instalments
+  recognized = foldMap ((.amount) . snd) this.entries
+  adjustment = foldMap (.amount) this.installments
   salesTax = mconcat [amount | i <- Map.elems invoices, (d, amount) <- salesTaxCharged i, yearOf d == this.year]
 
-  line (key, e) =
-    [ ReportLine
+  entry (key, e) =
+    [ ReportEntry
         { invoice = key
         , number = i.number
-        , customer = i.terms.customer.name
+        , customer = i.content.customer.name
         , on = e.on
         , amount = e.amount
         , cause = e.cause

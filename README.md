@@ -24,12 +24,12 @@ The details are in [docs/rules.md](docs/rules.md). The words used for all this a
 
 ## The frontend
 
-<img src="docs/tour.gif" width="800" alt="A walk through the app. Quickstep Systems has to switch from cash to accrual in 2025. An invoice is written, issued and partly paid, and a sales tax rule opens to the invoices it was used on.">
+<img src="docs/tour.gif" width="800" alt="A walk through the app. Quickstep Systems has to switch from cash to accrual in 2025. An invoice is written, issued and partly settled, and a sales tax rule opens to the invoices it was used on.">
 
 You pick a company at the top of the sidebar. Under it are three pages:
 
 - **Revenue** shows what counted in a year, and why the company was on cash or accrual. Below that you can compare both methods over all the years, open each month, and see which invoices count in a different year from the one they were issued in. Set "As it stood on" to get the report as it looked on an earlier day.
-- **Invoices** starts with what's overdue, unpaid, partly paid or still a draft. Each invoice has its own page with the tax on every line, the years it counts in under both methods, and everything that has happened to it. Payments, credits and changes open in a panel at the side, so you can still see the invoice.
+- **Invoices** starts with what's overdue, unpaid, partly settled or still a draft. Each invoice has its own page with the tax on every line item, the years it counts in under both methods, and everything that has happened to it. Payments, credit notes and edits open in a panel at the side, so you can still see the invoice.
 - **Rules** has the limits and tax rates for a year, with links to the sources. Open a sales tax rule to see which invoices it was used on.
 
 It works on a phone too, and has a dark mode.

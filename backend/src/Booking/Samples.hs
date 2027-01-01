@@ -138,10 +138,10 @@ generateInvoices setting plan = do
       daysOpen = diffDays setting.lastIssue firstDay
   issueDates <- sort <$> replicateM plan.invoices ((`addDays` firstDay) <$> randomBetween 0 daysOpen)
   for (zip issueDates weights) $ \(issued, weight) -> do
-    terms <- generateContent setting plan.business issued (roundNetTotal (share (weight % sum weights) plan.sales))
+    content <- generateContent setting plan.business issued (roundNetTotal (share (weight % sum weights) plan.sales))
     drafted <- max firstDay . (`addDays` issued) . negate <$> randomBetween 0 6
-    rest <- generateCustomerBehavior issued terms
-    pure (stepOn drafted (SaveDraft terms) : stepOn issued Issue : rest)
+    rest <- generateCustomerBehavior issued content
+    pure (stepOn drafted (SaveDraft content) : stepOn issued Issue : rest)
 
 -- | Large invoices come to round numbers.
 roundNetTotal :: Money -> Money
@@ -152,7 +152,7 @@ roundNetTotal (Money net)
 stepOn :: Day -> Command -> Step
 stepOn day command = Step day (const command)
 
-generateContent :: Setting -> Business -> Day -> Money -> Random Terms
+generateContent :: Setting -> Business -> Day -> Money -> Random InvoiceContent
 generateContent setting business issued net = do
   (customer, place) <- pick (NonEmpty.zip customers (0 :| [1 ..]))
   days <- pick (14 :| [30, 30, 45])
@@ -162,7 +162,7 @@ generateContent setting business issued net = do
     LongSubscriptions -> subscription longPlans
     ProjectsAndSubscriptions -> join (pick (project :| [subscription shortPlans]))
   pure
-    Terms
+    InvoiceContent
       { customer = Customer {name = customer, region = cycle setting.regions !! place}
       , work = Work (clamp from) (max (clamp from) to)
       , lines = lineItems
@@ -188,7 +188,7 @@ generateContent setting business issued net = do
               len <- randomBetween 0 60
               pure (Work start (addDays len start))
            ]
-    pure (work, Line {description = what, category = Category "itServices", net = max (Money 1) net} :| [])
+    pure (work, LineItem {description = what, category = Category "itServices", net = max (Money 1) net} :| [])
 
   shortPlans = (3, ("Team plan, one year", 12)) :| [(1, ("Team plan, three months", 3))]
   longPlans = (1, ("Team plan, one year", 12)) :| [(1, ("Team plan, two years", 24)), (2, ("Team plan, three years", 36))]
@@ -198,15 +198,15 @@ generateContent setting business issued net = do
     (what, months) <- pickWeighted plans
     withSetup <- (== 1) <$> randomBetween 1 5
     let setup = share (1 / 10) net
-        plan amount = Line {description = what, category = Category "software", net = amount}
+        plan amount = LineItem {description = what, category = Category "software", net = amount}
         lineItems
-          | withSetup = plan (net `minus` setup) :| [Line {description = "Setup", category = Category "itServices", net = setup}]
+          | withSetup = plan (net `minus` setup) :| [LineItem {description = "Setup", category = Category "itServices", net = setup}]
           | otherwise = plan net :| []
     pure (Work start (addDays (-1) (addGregorianMonthsClip months start)), lineItems)
 
--- | What happens after the invoice is sent.
-generateCustomerBehavior :: Day -> Terms -> Random [Step]
-generateCustomerBehavior issued terms =
+-- | What happens after the invoice is issued.
+generateCustomerBehavior :: Day -> InvoiceContent -> Random [Step]
+generateCustomerBehavior issued content =
   join . pickWeighted $
     (50, inTime)
       :| [ (24, late)
@@ -218,27 +218,27 @@ generateCustomerBehavior issued terms =
          ]
  where
   after n = addDays n issued
-  days = toInteger terms.paymentDays
+  days = toInteger content.paymentDays
 
   inTime = (\d -> [payRest (after d)]) <$> randomBetween (min days 7) days
   late = (\d -> [payRest (after (days + d))]) <$> randomBetween 3 75
   inParts = do
     gap <- randomBetween 20 60
-    pure [Step (after days) (RecordPayment . maybe mempty (share (1 / 2) . outstanding) . sent), payRest (after (days + gap))]
+    pure [Step (after days) (RecordPayment . maybe mempty (share (1 / 2) . outstanding) . ifIssued), payRest (after (days + gap))]
   credited = do
     percent <- randomBetween 10 25
     d <- randomBetween 2 10
     let part invoice = CreditNote {amount = share (percent % 100) (grossTotal invoice), reason = "Delivered late"}
-    pure [Step (after d) (IssueCreditNote . maybe (CreditNote mempty "") part . sent), payRest (after (max d days))]
+    pure [Step (after d) (IssueCreditNote . maybe (CreditNote mempty "") part . ifIssued), payRest (after (max d days))]
   corrected = do
     percent <- pick (85 :| [90, 110, 120])
     d <- randomBetween 2 9
-    let better = terms {lines = (\l -> l {net = share (percent % 100) l.net}) <$> terms.lines}
+    let better = content {lines = (\l -> l {net = share (percent % 100) l.net}) <$> content.lines}
     pure [stepOn (after d) (Edit better), stepOn (after (d + 1)) Reissue, payRest (after (max (d + 1) days))]
 
-  payRest on = Step on (RecordPayment . maybe mempty outstanding . sent)
+  payRest on = Step on (RecordPayment . maybe mempty outstanding . ifIssued)
 
-  sent = \case
+  ifIssued = \case
     Just (Issued invoice) -> Just invoice
     _ -> Nothing
 

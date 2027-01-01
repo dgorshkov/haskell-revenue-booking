@@ -8,11 +8,11 @@ module Main (main) where
 import App.Api
 import App.Problem
 import App.Store
-import Booking.Activity (Activity, CreditNote, Payment, What)
+import Booking.Activity (Activity, ActivityKind, CreditNoteEntry, PaymentEntry)
 import Booking.Books
 import Booking.Company
 import Booking.CrossYear
-import Booking.Invoice hiding (CreditNote)
+import Booking.Invoice
 import Booking.Invoice.Action
 import Booking.Json
 import Booking.Money
@@ -83,10 +83,10 @@ concat
   <$> traverse
     (deriveTypeScript plainOptions)
     [ ''Citation
-    , ''Change
+    , ''RuleChange
     , ''Cited
     , ''EntityKind
-    , ''ReceiptsTest
+    , ''GrossReceiptsTest
     , ''AccrualRule
     , ''Deferral
     , ''PrepaymentRule
@@ -107,9 +107,9 @@ concat
   <$> traverse
     (deriveTypeScript plainOptions)
     [ ''Customer
-    , ''Line
+    , ''LineItem
     , ''Work
-    , ''Terms
+    , ''InvoiceContent
     , ''LineTax
     ]
 
@@ -117,48 +117,48 @@ instance TypeScript LineTaxes where
   getTypeScriptType _ = "LineTax[]"
   getParentTypes _ = [TSType (Proxy @LineTax)]
 
-deriveTypeScript plainOptions ''Timing
+deriveTypeScript plainOptions ''PrepaymentTreatment
 deriveTypeScript taggedOptions ''Method
 concat
   <$> traverse
     (deriveTypeScript plainOptions)
     [ ''Status
-    , ''What
+    , ''ActivityKind
     , ''Activity
-    , ''Payment
-    , ''CreditNote
+    , ''PaymentEntry
+    , ''CreditNoteEntry
     , ''Summary
-    , ''NewInvoice
-    , ''DraftChange
-    , ''Issuing
-    , ''Discarding
-    , ''NewPayment
-    , ''NewCredit
-    , ''Voiding
+    , ''CreateInvoiceRequest
+    , ''SaveDraftRequest
+    , ''IssueRequest
+    , ''DiscardEditRequest
+    , ''RecordPaymentRequest
+    , ''CreditNoteRequest
+    , ''VoidRequest
     , ''Business
     , ''SampleYear
-    , ''NewSampleYear
-    , ''Added
+    , ''SampleYearRequest
+    , ''SampleYearResult
     , ''InvoiceEntry
     , ''Action
     , ''YearAmount
-    , ''Spread
-    , ''ByMethod
+    , ''RecognitionByYear
+    , ''RecognitionByMethod
     , ''InvoiceDetail
     , ''Cause
-    , ''TestResult
-    , ''Decision
-    , ''Instalment
+    , ''GrossReceiptsTestResult
+    , ''MethodDecision
+    , ''Installment
     , ''Totals
     , ''MonthTotal
-    , ''ReportLine
+    , ''ReportEntry
     , ''Awaiting
-    , ''Crossing
-    , ''Switch
+    , ''CrossYearInvoice
+    , ''MethodChangeSummary
     , ''Report
-    , ''YearInShort
-    , ''TaxedLine
-    , ''RuleUse
+    , ''YearOverview
+    , ''TaxedLineItem
+    , ''SalesTaxByRule
     , ''Reason
     , ''Problem
     ]
@@ -173,19 +173,19 @@ main = do
     concat
       [ getTypeScriptDeclarationsRecursively (Proxy @RuleSet)
       , getTypeScriptDeclarationsRecursively (Proxy @CompanyEntry)
-      , getTypeScriptDeclarationsRecursively (Proxy @NewInvoice)
-      , getTypeScriptDeclarationsRecursively (Proxy @DraftChange)
-      , getTypeScriptDeclarationsRecursively (Proxy @Issuing)
-      , getTypeScriptDeclarationsRecursively (Proxy @Discarding)
-      , getTypeScriptDeclarationsRecursively (Proxy @NewPayment)
-      , getTypeScriptDeclarationsRecursively (Proxy @NewCredit)
-      , getTypeScriptDeclarationsRecursively (Proxy @Voiding)
-      , getTypeScriptDeclarationsRecursively (Proxy @NewSampleYear)
-      , getTypeScriptDeclarationsRecursively (Proxy @Added)
+      , getTypeScriptDeclarationsRecursively (Proxy @CreateInvoiceRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @SaveDraftRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @IssueRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @DiscardEditRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @RecordPaymentRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @CreditNoteRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @VoidRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @SampleYearRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @SampleYearResult)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceEntry)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceDetail)
       , getTypeScriptDeclarationsRecursively (Proxy @Report)
-      , getTypeScriptDeclarationsRecursively (Proxy @YearInShort)
-      , getTypeScriptDeclarationsRecursively (Proxy @RuleUse)
+      , getTypeScriptDeclarationsRecursively (Proxy @YearOverview)
+      , getTypeScriptDeclarationsRecursively (Proxy @SalesTaxByRule)
       , getTypeScriptDeclarationsRecursively (Proxy @Problem)
       ]

@@ -9,8 +9,8 @@ import { RuleChanges } from "../rules/RuleChanges";
 import { useTitle } from "../title";
 import { Heading, Loading, Notice, Section, Trouble } from "../ui";
 import { YearLinks } from "../YearLinks";
-import { ChangeOfMethod } from "./ChangeOfMethod";
-import { CrossingInvoices } from "./CrossingInvoices";
+import { CrossYearInvoices } from "./CrossYearInvoices";
+import { MethodChange } from "./MethodChange";
 import { MethodComparison } from "./MethodComparison";
 import { Months } from "./Months";
 import classes from "./RevenuePage.module.css";
@@ -90,11 +90,11 @@ function ReportView({ report, jurisdiction, children }: { report: Report; jurisd
         <Totals report={report} />
         <WhyThisMethod decision={report.decision} year={report.year} />
       </SimpleGrid>
-      <ChangeOfMethod report={report} />
+      <MethodChange report={report} />
       {children}
       {jurisdiction && <RuleChanges jurisdiction={jurisdiction} year={report.year} />}
       <Months report={report} />
-      <CrossingInvoices report={report} />
+      <CrossYearInvoices report={report} />
     </>
   );
 }
@@ -102,8 +102,8 @@ function ReportView({ report, jurisdiction, children }: { report: Report; jurisd
 function Totals({ report: { year, totals } }: { report: Report }) {
   const { whole } = useMoney();
   const rows = [
-    ["Sales", totals.sales],
-    ["Adjustment for a change of method", totals.adjustment],
+    ["Recognized from invoices", totals.recognized],
+    ["Adjustment for a method change", totals.adjustment],
     ["Sales tax charged, which is not revenue", totals.salesTax],
   ] as const;
   return (

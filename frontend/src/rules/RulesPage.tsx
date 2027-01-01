@@ -60,7 +60,7 @@ function Income({ rules: { accrual, cashMethod, prepayments, methodChange } }: {
           <Rule name="Payment before the work is done" text={prepaymentRule(prepayments.deferral)} citation={prepayments.citation} />
           {methodChange && (
             <Rule
-              name="Change of method"
+              name="Method change"
               text={`An increase ${spread(methodChange.increaseOverYears)}, a decrease ${spread(methodChange.decreaseOverYears)}.`}
               citation={methodChange.citation}
             />
