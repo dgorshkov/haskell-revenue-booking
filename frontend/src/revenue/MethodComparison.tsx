@@ -16,19 +16,19 @@ interface Row {
 }
 
 interface Props {
-  company: CompanyId;
+  companyId: CompanyId;
   year: number;
-  pageOf: (company: CompanyId, year: number) => string;
+  pageOf: (companyId: CompanyId, year: number) => string;
   /** The rest of the page shows an earlier date. */
   earlier: boolean;
 }
 
 /** What each year would show if the company had always used one method. */
-export function MethodComparison({ company, year, pageOf, earlier }: Props) {
+export function MethodComparison({ companyId, year, pageOf, earlier }: Props) {
   const [shown, setShown] = useState("Chart");
-  const actual = useOverviewQuery({ company });
-  const cash = useOverviewQuery({ company, asIfAlways: "cash" });
-  const accrual = useOverviewQuery({ company, asIfAlways: "accrual" });
+  const actual = useOverviewQuery({ companyId });
+  const cash = useOverviewQuery({ companyId, asIfAlways: "cash" });
+  const accrual = useOverviewQuery({ companyId, asIfAlways: "accrual" });
   const failed = [actual, cash, accrual].find((query) => query.error);
   if (failed?.error) return <Trouble error={failed.error} retry={failed.refetch} />;
   if (!actual.data || !cash.data || !accrual.data) return null;
@@ -40,7 +40,7 @@ export function MethodComparison({ company, year, pageOf, earlier }: Props) {
     inForce: methodName(row.decision.method),
   }));
 
-  const view = { rows, year, pageOf: (chosen: number) => pageOf(company, chosen) };
+  const view = { rows, year, pageOf: (chosen: number) => pageOf(companyId, chosen) };
   return (
     <Section
       title="Cash and accrual side by side"

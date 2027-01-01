@@ -32,7 +32,7 @@ import System.Random (StdGen, mkStdGen, uniformR)
 data SampleYear = SampleYear
   { year :: Year
   , business :: Business
-  , sales :: Money
+  , netTotal :: Money
   -- ^ Roughly what the invoices should add up to, without tax.
   , invoices :: Int
   , seed :: Int
@@ -76,7 +76,7 @@ inventInvoices setting plan = flip evalState (mkStdGen plan.seed) $ do
       daysOpen = diffDays setting.lastIssue firstDay
   issueDates <- sort <$> replicateM plan.invoices ((`addDays` firstDay) <$> randomBetween 0 daysOpen)
   for (zip issueDates weights) $ \(issuedOn, weight) -> do
-    content <- inventContent setting plan.business issuedOn (roundNetTotal (share (weight % sum weights) plan.sales))
+    content <- inventContent setting plan.business issuedOn (roundNetTotal (share (weight % sum weights) plan.netTotal))
     draftedOn <- max firstDay . (`addDays` issuedOn) . negate <$> randomBetween 0 6
     later <- inventWhatFollows issuedOn content
     pure (stepOn draftedOn (SaveDraft content) : stepOn issuedOn Issue : later)

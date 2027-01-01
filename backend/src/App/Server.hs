@@ -9,7 +9,7 @@ import App.Refusals (explainRefusals, refuseLarge)
 import App.Store
 import App.Today
 import App.Transaction
-import Booking.Activity (CreditNoteEntry (..), PaymentEntry (..), activity)
+import Booking.Activity (DatedCreditNote (..), DatedPayment (..), activity)
 import Booking.Books (MethodSelection (..), prepaymentTreatmentFor)
 import Booking.Calendar (yearOf)
 import Booking.Company
@@ -46,17 +46,17 @@ server env =
   Api
     { companies = do
         companies <- onDatabase env allCompanies
-        traverse (uncurry (companyEntry env)) companies
+        traverse (uncurry (companyDetail env)) companies
     , createCompany = \company -> do
         orProblem companyProblem (checkCompany env.ruleBook company)
         companyId <- onDatabase env (`addCompany` company)
-        companyEntry env companyId company
+        companyDetail env companyId company
     , invoices = \companyId -> do
         (_, histories) <- companyWithHistories env companyId
         today <- earliestToday <$> liftIO env.now
         for (Map.toList histories) $ \(invoiceId, history) -> do
           current <- currentState invoiceId history
-          pure (InvoiceEntry invoiceId (summarize today current))
+          pure (InvoiceListItem invoiceId (summarize today current))
     , createInvoice = createInvoice env
     , addSampleYear = \companyId request -> do
         now <- liftIO env.now
@@ -73,7 +73,7 @@ server env =
         let lastYear = maximum (company.startedIn : yearsCovered env.ruleBook company.jurisdiction)
         orProblem reportProblem (yearOverviews env.ruleBook company (selection asIfAlways) histories lastYear)
     , invoice = showInvoice env
-    , saveDraft = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
+    , saveContent = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
         Draft _ -> SaveDraft request.content
         _ -> Edit request.content
     , issue = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
@@ -96,10 +96,10 @@ server env =
   selection = maybe AsTheRulesSay AsIfAlways
 
 -- | A company's currency is that of the rules it started under.
-companyEntry :: Env -> CompanyId -> Company -> Handler CompanyEntry
-companyEntry env companyId company = do
+companyDetail :: Env -> CompanyId -> Company -> Handler CompanyDetail
+companyDetail env companyId company = do
   ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction company.startedIn)
-  pure CompanyEntry {id = companyId, company, currency = ruleSet.currency}
+  pure CompanyDetail {id = companyId, company, currency = ruleSet.currency}
 
 -- | The same request again adds nothing, and gets the invoice from the first time.
 createInvoice :: Env -> CompanyId -> CreateInvoiceRequest -> Handler InvoiceDetail
@@ -166,7 +166,7 @@ showInvoice env invoiceId = do
   let detail content pendingEdit taxes payments creditNotes =
         InvoiceDetail
           { id = invoiceId
-          , company = companyId
+          , companyId
           , version = length history
           , summary = summarize (earliestToday now) current
           , content
@@ -183,8 +183,8 @@ showInvoice env invoiceId = do
           invoice.content
           ((.value) <$> invoice.pendingEdit)
           invoice.taxes
-          [PaymentEntry {on = payment.on, amount = payment.value} | payment <- invoice.payments]
-          [CreditNoteEntry {on = creditNote.on, amount = creditNote.value.amount, reason = creditNote.value.reason} | creditNote <- invoice.creditNotes]
+          [DatedPayment {on = payment.on, amount = payment.value} | payment <- invoice.payments]
+          [DatedCreditNote {on = creditNote.on, amount = creditNote.value.amount, reason = creditNote.value.reason} | creditNote <- invoice.creditNotes]
   pure $ case current of
     Draft (Dated _ content) -> detail content Nothing [] [] []
     Issued invoice -> issuedDetail invoice

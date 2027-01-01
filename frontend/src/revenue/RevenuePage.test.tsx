@@ -14,7 +14,9 @@ describe("the revenue page", () => {
     open("/companies/3/revenue/2025");
     const totals = await section("Revenue in 2025");
     expect(within(totals).getByText("$175,000")).toBeVisible();
+    expect(within(totals).getByText("Recognized from invoices")).toBeVisible();
     expect(within(totals).getByText("$50,000")).toBeVisible();
+    expect(within(totals).getByText("Recognized from a method change")).toBeVisible();
     expect(within(totals).getByText("$125,000")).toBeVisible();
     expect(within(totals).getByText("$3,300")).toBeVisible();
     expect(within(totals).getByText(/not revenue/)).toBeVisible();
@@ -219,7 +221,7 @@ describe("the revenue page", () => {
   it("shows a long list of invoices that cross a year in part, until asked for all", async () => {
     const crossYearInvoices = Array.from({ length: 30 }, (_, index) => ({
       ...report2025.crossYearInvoices[1],
-      invoice: index,
+      invoiceId: index,
       number: `2025-${index}`,
     }));
     const { user } = open("/companies/3/revenue/2025", { "/companies/3/reports/2025": { ...report2025, crossYearInvoices } });

@@ -8,7 +8,7 @@ module Main (main) where
 import App.Api
 import App.Problem
 import App.Store
-import Booking.Activity (Activity, ActivityKind, CreditNoteEntry, PaymentEntry)
+import Booking.Activity (Activity, ActivityKind, DatedCreditNote, DatedPayment)
 import Booking.Books
 import Booking.Company
 import Booking.CrossYear
@@ -101,7 +101,7 @@ concat <$> traverse (deriveTypeScript plainOptions) [''IncomeRules, ''RuleSet]
 concat
   <$> traverse
     (deriveTypeScript plainOptions)
-    [''Prepayments, ''Basis, ''Company, ''CompanyEntry]
+    [''Prepayments, ''Basis, ''Company, ''CompanyDetail]
 
 concat
   <$> traverse
@@ -125,11 +125,11 @@ concat
     [ ''Status
     , ''ActivityKind
     , ''Activity
-    , ''PaymentEntry
-    , ''CreditNoteEntry
+    , ''DatedPayment
+    , ''DatedCreditNote
     , ''Summary
     , ''CreateInvoiceRequest
-    , ''SaveDraftRequest
+    , ''SaveContentRequest
     , ''IssueRequest
     , ''DiscardEditRequest
     , ''RecordPaymentRequest
@@ -139,7 +139,7 @@ concat
     , ''SampleYear
     , ''SampleYearRequest
     , ''SampleYearResult
-    , ''InvoiceEntry
+    , ''InvoiceListItem
     , ''Action
     , ''YearAmount
     , ''RecognitionByYear
@@ -172,9 +172,9 @@ main = do
   declarations =
     concat
       [ getTypeScriptDeclarationsRecursively (Proxy @RuleSet)
-      , getTypeScriptDeclarationsRecursively (Proxy @CompanyEntry)
+      , getTypeScriptDeclarationsRecursively (Proxy @CompanyDetail)
       , getTypeScriptDeclarationsRecursively (Proxy @CreateInvoiceRequest)
-      , getTypeScriptDeclarationsRecursively (Proxy @SaveDraftRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @SaveContentRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @IssueRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @DiscardEditRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @RecordPaymentRequest)
@@ -182,7 +182,7 @@ main = do
       , getTypeScriptDeclarationsRecursively (Proxy @VoidRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @SampleYearRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @SampleYearResult)
-      , getTypeScriptDeclarationsRecursively (Proxy @InvoiceEntry)
+      , getTypeScriptDeclarationsRecursively (Proxy @InvoiceListItem)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceDetail)
       , getTypeScriptDeclarationsRecursively (Proxy @Report)
       , getTypeScriptDeclarationsRecursively (Proxy @YearOverview)

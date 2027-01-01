@@ -1,10 +1,10 @@
 import type {
   CashAccess,
   Company,
-  CompanyEntry,
+  CompanyDetail,
   MethodDecision,
   InvoiceDetail,
-  InvoiceEntry,
+  InvoiceListItem,
   Report,
   RuleSet,
   SalesTaxByRule,
@@ -24,7 +24,7 @@ const company: Company = {
   prepayments: "Defer",
 };
 
-export const companies: CompanyEntry[] = [
+export const companies: CompanyDetail[] = [
   { id: 1, currency: "USD", company: { ...company, name: "Fernhill Design", about: "A small studio." } },
   { id: 3, currency: "USD", company },
   { id: 4, currency: "CAD", company: { ...company, name: "Tamarack Software", about: "Sells long plans.", jurisdiction: "CA" } },
@@ -46,22 +46,22 @@ const forcedAccrual: MethodDecision = {
   receiptsTest: { average: 3_250_000_000, limit: 3_100_000_000, overYears: [2023, 2024], passed: false, citation },
 };
 
-const months = (recognized: number) =>
-  Array.from({ length: 12 }, (_, index) => ({ month: index + 1, recognized: index === 1 ? recognized : 0 }));
+const months = (fromInvoices: number) =>
+  Array.from({ length: 12 }, (_, index) => ({ month: index + 1, fromInvoices: index === 1 ? fromInvoices : 0 }));
 
 export const report2025: Report = {
   year: 2025,
   decision: forcedAccrual,
-  totals: { recognized: 5_000_000, adjustment: 12_500_000, revenue: 17_500_000, salesTax: 330_000 },
+  totals: { fromInvoices: 5_000_000, fromAdjustments: 12_500_000, revenue: 17_500_000, salesTax: 330_000 },
   months: months(5_000_000),
   entries: [
-    { invoice: 70, number: "2025-0004", customer: "Harbor Lights Hotel", on: "2025-02-10", amount: 5_000_000, cause: "WorkDone" },
+    { invoiceId: 70, number: "2025-0004", customer: "Harbor Lights Hotel", on: "2025-02-10", amount: 5_000_000, cause: "WorkDone" },
   ],
   methodChange: { previousMethod: { type: "Cash" }, adjustment: 50_000_000, citation },
   installments: [{ changedIn: 2025, part: 1, parts: 4, amount: 12_500_000, acceleratedBy: null }],
   crossYearInvoices: [
     {
-      invoice: 61,
+      invoiceId: 61,
       number: "2024-0050",
       customer: "Fable Toys",
       issuedOn: "2024-12-20",
@@ -73,7 +73,7 @@ export const report2025: Report = {
       awaiting: null,
     },
     {
-      invoice: 71,
+      invoiceId: 71,
       number: "2025-0009",
       customer: "Inkwell Printing",
       issuedOn: "2025-10-01",
@@ -91,7 +91,7 @@ export const report2024: Report = {
   ...report2025,
   year: 2024,
   decision: cash,
-  totals: { recognized: 4_100_000, adjustment: 0, revenue: 4_100_000, salesTax: 0 },
+  totals: { fromInvoices: 4_100_000, fromAdjustments: 0, revenue: 4_100_000, salesTax: 0 },
   months: months(4_100_000),
   entries: [],
   methodChange: null,
@@ -115,7 +115,7 @@ export const canadian2025: Report = {
 const yearOverview = (year: number, decision: MethodDecision, revenue: number): YearOverview => ({
   year,
   decision,
-  totals: { recognized: revenue, adjustment: 0, revenue, salesTax: 0 },
+  totals: { fromInvoices: revenue, fromAdjustments: 0, revenue, salesTax: 0 },
 });
 
 export const overviewCash = [yearOverview(2023, cash, 300_000), yearOverview(2024, cash, 400_000), yearOverview(2025, cash, 900_000)];
@@ -162,7 +162,7 @@ export const canadianRules2025: RuleSet = {
 
 export const invoice70: InvoiceDetail = {
   id: 70,
-  company: 3,
+  companyId: 3,
   version: 3,
   summary: {
     status: "Settled",
@@ -231,7 +231,7 @@ export const draft: InvoiceDetail = {
   recognition: null,
 };
 
-const entry = ({ id, summary }: InvoiceDetail): InvoiceEntry => ({ id, summary });
+const listItem = ({ id, summary }: InvoiceDetail): InvoiceListItem => ({ id, summary });
 
 const washington: SalesTaxRule = {
   name: "Sales tax",
@@ -252,8 +252,8 @@ export const salesTax2025: SalesTaxByRule[] = [
     rule: washington,
     tax: 65_000,
     lineItems: [
-      { invoice: 70, number: "2025-0004", customer: "Harbor Lights Hotel", decidedOn: "2025-02-10", net: 5_000_000, basisPoints: 0, tax: 0 },
-      { invoice: 71, number: "2025-0009", customer: "Inkwell Printing", decidedOn: "2025-10-05", net: 1_000_000, basisPoints: 650, tax: 65_000 },
+      { invoiceId: 70, number: "2025-0004", customer: "Harbor Lights Hotel", decidedOn: "2025-02-10", net: 5_000_000, basisPoints: 0, tax: 0 },
+      { invoiceId: 71, number: "2025-0009", customer: "Inkwell Printing", decidedOn: "2025-10-05", net: 1_000_000, basisPoints: 650, tax: 65_000 },
     ],
   },
   {
@@ -277,18 +277,18 @@ export const answers: Record<string, unknown> = {
     ]),
   ),
   "/companies/4/reports/2025": canadian2025,
-  "/companies/4/invoices": [entry({ ...invoice70, id: 80 })],
+  "/companies/4/invoices": [listItem({ ...invoice70, id: 80 })],
   "/companies/4/sales-tax/2025": salesTax2025,
-  "/invoices/80": { ...invoice70, id: 80, company: 4 },
+  "/invoices/80": { ...invoice70, id: 80, companyId: 4 },
   "/rules/CA": [canadianRules2025],
   "/companies/3/invoices": [
-    ...[2023, 2024].map((year, index): InvoiceEntry => ({
+    ...[2023, 2024].map((year, index): InvoiceListItem => ({
       id: index + 1,
       summary: { ...invoice70.summary, number: `${year}-0001`, customer: "Fable Toys", issuedOn: `${year}-05-01` },
     })),
-    entry(invoice70),
-    entry(unpaid),
-    entry(draft),
+    listItem(invoice70),
+    listItem(unpaid),
+    listItem(draft),
   ],
   "/companies/3/sales-tax/2025": salesTax2025,
   "/companies/3/sales-tax/2024": [],

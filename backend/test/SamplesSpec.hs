@@ -44,28 +44,28 @@ spec ruleBook = do
               , property (all (all ((<= now) . (.recordedAt))) histories)
               ]
 
-    it "adds up to roughly the sales that were asked for" $
+    it "adds up to roughly the net total that was asked for" $
       forAll genPlan $ \p -> p.invoices >= 20 ==>
         let priced = foldMap firstPrice (expectRight (invent p))
-         in counterexample (show (priced, p.sales)) $
-              priced >= share (8 / 10) p.sales && priced <= share (12 / 10) p.sales
+         in counterexample (show (priced, p.netTotal)) $
+              priced >= share (8 / 10) p.netTotal && priced <= share (12 / 10) p.netTotal
 
     it "refuses a year that has not started, a year before the company, and silly sizes" $ do
       invent (planFor 2027 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
       invent (planFor 2018 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
       map (\n -> invent plan {invoices = n}) [0, 501] `shouldBe` replicate 2 (Left (TooManyOrFew 500))
 
-    it "refuses sales that are too low for so many invoices" $ do
-      map (invent . planFor 2024 . Money) [-100, 0, 14999] `shouldBe` replicate 3 (Left (SalesTooLow (dollars 5)))
+    it "refuses a net total that is too low for so many invoices" $ do
+      map (invent . planFor 2024 . Money) [-100, 0, 14999] `shouldBe` replicate 3 (Left (NetTotalTooLow (dollars 5)))
       fmap length (invent (planFor 2024 (dollars 150))) `shouldBe` Right 30
 
-    it "never adds up to more than the sales that were asked for, even when they are low" $
+    it "never adds up to more than the net total that was asked for, even when it is low" $
       forAll genPlan $ \p -> forAll (choose (500, 2000)) $ \each ->
-        let sales = Money (each * toInteger p.invoices)
-            priced = foldMap firstPrice (expectRight (invent SampleYear {year = p.year, business = p.business, sales, invoices = p.invoices, seed = p.seed}))
-         in counterexample (show (priced, sales)) $
+        let wanted = Money (each * toInteger p.invoices)
+            priced = foldMap firstPrice (expectRight (invent SampleYear {year = p.year, business = p.business, netTotal = wanted, invoices = p.invoices, seed = p.seed}))
+         in counterexample (show (priced, wanted)) $
               -- Each price is rounded to a cent.
-              priced <= sales <> Money (toInteger p.invoices)
+              priced <= wanted <> Money (toInteger p.invoices)
 
   describe "the demo companies" $ do
     it "show every kind of event, and customers who pay late, in part or not at all" $ do
@@ -93,7 +93,7 @@ spec ruleBook = do
                    ]
 
     it "in the US add up to the same amounts as ever" $
-      [[(t.recognized.cents, t.adjustment.cents) | y <- [2024 .. 2026], let t = (report c years y).totals] | (c, years) <- take 3 demo]
+      [[(t.fromInvoices.cents, t.fromAdjustments.cents) | y <- [2024 .. 2026], let t = (report c years y).totals] | (c, years) <- take 3 demo]
         `shouldBe` [ [(30341790, 0), (40399560, 0), (39321060, 0)]
                    , [(269166954, 0), (358285656, 0), (462648783, 0)]
                    , [(4290826980, 0), (5476918765, 40252169), (5543469940, 40252169)]
@@ -115,7 +115,7 @@ spec ruleBook = do
     it "shows an adjustment worth noticing in the year of the method change" $ do
       let (company, years) = firstOf [c | c <- demo, length (filter (/= Cash) (methodsOf (fst c))) == 2]
           r = report company years 2025
-      abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
+      abs r.totals.fromAdjustments.cents `shouldSatisfy` (> 10000000)
  where
   invent = generateSampleYear ruleBook testCompany now today 0
   demo = [(c, [expectRight (generateSampleYear ruleBook c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
@@ -142,16 +142,16 @@ plan :: SampleYear
 plan = planFor 2024 (dollars 200000)
 
 planFor :: Integer -> Money -> SampleYear
-planFor year sales = SampleYear {year, business = Projects, sales, invoices = 30, seed = 1}
+planFor year wanted = SampleYear {year, business = Projects, netTotal = wanted, invoices = 30, seed = 1}
 
 genPlan :: Gen SampleYear
 genPlan = do
   year <- choose (2019, 2026)
   business <- elements [Projects, Subscriptions, LongSubscriptions, ProjectsAndSubscriptions]
-  sales <- dollars <$> elements [500, 20000, 350000, 50000000]
+  wanted <- dollars <$> elements [500, 20000, 350000, 50000000]
   invoices <- choose (1, 80)
   seed <- arbitrary
-  pure SampleYear {year, business, sales, invoices, seed}
+  pure SampleYear {year, business, netTotal = wanted, invoices, seed}
 
 numberOf :: [RecordedEvent] -> InvoiceNumber
 numberOf h = firstOf [as.number | RecordedEvent {event = Event.Issued as} <- h]

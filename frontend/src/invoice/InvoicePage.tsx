@@ -15,22 +15,22 @@ import { activities } from "./words";
 
 export function InvoicePage({ id }: { id: InvoiceId }) {
   const { data: invoice, error, refetch } = useInvoiceQuery(id);
-  const company = useCompaniesQuery().data?.find((entry) => entry.id === invoice?.company)?.company;
+  const company = useCompaniesQuery().data?.find((detail) => detail.id === invoice?.companyId)?.company;
   const heading = useRef<HTMLHeadingElement>(null);
   useTitle(invoice ? nameOf(invoice) : "Invoice", company?.name);
   // An invoice that was shown stays when it cannot be read again, and with it a form that is being filled in.
   if (!invoice) return error ? <Trouble error={error} retry={refetch} /> : <Loading />;
   const { summary, content, pendingEdit, recognition } = invoice;
   return (
-    <InCurrencyOf company={invoice.company}>
-      <BackToList company={invoice.company} />
+    <InCurrencyOf companyId={invoice.companyId}>
+      <BackToList companyId={invoice.companyId} />
       <Heading title={nameOf(invoice)} titleRef={heading} label={<StatusBadge status={summary.status} />} about={about(invoice)} />
       {company && <Actions invoice={invoice} jurisdiction={company.jurisdiction} onSaved={() => heading.current?.focus()} />}
       <Stack>
         {pendingEdit && <PendingEdit from={content} to={pendingEdit} />}
         <WhatWasSold invoice={invoice} />
         <SimpleGrid cols={{ base: 1, md: 2 }}>
-          {company && <WhereItCounts recognition={recognition} status={summary.status} company={invoice.company} jurisdiction={company.jurisdiction} />}
+          {company && <WhereItCounts recognition={recognition} status={summary.status} companyId={invoice.companyId} jurisdiction={company.jurisdiction} />}
           <WhatHappened invoice={invoice} />
         </SimpleGrid>
       </Stack>
@@ -44,10 +44,10 @@ const about = ({ content: { customer }, summary: { issuedOn, dueOn } }: InvoiceD
   [`${customer.name}, ${customer.region}`, issuedOn && `Issued ${date(issuedOn)}`, dueOn && `Due ${date(dueOn)}`].filter(Boolean).join(" · ");
 
 /** With the filters that the list had. */
-function BackToList({ company }: { company: CompanyId }) {
+function BackToList({ companyId }: { companyId: CompanyId }) {
   const state = useLocation().state as { list?: string } | null;
   return (
-    <Anchor component={Link} to={invoicesOf(company) + (state?.list ?? "")} size="sm" c="dimmed" display="inline-block" mb="xs">
+    <Anchor component={Link} to={invoicesOf(companyId) + (state?.list ?? "")} size="sm" c="dimmed" display="inline-block" mb="xs">
       <IconArrowLeft size={14} aria-hidden style={{ verticalAlign: "-2px", marginRight: 4 }} />
       All invoices
     </Anchor>
@@ -136,15 +136,15 @@ function TaxCells({ tax }: { tax: LineTax }) {
   );
 }
 
-function WhereItCounts({ recognition, status, company, jurisdiction }: { recognition: RecognitionByMethod | null; status: Status; company: CompanyId; jurisdiction: Jurisdiction }) {
+function WhereItCounts({ recognition, status, companyId, jurisdiction }: { recognition: RecognitionByMethod | null; status: Status; companyId: CompanyId; jurisdiction: Jurisdiction }) {
   const covered = useRulesQuery(jurisdiction).data?.map((rules) => rules.year) ?? [];
   return (
     <Section title="Where it counts">
       {recognition ? (
         <Table verticalSpacing="sm" horizontalSpacing={0}>
           <Table.Tbody>
-            <Counted name="Cash" byYear={recognition.cash} company={company} covered={covered} />
-            <Counted name="Accrual" byYear={recognition.accrual} company={company} covered={covered} />
+            <Counted name="Cash" byYear={recognition.cash} companyId={companyId} covered={covered} />
+            <Counted name="Accrual" byYear={recognition.accrual} companyId={companyId} covered={covered} />
           </Table.Tbody>
         </Table>
       ) : (
@@ -155,7 +155,7 @@ function WhereItCounts({ recognition, status, company, jurisdiction }: { recogni
 }
 
 /** There is only a report to go to for the years covered by rules. */
-function Counted({ name, byYear, company, covered }: { name: string; byYear: RecognitionByYear; company: CompanyId; covered: number[] }) {
+function Counted({ name, byYear, companyId, covered }: { name: string; byYear: RecognitionByYear; companyId: CompanyId; covered: number[] }) {
   const { exact } = useMoney();
   return (
     <Table.Tr>
@@ -163,7 +163,7 @@ function Counted({ name, byYear, company, covered }: { name: string; byYear: Rec
       <Table.Td>
         {byYear.years.map(({ year, amount }) => (
           <div key={year}>
-            {exact(amount)} in {covered.includes(year) ? <Anchor inherit underline="always" component={Link} to={`/companies/${company}/revenue/${year}`}>{year}</Anchor> : year}
+            {exact(amount)} in {covered.includes(year) ? <Anchor inherit underline="always" component={Link} to={`/companies/${companyId}/revenue/${year}`}>{year}</Anchor> : year}
           </div>
         ))}
         {byYear.awaitingPayment !== 0 && <div>{exact(byYear.awaitingPayment)} when it is paid</div>}
@@ -178,11 +178,11 @@ function WhatHappened({ invoice: { activity } }: { invoice: InvoiceDetail }) {
   return (
     <Section title="What happened">
       <Timeline role="list" active={activity.length} bulletSize={12} lineWidth={2} styles={{ itemTitle: { fontWeight: 450, fontSize: "var(--mantine-font-size-sm)" } }}>
-        {activity.map((entry, index) => (
-          <Timeline.Item key={index} role="listitem" title={activities[entry.kind] + (entry.amount === null ? "" : ` ${exact(entry.amount)}`)}>
+        {activity.map((detail, index) => (
+          <Timeline.Item key={index} role="listitem" title={activities[detail.kind] + (detail.amount === null ? "" : ` ${exact(detail.amount)}`)}>
             <Text size="sm" c="dimmed">
-              <time dateTime={entry.on}>{date(entry.on)}</time>
-              {entry.note && ` · ${entry.note}`}
+              <time dateTime={detail.on}>{date(detail.on)}</time>
+              {detail.note && ` · ${detail.note}`}
             </Text>
           </Timeline.Item>
         ))}

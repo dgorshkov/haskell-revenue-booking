@@ -9,7 +9,7 @@ import { useNewInvoice } from "./useNewInvoice";
 
 export function NewInvoicePage({ id }: { id: CompanyId }) {
   const companies = useCompaniesQuery();
-  const company = companies.data?.find((entry) => entry.id === id)?.company;
+  const company = companies.data?.find((detail) => detail.id === id)?.company;
   const { create, busy, error } = useNewInvoice(id);
   const navigate = useNavigate();
   useTitle("New invoice", company?.name);

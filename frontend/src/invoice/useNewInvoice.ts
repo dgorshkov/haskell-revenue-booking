@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useCreateInvoiceMutation, useSaveDraftMutation } from "../api/api";
+import { useCreateInvoiceMutation, useSaveContentMutation } from "../api/api";
 import type { CompanyId, CreateInvoiceRequest, Day, InvoiceContent, InvoiceId, UUID } from "../api/types";
 import type { QueryError } from "../ui";
 
@@ -7,22 +7,22 @@ import type { QueryError } from "../ui";
  * Saves one new invoice, however often it takes. When an answer is lost, nobody
  * knows whether the invoice was saved, so the next attempt is the same request again.
  */
-export function useNewInvoice(company: CompanyId) {
+export function useNewInvoice(companyId: CompanyId) {
   const [send, sending] = useCreateInvoiceMutation();
-  const [change, changing] = useSaveDraftMutation();
+  const [change, changing] = useSaveContentMutation();
   const [requestId] = useState(newRequestId);
   const [unanswered] = useState(() => new Map<CompanyId, CreateInvoiceRequest>());
 
   /** Gives the invoice once it is saved with this content. */
   const create = async (on: Day, content: InvoiceContent): Promise<InvoiceId | undefined> => {
     const wanted = { requestId, on, content };
-    const first = unanswered.get(company) ?? wanted;
+    const first = unanswered.get(companyId) ?? wanted;
     const changed = JSON.stringify(first) !== JSON.stringify(wanted);
-    unanswered.set(company, first);
-    const { data: invoice, error } = await send({ company, body: first });
+    unanswered.set(companyId, first);
+    const { data: invoice, error } = await send({ companyId, body: first });
     if (!invoice) {
       if (!isRefusal(error)) return undefined;
-      unanswered.delete(company);
+      unanswered.delete(companyId);
       return changed ? create(on, content) : undefined;
     }
     if (changed) {

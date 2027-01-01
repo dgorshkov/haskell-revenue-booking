@@ -110,7 +110,7 @@ sampleProblem :: SampleError -> Problem
 sampleProblem = \case
   YearNotOpen from to -> problem Refused ("Choose a year from " <> shown from <> " to " <> shown to <> ".")
   TooManyOrFew limit -> problem Refused ("Choose between 1 and " <> shown limit <> " invoices.")
-  SalesTooLow limit -> problem Refused ("Sales have to be at least " <> amount limit <> " for each invoice.")
+  NetTotalTooLow limit -> problem Refused ("The net total has to be at least " <> amount limit <> " for each invoice.")
   NotPossible e -> invoiceProblem e
 
 reportProblem :: ReportError -> Problem

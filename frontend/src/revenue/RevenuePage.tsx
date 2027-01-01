@@ -28,16 +28,16 @@ function Revenue({ id, year }: Props) {
   const [search, setSearch] = useSearchParams();
   const wanted = search.get("asOf");
   const asOf = wanted && isDay(wanted) ? wanted : undefined;
-  const pageOf = (company: CompanyId, inYear: number) =>
-    `/companies/${company}/revenue/${inYear}${asOf ? `?asOf=${asOf}` : ""}`;
+  const pageOf = (companyId: CompanyId, inYear: number) =>
+    `/companies/${companyId}/revenue/${inYear}${asOf ? `?asOf=${asOf}` : ""}`;
   const setAsOf = (day: string | undefined) => { setSearch(day ? { asOf: day } : {}, { replace: true }); };
 
   const companies = useCompaniesQuery();
   const lastStarted = asOf ? yearOf(asOf) : Infinity;
-  const report = useReportQuery({ company: id, year, asOf }, { skip: year > lastStarted });
-  const overview = useOverviewQuery({ company: id });
+  const report = useReportQuery({ companyId: id, year, asOf }, { skip: year > lastStarted });
+  const overview = useOverviewQuery({ companyId: id });
   const years = (overview.data ?? []).map((row) => row.year).filter((next) => next <= lastStarted);
-  const company = companies.data?.find((entry) => entry.id === id)?.company;
+  const company = companies.data?.find((detail) => detail.id === id)?.company;
   const unfinished = !report.error && year <= lastStarted && !isOver(year, asOf);
   useTitle(`Revenue ${year}`, company?.name);
 
@@ -70,7 +70,7 @@ function Revenue({ id, year }: Props) {
           <Trouble error={report.error} retry={report.refetch} />
         ) : report.data ? (
           <ReportView key={report.data.year} report={report.data} jurisdiction={company?.jurisdiction}>
-            <MethodComparison company={id} year={year} pageOf={pageOf} earlier={asOf !== undefined} />
+            <MethodComparison companyId={id} year={year} pageOf={pageOf} earlier={asOf !== undefined} />
           </ReportView>
         ) : (
           <Loading />
@@ -102,8 +102,8 @@ function ReportView({ report, jurisdiction, children }: { report: Report; jurisd
 function Totals({ report: { year, totals } }: { report: Report }) {
   const { whole } = useMoney();
   const rows = [
-    ["Recognized from invoices", totals.recognized],
-    ["Adjustment for a method change", totals.adjustment],
+    ["Recognized from invoices", totals.fromInvoices],
+    ["Recognized from a method change", totals.fromAdjustments],
     ["Sales tax charged, which is not revenue", totals.salesTax],
   ] as const;
   return (

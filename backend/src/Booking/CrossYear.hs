@@ -21,7 +21,7 @@ import GHC.Generics (Generic)
 
 -- | In which years one invoice was recognized, seen from the end of this one.
 data CrossYearInvoice = CrossYearInvoice
-  { invoice :: InvoiceId
+  { invoiceId :: InvoiceId
   , number :: InvoiceNumber
   , customer :: Text
   , issuedOn :: Day
@@ -64,7 +64,7 @@ crossYearInvoices invoices thisYear earlierYears = mapMaybe (uncurry crossYearIn
     unrecognized = netTotal `minus` (recognizedBefore <> recognizedThisYear <> adjustedThisYear)
     row =
       CrossYearInvoice
-        { invoice = invoiceId
+        { invoiceId
         , number = invoice.number
         , customer = invoice.content.customer.name
         , issuedOn = invoice.issuedOn

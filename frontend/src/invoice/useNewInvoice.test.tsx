@@ -42,7 +42,7 @@ describe("a new invoice", () => {
   it("gets what was changed after a lost answer as a change to the first version", async () => {
     const { api, user } = open("/companies/3/invoices/new", {
       [create]: refusal(502, "Broken", "Bad gateway"),
-      "PUT /invoices/72/draft": refusal(422, "Refused", "An invoice can come to at most 10,000,000,000.00 without tax."),
+      "PUT /invoices/72/content": refusal(422, "Refused", "An invoice can come to at most 10,000,000,000.00 without tax."),
     });
     await fillIn(user);
     await save(user);
@@ -52,16 +52,16 @@ describe("a new invoice", () => {
     await save(user);
     expect(await screen.findByText(/An invoice can come to at most/)).toBeVisible();
     await changePrice(user, "250");
-    api.answers["PUT /invoices/72/draft"] = { ...draft, version: 2 };
+    api.answers["PUT /invoices/72/content"] = { ...draft, version: 2 };
     await save(user);
     expect(await screen.findByRole("heading", { name: "Draft invoice" })).toBeVisible();
     const [first] = api.sent;
     expect(api.sent).toMatchObject([
       { to: create, body: { content: { lines: [{ net: 10_000 }] } } },
       { ...first },
-      { to: "PUT /invoices/72/draft", body: { version: 1, content: { lines: [{ net: 9_999_999_999_900 }] } } },
+      { to: "PUT /invoices/72/content", body: { version: 1, content: { lines: [{ net: 9_999_999_999_900 }] } } },
       { ...first },
-      { to: "PUT /invoices/72/draft", body: { version: 1, on: "2026-06-15", content: { lines: [{ net: 25_000 }] } } },
+      { to: "PUT /invoices/72/content", body: { version: 1, on: "2026-06-15", content: { lines: [{ net: 25_000 }] } } },
     ]);
   });
 

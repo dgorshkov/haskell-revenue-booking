@@ -134,10 +134,10 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
     it "are corrected by changing the draft and issuing again" $ \world -> do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
-      (_, saved) <- saveDraft world invoice 1 "2025-01-05" (work "2025-01-05" 150000)
+      (_, saved) <- saveContent world invoice 1 "2025-01-05" (work "2025-01-05" 150000)
       (at ["summary", "grossTotal"] saved, at ["pendingEdit"] saved) `shouldBe` (Number 150000, Null)
       void (issue world invoice 2 "2025-01-05")
-      (_, changed) <- saveDraft world invoice 3 "2025-01-08" (work "2025-01-05" 200000)
+      (_, changed) <- saveContent world invoice 3 "2025-01-08" (work "2025-01-05" 200000)
       (at ["summary", "grossTotal"] changed, at ["pendingEdit"] changed) `shouldBe` (Number 150000, work "2025-01-05" 200000)
       (_, reissued) <- issue world invoice 4 "2025-01-09"
       (at ["summary", "grossTotal"] reissued, at ["pendingEdit"] reissued, at ["summary", "number"] reissued)
@@ -148,7 +148,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       void (issue world invoice 1 "2025-01-05")
-      (_, changed) <- saveDraft world invoice 2 "2025-01-08" (work "2025-01-05" 200000)
+      (_, changed) <- saveContent world invoice 2 "2025-01-08" (work "2025-01-05" 200000)
       items (at ["actions"] changed) `shouldContain` ["DiscardEdit"]
       issue world invoice 3 "2025-01-07"
         `shouldReturn` (422, refused "This version was saved on 2025-01-08. The date cannot be earlier.")
@@ -156,7 +156,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       (status, at ["pendingEdit"] body, at ["summary", "grossTotal"] body) `shouldBe` (200, Null, Number 100000)
       map (at ["kind"]) (items (at ["activity"] body)) `shouldBe` ["DraftSaved", "Issued", "EditSaved", "EditDiscarded"]
       items (at ["actions"] body) `shouldNotContain` ["DiscardEdit"]
-      saveDraft world invoice 4 "2025-01-09" (work "2025-01-05" 100000) `shouldReturn` (422, refused "Nothing has changed.")
+      saveContent world invoice 4 "2025-01-09" (work "2025-01-05" 100000) `shouldReturn` (422, refused "Nothing has changed.")
 
     it "can be credited, with a reason, or voided" $ \world -> do
       company <- newCompany world "CashBasis"
@@ -213,7 +213,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       company <- newCompany world "CashBasis"
       requestId <- newRequestId world
       (_, draft) <- create world company requestId "2025-01-05" (work "2025-01-05" 100000)
-      void (saveDraft world (at ["id"] draft) 1 "2025-01-05" (work "2025-01-05" 150000))
+      void (saveContent world (at ["id"] draft) 1 "2025-01-05" (work "2025-01-05" 150000))
       (_, issued) <- issue world (at ["id"] draft) 2 "2025-01-05"
       create world company requestId "2025-01-05" (work "2025-01-05" 100000) `shouldReturn` (201, issued)
 
@@ -390,7 +390,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       create world company requestId "2025-01-05" (withCustomer "Ac\0me") `shouldReturn` unreadable
       change world invoice "void" 2 "2025-01-08" ["reason" .= ("\0" :: Text)] `shouldReturn` unreadable
       -- These characters look like it when they are written down.
-      saveDraft world invoice 2 "2025-01-08" (withCustomer "\\u0000 \t é 🎉") >>= (`shouldBe` 200) . fst
+      saveContent world invoice 2 "2025-01-08" (withCustomer "\\u0000 \t é 🎉") >>= (`shouldBe` 200) . fst
 
     it "refuse more than a megabyte before reading it" $ \world -> do
       let sized path headers bytes =
@@ -409,7 +409,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       invoice <- newInvoice world company "2024-12-20" (work "2024-12-15" 100000)
       void (issue world invoice 1 "2024-12-20")
       void (pay world invoice 2 "2025-02-10" 100000)
-      let recognized year options = at ["totals", "recognized"] . snd <$> get world ("/companies/" <> shown company <> "/reports/" <> year <> options)
+      let recognized year options = at ["totals", "fromInvoices"] . snd <$> get world ("/companies/" <> shown company <> "/reports/" <> year <> options)
       mapM (`recognized` "") ["2024", "2025"] `shouldReturn` [Number 0, Number 100000]
       mapM (`recognized` "?asIfAlways=accrual") ["2024", "2025"] `shouldReturn` [Number 100000, Number 0]
 
@@ -419,7 +419,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       void (issue world invoice 1 "2025-01-05")
       writeIORef world.clock (morningOf 2027 1 1)
       void (pay world invoice 2 "2025-02-10" 100000)
-      let recognized options = at ["totals", "recognized"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> options)
+      let recognized options = at ["totals", "fromInvoices"] . snd <$> get world ("/companies/" <> shown company <> "/reports/2025" <> options)
       recognized "" `shouldReturn` Number 100000
       recognized "?asOf=2026-12-31T23:00:00Z" `shouldReturn` Number 0
       get world ("/companies/" <> shown company <> "/reports/2025?asOf=2024-12-31T23:00:00Z")
@@ -435,7 +435,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
     invoice <- newInvoice world company "2025-11-01" (workIn "WA" "2025-11-01" 100000)
     void (issue world invoice 1 "2025-11-01")
     (_, body) <- get world ("/companies/" <> shown company <> "/sales-tax/2025")
-    [(at ["rule", "regionName"] u, at ["tax"] u, map (at ["invoice"]) (items (at ["lineItems"] u))) | u <- items body, at ["lineItems"] u /= toJSON ([] :: [Int])]
+    [(at ["rule", "regionName"] u, at ["tax"] u, map (at ["invoiceId"]) (items (at ["lineItems"] u))) | u <- items body, at ["lineItems"] u /= toJSON ([] :: [Int])]
       `shouldBe` [("Washington", Number 6500, [invoice])]
     fst <$> get world ("/companies/" <> shown company <> "/sales-tax/2035") `shouldReturn` 422
 
@@ -509,9 +509,9 @@ newRequestId world = withResource world.env.pool $ \db -> do
 numberOfInvoices :: World -> Value -> IO Int
 numberOfInvoices world company = length . items . snd <$> get world ("/companies/" <> shown company <> "/invoices")
 
-saveDraft :: World -> Value -> Int -> Text -> Value -> IO (Int, Value)
-saveDraft world invoice version on content =
-  sendTo methodPut world ("/invoices/" <> shown invoice <> "/draft") (object ["version" .= version, "on" .= on, "content" .= content])
+saveContent :: World -> Value -> Int -> Text -> Value -> IO (Int, Value)
+saveContent world invoice version on content =
+  sendTo methodPut world ("/invoices/" <> shown invoice <> "/content") (object ["version" .= version, "on" .= on, "content" .= content])
 
 issue :: World -> Value -> Int -> Text -> IO (Int, Value)
 issue world invoice version on = change world invoice "issue" version on []
@@ -561,7 +561,7 @@ sampleOf on year invoices =
         .= object
           [ "year" .= year
           , "business" .= ("ProjectsAndSubscriptions" :: Text)
-          , "sales" .= (50000000 :: Int)
+          , "netTotal" .= (50000000 :: Int)
           , "invoices" .= invoices
           , "seed" .= (7 :: Int)
           ]

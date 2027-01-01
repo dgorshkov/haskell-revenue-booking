@@ -73,7 +73,7 @@ There are four demo companies with invoices going back to 2019. Fernhill Design 
 - Open Quickstep's revenue page and compare 2024 with 2025, the year it has to switch.
 - On the same page, set "As it stood on" to June 30, 2025. You get the report as it looked that day.
 - Issue an invoice for IT services in Washington starting September 30, 2025, then another starting October 1. Only the second one is taxed.
-- On Fernhill's invoices page, generate 2024 with $200M in sales. It loses the cash method from 2025.
+- On Fernhill's invoices page, generate 2024 with a net total of $200M. It loses the cash method from 2025.
 
 ## How it's built
 

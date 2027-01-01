@@ -3,7 +3,7 @@ import { IconFileInvoice, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useCompaniesQuery, useInvoicesQuery } from "../api/api";
-import type { CompanyId, InvoiceEntry, Status } from "../api/types";
+import type { CompanyId, InvoiceListItem, Status } from "../api/types";
 import { date, yearOf } from "../format";
 import { useMoney } from "../money";
 import { useTitle } from "../title";
@@ -19,7 +19,7 @@ const pageSize = 50;
 const formerNames: Partial<Record<string, Status>> = { NotSent: "Draft", PartlyPaid: "PartlySettled", Cancelled: "Void" };
 
 export function InvoicesPage({ id }: { id: CompanyId }) {
-  const company = useCompaniesQuery().data?.find((entry) => entry.id === id)?.company;
+  const company = useCompaniesQuery().data?.find((detail) => detail.id === id)?.company;
   const invoices = useInvoicesQuery(id);
   useTitle("Invoices", company?.name);
   return (
@@ -38,7 +38,7 @@ export function InvoicesPage({ id }: { id: CompanyId }) {
   );
 }
 
-function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
+function InvoiceList({ invoices }: { invoices: InvoiceListItem[] }) {
   const [search, setSearch] = useSearchParams();
   const size = Math.max(pageSize, Number(search.get("rows")) || 0);
   const year = search.get("year") ?? "";
@@ -105,7 +105,7 @@ const count = (invoices: number) => (invoices === 1 ? "1 invoice" : `${invoices}
 const open = ["Overdue", "Unpaid", "PartlySettled", "Draft"] as const satisfies Status[];
 
 /** What is still to be done, and a shortcut to the filter for it. */
-function OpenByStatus({ invoices, chosen, choose }: { invoices: InvoiceEntry[]; chosen: string; choose: (status: string) => void }) {
+function OpenByStatus({ invoices, chosen, choose }: { invoices: InvoiceListItem[]; chosen: string; choose: (status: string) => void }) {
   const { whole } = useMoney();
   return (
     <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md" mb="lg">
@@ -151,7 +151,7 @@ function SearchBox({ text, change }: { text: string; change: (text: string) => v
   );
 }
 
-function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
+function InvoiceTable({ invoices }: { invoices: InvoiceListItem[] }) {
   const { exact } = useMoney();
   const { search } = useLocation();
   return (
@@ -179,5 +179,5 @@ function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
 }
 
 const lastDay = "9999-12-31";
-const draftsThenNewest = (a: InvoiceEntry, b: InvoiceEntry) =>
+const draftsThenNewest = (a: InvoiceListItem, b: InvoiceListItem) =>
   (b.summary.issuedOn ?? lastDay).localeCompare(a.summary.issuedOn ?? lastDay) || b.id - a.id;

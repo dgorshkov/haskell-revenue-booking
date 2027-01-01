@@ -19,7 +19,7 @@ demoCompanies thisYear =
  where
   demo seeds company business invoices thousands =
     ( company
-    , [ SampleYear {year, business, sales = Money (n * 100000), invoices, seed = seeds + fromInteger year}
+    , [ SampleYear {year, business, netTotal = Money (n * 100000), invoices, seed = seeds + fromInteger year}
       | (year, n) <- zip [company.startedIn .. thisYear] thousands
       ]
     )

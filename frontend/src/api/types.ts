@@ -46,7 +46,7 @@ export interface ICompany {
   prepayments: Prepayments;
 }
 
-export interface ICompanyEntry {
+export interface ICompanyDetail {
   id: CompanyId;
   company: Company;
   currency: string;
@@ -58,12 +58,6 @@ export interface ICreateInvoiceRequest {
   content: InvoiceContent;
 }
 
-export interface ICreditNoteEntry {
-  on: Day;
-  amount: Money;
-  reason: string;
-}
-
 export interface ICreditNoteRequest {
   version: number;
   on: Day;
@@ -72,7 +66,7 @@ export interface ICreditNoteRequest {
 }
 
 export interface ICrossYearInvoice {
-  invoice: InvoiceId;
+  invoiceId: InvoiceId;
   number: InvoiceNumber;
   customer: string;
   issuedOn: Day;
@@ -87,6 +81,17 @@ export interface ICrossYearInvoice {
 export interface ICustomer {
   name: string;
   region: Region;
+}
+
+export interface IDatedCreditNote {
+  on: Day;
+  amount: Money;
+  reason: string;
+}
+
+export interface IDatedPayment {
+  on: Day;
+  amount: Money;
 }
 
 export interface IDiscardEditRequest {
@@ -132,20 +137,20 @@ export interface IInvoiceContent {
 
 export interface IInvoiceDetail {
   id: InvoiceId;
-  company: CompanyId;
+  companyId: CompanyId;
   version: number;
   summary: Summary;
   content: InvoiceContent;
   pendingEdit: InvoiceContent | null;
   taxes: LineTax[][];
-  payments: PaymentEntry[];
-  creditNotes: CreditNoteEntry[];
+  payments: DatedPayment[];
+  creditNotes: DatedCreditNote[];
   activity: Activity[];
   actions: Action[];
   recognition: RecognitionByMethod | null;
 }
 
-export interface IInvoiceEntry {
+export interface IInvoiceListItem {
   id: InvoiceId;
   summary: Summary;
 }
@@ -191,17 +196,12 @@ export interface IMethodDecision {
 
 export interface IMonthTotal {
   month: number;
-  recognized: Money;
+  fromInvoices: Money;
 }
 
 export interface INever {
   type: "Never";
   value: Cited;
-}
-
-export interface IPaymentEntry {
-  on: Day;
-  amount: Money;
 }
 
 export interface IPrepaymentRule {
@@ -253,7 +253,7 @@ export interface IReport {
 }
 
 export interface IReportEntry {
-  invoice: InvoiceId;
+  invoiceId: InvoiceId;
   number: InvoiceNumber;
   customer: string;
   on: Day;
@@ -296,7 +296,7 @@ export interface ISalesTaxRule {
 export interface ISampleYear {
   year: number;
   business: Business;
-  sales: Money;
+  netTotal: Money;
   invoices: number;
   seed: number;
 }
@@ -310,7 +310,7 @@ export interface ISampleYearResult {
   added: number;
 }
 
-export interface ISaveDraftRequest {
+export interface ISaveContentRequest {
   version: number;
   on: Day;
   content: InvoiceContent;
@@ -330,7 +330,7 @@ export interface ISummary {
 }
 
 export interface ITaxedLineItem {
-  invoice: InvoiceId;
+  invoiceId: InvoiceId;
   number: InvoiceNumber;
   customer: string;
   decidedOn: Day;
@@ -340,8 +340,8 @@ export interface ITaxedLineItem {
 }
 
 export interface ITotals {
-  recognized: Money;
-  adjustment: Money;
+  fromInvoices: Money;
+  fromAdjustments: Money;
   revenue: Money;
   salesTax: Money;
 }
@@ -397,17 +397,19 @@ export type Cited = ICited;
 
 export type Company = ICompany;
 
-export type CompanyEntry = ICompanyEntry;
+export type CompanyDetail = ICompanyDetail;
 
 export type CreateInvoiceRequest = ICreateInvoiceRequest;
-
-export type CreditNoteEntry = ICreditNoteEntry;
 
 export type CreditNoteRequest = ICreditNoteRequest;
 
 export type CrossYearInvoice = ICrossYearInvoice;
 
 export type Customer = ICustomer;
+
+export type DatedCreditNote = IDatedCreditNote;
+
+export type DatedPayment = IDatedPayment;
 
 export type DecidedBy = "ServiceStart" | "PaymentDue" | "InvoiceDate";
 
@@ -429,7 +431,7 @@ export type InvoiceContent = IInvoiceContent;
 
 export type InvoiceDetail = IInvoiceDetail;
 
-export type InvoiceEntry = IInvoiceEntry;
+export type InvoiceListItem = IInvoiceListItem;
 
 export type IssueRequest = IIssueRequest;
 
@@ -446,8 +448,6 @@ export type MethodChangeSummary = IMethodChangeSummary;
 export type MethodDecision = IMethodDecision;
 
 export type MonthTotal = IMonthTotal;
-
-export type PaymentEntry = IPaymentEntry;
 
 export type PrepaymentRule = IPrepaymentRule;
 
@@ -485,7 +485,7 @@ export type SampleYearRequest = ISampleYearRequest;
 
 export type SampleYearResult = ISampleYearResult;
 
-export type SaveDraftRequest = ISaveDraftRequest;
+export type SaveContentRequest = ISaveContentRequest;
 
 export type Status = "Draft" | "Unpaid" | "PartlySettled" | "Overdue" | "Settled" | "Void";
 

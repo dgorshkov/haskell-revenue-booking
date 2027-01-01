@@ -3,8 +3,8 @@
 module Booking.Activity
   ( Activity (..)
   , ActivityKind (..)
-  , PaymentEntry (..)
-  , CreditNoteEntry (..)
+  , DatedPayment (..)
+  , DatedCreditNote (..)
   , activity
   ) where
 
@@ -33,13 +33,13 @@ data ActivityKind = DraftSaved | Issued | EditSaved | EditDiscarded | Reissued |
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain ActivityKind
 
-data PaymentEntry = PaymentEntry {on :: Day, amount :: Money}
+data DatedPayment = DatedPayment {on :: Day, amount :: Money}
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain PaymentEntry
+  deriving (ToJSON) via Plain DatedPayment
 
-data CreditNoteEntry = CreditNoteEntry {on :: Day, amount :: Money, reason :: Text}
+data DatedCreditNote = DatedCreditNote {on :: Day, amount :: Money, reason :: Text}
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain CreditNoteEntry
+  deriving (ToJSON) via Plain DatedCreditNote
 
 -- | By date. Something can be entered later than what came after it, and what happened
 -- on the same day stays in the order of entry.
