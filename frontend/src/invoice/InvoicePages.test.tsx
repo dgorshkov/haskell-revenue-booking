@@ -44,6 +44,21 @@ describe("the list of invoices", () => {
     expect(screen.getByText("No invoice matches.")).toBeVisible();
   });
 
+  it("shows the same invoices for a link that somebody kept from before a status was renamed", async () => {
+    const { user } = open("/companies/3/invoices?status=NotSent");
+    await screen.findByRole("table");
+    expect(listed()).toEqual(["Draft"]);
+    expect(screen.getByLabelText("Status")).toHaveDisplayValue("Draft");
+    await user.click(screen.getByRole("button", { name: /^Drafts/ }));
+    expect(listed()).toHaveLength(5);
+  });
+
+  it("calls an invoice partly settled when a credit note lowered it and nothing was paid", async () => {
+    const credited = { ...unpaid, summary: { ...unpaid.summary, status: "PartlySettled" }, creditNotes: [{ on: "2026-01-02", amount: 10_000, reason: "Late" }] };
+    open("/invoices/71", { "/invoices/71": credited });
+    expect(await screen.findByText("Partly settled")).toBeVisible();
+  });
+
   it("shows what is open by status, and lists it on request", async () => {
     const { user } = open("/companies/3/invoices");
     const unpaidOnes = await screen.findByRole("button", { name: /^Unpaid/ });
@@ -186,7 +201,7 @@ describe("a new invoice", () => {
     await user.type(screen.getByLabelText("Description"), "Website");
     await user.selectOptions(screen.getByLabelText("Kind"), "IT services");
     await user.type(screen.getByLabelText("Price without tax"), "1,250.50");
-    await user.click(screen.getByRole("button", { name: "Add a line" }));
+    await user.click(screen.getByRole("button", { name: "Add a line item" }));
     await user.type(screen.getAllByLabelText("Description")[1] as HTMLElement, "Hosting");
     await user.type(screen.getAllByLabelText("Price without tax")[1] as HTMLElement, "20");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
@@ -196,9 +211,9 @@ describe("a new invoice", () => {
       {
         to: "POST /companies/3/invoices",
         body: {
-          request: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/) as string,
+          requestId: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/) as string,
           on: "2026-06-15",
-          terms: {
+          content: {
             customer: { name: "Fable Toys", region: "WA" },
             work: { from: "2026-06-01", to: "2026-06-10" },
             lines: [
@@ -212,11 +227,11 @@ describe("a new invoice", () => {
     ]);
   });
 
-  it("keeps the keyboard in the form when a line is removed", async () => {
+  it("keeps the keyboard in the form when a line item is removed", async () => {
     const { user } = open("/companies/3/invoices/new");
-    await user.click(await screen.findByRole("button", { name: "Add a line" }));
-    await user.click(screen.getByRole("button", { name: "Remove line 2" }));
-    expect(screen.getByRole("button", { name: "Add a line" })).toHaveFocus();
+    await user.click(await screen.findByRole("button", { name: "Add a line item" }));
+    await user.click(screen.getByRole("button", { name: "Remove line item 2" }));
+    expect(screen.getByRole("button", { name: "Add a line item" })).toHaveFocus();
   });
 
   it("saves the place on the screen after a switch to a company in another country", async () => {
@@ -231,7 +246,7 @@ describe("a new invoice", () => {
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await screen.findByRole("heading", { name: "Draft invoice" })).toBeVisible();
     expect(api.sent).toMatchObject([
-      { to: "POST /companies/4/invoices", body: { terms: { customer: { name: "Fable Toys", region: "ON" }, lines: [{ category: "software" }] } } },
+      { to: "POST /companies/4/invoices", body: { content: { customer: { name: "Fable Toys", region: "ON" }, lines: [{ category: "software" }] } } },
     ]);
   });
 
@@ -250,10 +265,10 @@ describe("an invoice", () => {
   it("that was saved with a place from another country is corrected by saving it again", async () => {
     const wrong = { ...draft, company: 4 };
     const { api, user } = open("/invoices/72", { ...inOntario, "/invoices/72": wrong, "PUT /invoices/72/draft": { ...wrong, version: 2 } });
-    await user.click(await screen.findByRole("button", { name: "Change" }));
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
     expect(await screen.findByLabelText("Place")).toHaveDisplayValue("Ontario");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
-    expect(api.sent).toMatchObject([{ body: { terms: { customer: { region: "ON" } } } }]);
+    expect(api.sent).toMatchObject([{ body: { content: { customer: { region: "ON" } } } }]);
   });
 
   it("shows what was sold, the tax with its source, and what happened", async () => {
@@ -269,13 +284,13 @@ describe("an invoice", () => {
     ]);
   });
 
-  it("shows each tax of a line by name, with its own rate and amount", async () => {
-    const [line] = invoice70.terms.lines;
-    if (!line) throw new Error("the example has a line");
+  it("shows each tax of a line item by name, with its own rate and amount", async () => {
+    const [lineItem] = invoice70.content.lines;
+    if (!lineItem) throw new Error("the example has a line item");
     const tax = (name: string, basisPoints: number, amount: number) => ({ name, basisPoints, amount, decidedOn: "2025-02-01", citation: { label: name, url: "https://example.test" } });
     const twoTaxes: InvoiceDetail = {
       ...invoice70,
-      terms: { ...invoice70.terms, lines: [{ ...line, net: 100_000 }] },
+      content: { ...invoice70.content, lines: [{ ...lineItem, net: 100_000 }] },
       taxes: [[tax("GST", 500, 5_000), tax("QST", 997.5, 9_975)]],
     };
     open("/invoices/70", { "/invoices/70": twoTaxes });
@@ -294,8 +309,8 @@ describe("an invoice", () => {
   });
 
   it.each([
-    ["NotSent", "Nowhere. Only issued invoices count."],
-    ["Cancelled", "Nowhere. This invoice is void."],
+    ["Draft", "Nowhere. Only issued invoices count."],
+    ["Void", "Nowhere. This invoice is void."],
   ] as const)("says why an invoice that is %s counts nowhere", async (status, why) => {
     open("/invoices/72", { "/invoices/72": { ...draft, summary: { ...draft.summary, status } } });
     expect(await section("Where it counts")).toHaveTextContent(why);
@@ -310,8 +325,8 @@ describe("an invoice", () => {
 
   it("offers only what is possible now", async () => {
     open("/invoices/70");
-    expect(await screen.findByRole("button", { name: "Change" })).toBeVisible();
-    for (const name of ["Issue", "Record a payment", "Give a credit", "Void"])
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeVisible();
+    for (const name of ["Issue", "Record a payment", "Issue a credit note", "Void"])
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   });
 
@@ -327,12 +342,12 @@ describe("an invoice", () => {
   });
 
   it("keeps what was typed when the server cannot be reached", async () => {
-    const { api, user } = open("/invoices/71", { "POST /invoices/71/credits": refusal(500, "Broken", "Something went wrong.") });
-    await user.click(await screen.findByRole("button", { name: "Give a credit" }));
+    const { api, user } = open("/invoices/71", { "POST /invoices/71/credit-notes": refusal(500, "Broken", "Something went wrong.") });
+    await user.click(await screen.findByRole("button", { name: "Issue a credit note" }));
     await user.type(screen.getByLabelText("Amount with tax"), "100");
     await user.type(screen.getByLabelText("Reason"), "Late delivery");
     api.answers["/invoices/71"] = refusal(500, "Broken", "Something went wrong.");
-    await user.click(screen.getByRole("button", { name: "Save credit" }));
+    await user.click(screen.getByRole("button", { name: "Save credit note" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
     await expect.poll(() => api.read.filter((path) => path === "/invoices/71").length).toBe(2);
     expect(screen.getByLabelText("Reason")).toHaveValue("Late delivery");
@@ -340,7 +355,7 @@ describe("an invoice", () => {
 
   it("keeps a form open after a click beside it", async () => {
     const { user } = open("/invoices/71");
-    await user.click(await screen.findByRole("button", { name: "Give a credit" }));
+    await user.click(await screen.findByRole("button", { name: "Issue a credit note" }));
     await user.type(screen.getByLabelText("Reason"), "Late delivery");
     await user.click(document.querySelector(".mantine-Drawer-overlay") ?? document.body);
     expect(screen.getByLabelText("Reason")).toHaveValue("Late delivery");
@@ -388,45 +403,45 @@ describe("an invoice", () => {
   });
 
   it("can be credited or voided, with a reason", async () => {
-    const { api, user } = open("/invoices/71", { "POST /invoices/71/credits": unpaid, "POST /invoices/71/void": unpaid });
-    await user.click(await screen.findByRole("button", { name: "Give a credit" }));
+    const { api, user } = open("/invoices/71", { "POST /invoices/71/credit-notes": unpaid, "POST /invoices/71/void": unpaid });
+    await user.click(await screen.findByRole("button", { name: "Issue a credit note" }));
     await user.type(screen.getByLabelText("Amount with tax"), "10");
     await user.type(screen.getByLabelText("Reason"), "Late");
-    await user.click(screen.getByRole("button", { name: "Save credit" }));
+    await user.click(screen.getByRole("button", { name: "Save credit note" }));
     await user.click(await screen.findByRole("button", { name: "Void" }));
     await user.type(screen.getByLabelText("Reason"), "Sent twice");
     await user.click(screen.getByRole("button", { name: "Void invoice" }));
     await expect.poll(() => api.sent).toEqual([
-      { to: "POST /invoices/71/credits", body: { version: 2, on: "2026-06-15", amount: 1_000, reason: "Late" } },
+      { to: "POST /invoices/71/credit-notes", body: { version: 2, on: "2026-06-15", amount: 1_000, reason: "Late" } },
       { to: "POST /invoices/71/void", body: { version: 2, on: "2026-06-15", reason: "Sent twice" } },
     ]);
   });
 
-  it("can be changed, which waits until it is issued again", async () => {
+  it("can be edited, which waits until it is reissued", async () => {
     const { api, user } = open("/invoices/71");
-    await user.click(await screen.findByRole("button", { name: "Change" }));
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
     const price = await screen.findByLabelText("Price without tax");
     expect(price).toHaveValue("50000.00");
     await user.clear(price);
     await user.type(price, "40000");
-    const cheaper = { ...unpaid.terms, lines: [{ ...unpaid.terms.lines[0], net: 4_000_000 }] };
-    const changed = { ...unpaid, version: 3, draft: cheaper, actions: [...unpaid.actions, "SendInvoice"] };
+    const cheaper = { ...unpaid.content, lines: [{ ...unpaid.content.lines[0], net: 4_000_000 }] };
+    const changed = { ...unpaid, version: 3, pendingEdit: cheaper, actions: [...unpaid.actions, "Issue"] };
     api.answers["PUT /invoices/71/draft"] = changed;
     api.answers["/invoices/71"] = changed;
-    await user.click(screen.getByRole("button", { name: "Save change" }));
-    expect(await screen.findByText(/The customer has not received this change yet/)).toHaveTextContent("$40,000.00");
-    expect(api.sent).toEqual([{ to: "PUT /invoices/71/draft", body: { version: 2, on: "2026-06-15", terms: cheaper } }]);
-    expect(screen.getByRole("button", { name: "Issue again" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save edit" }));
+    expect(await screen.findByText(/The customer has not received this edit yet/)).toHaveTextContent("$40,000.00");
+    expect(api.sent).toEqual([{ to: "PUT /invoices/71/draft", body: { version: 2, on: "2026-06-15", content: cheaper } }]);
+    expect(screen.getByRole("button", { name: "Reissue" })).toBeVisible();
   });
 
   it("can go back to what the customer has", async () => {
-    const changed: InvoiceDetail = { ...unpaid, draft: { ...unpaid.terms, paymentDays: 60 }, actions: ["SendInvoice", "DropChange"] };
+    const changed: InvoiceDetail = { ...unpaid, pendingEdit: { ...unpaid.content, paymentDays: 60 }, actions: ["Issue", "DiscardEdit"] };
     const { api, user } = open("/invoices/71", { "/invoices/71": changed, "POST /invoices/71/discard": unpaid });
-    await user.click(await screen.findByRole("button", { name: "Discard the change" }));
+    await user.click(await screen.findByRole("button", { name: "Discard the edit" }));
     expect(screen.getByText(/The customer keeps the version they have/)).toBeVisible();
     api.answers["/invoices/71"] = unpaid;
     await user.click(screen.getByRole("button", { name: "Discard" }));
-    await expect.poll(() => screen.queryByText(/has not received this change/)).toBeNull();
+    await expect.poll(() => screen.queryByText(/has not received this edit/)).toBeNull();
     expect(api.sent).toEqual([{ to: "POST /invoices/71/discard", body: { version: 2, on: "2026-06-15" } }]);
   });
 
@@ -444,19 +459,19 @@ describe("an invoice", () => {
   });
 
   it("does not replace what somebody else has changed", async () => {
-    const theirs = { ...unpaid, version: 3, draft: { ...unpaid.terms, customer: { name: "Theirs", region: "WA" } } };
+    const theirs = { ...unpaid, version: 3, pendingEdit: { ...unpaid.content, customer: { name: "Theirs", region: "WA" } } };
     const { api, user } = open("/invoices/71", { "PUT /invoices/71/draft": refusal(409, "Conflict", "Somebody else has changed this invoice.") });
-    await user.click(await screen.findByRole("button", { name: "Change" }));
+    await user.click(await screen.findByRole("button", { name: "Edit" }));
     await user.type(await screen.findByLabelText("Customer"), " mine");
     api.answers["/invoices/71"] = theirs;
-    await user.click(screen.getByRole("button", { name: "Save change" }));
+    await user.click(screen.getByRole("button", { name: "Save edit" }));
     await screen.findByRole("button", { name: "Start again from the latest version" });
-    await user.click(screen.getByRole("button", { name: "Save change" }));
+    await user.click(screen.getByRole("button", { name: "Save edit" }));
     await expect.poll(() => api.sent.map(({ body }) => (body as { version: number }).version)).toEqual([2, 2]);
     await user.click(await screen.findByRole("button", { name: "Start again from the latest version" }));
     expect(screen.getByLabelText("Customer")).toHaveValue("Theirs");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save change" }));
+    await user.click(screen.getByRole("button", { name: "Save edit" }));
     await expect.poll(() => api.sent.at(-1)?.body).toMatchObject({ version: 3 });
   });
 

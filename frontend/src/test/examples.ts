@@ -2,14 +2,14 @@ import type {
   CashAccess,
   Company,
   CompanyEntry,
-  Decision,
+  MethodDecision,
   InvoiceDetail,
   InvoiceEntry,
   Report,
   RuleSet,
-  RuleUse,
+  SalesTaxByRule,
   SalesTaxRule,
-  YearInShort,
+  YearOverview,
 } from "../api/types";
 
 const citation = { label: "Rev. Proc. 2024-40", url: "https://example.test/limit" };
@@ -32,44 +32,44 @@ export const companies: CompanyEntry[] = [
 
 const upTo = (limit: number): CashAccess => ({ type: "UpTo", value: { limit, averageOverYears: 3, citation } });
 
-const cash: Decision = {
+const cash: MethodDecision = {
   wanted: "CashBasis",
   method: { type: "Cash" },
   cashRule: upTo(3_000_000_000),
-  test: { average: 2_000_000_000, limit: 3_000_000_000, overYears: [2023], passed: true, citation },
+  receiptsTest: { average: 2_000_000_000, limit: 3_000_000_000, overYears: [2023], passed: true, citation },
 };
 
-const forcedAccrual: Decision = {
+const forcedAccrual: MethodDecision = {
   wanted: "CashBasis",
   method: { type: "Accrual", value: { dueCountsAsReceived: true, deferral: "UntilEndOfNextYear" } },
   cashRule: upTo(3_100_000_000),
-  test: { average: 3_250_000_000, limit: 3_100_000_000, overYears: [2023, 2024], passed: false, citation },
+  receiptsTest: { average: 3_250_000_000, limit: 3_100_000_000, overYears: [2023, 2024], passed: false, citation },
 };
 
-const months = (sales: number) =>
-  Array.from({ length: 12 }, (_, index) => ({ month: index + 1, sales: index === 1 ? sales : 0 }));
+const months = (recognized: number) =>
+  Array.from({ length: 12 }, (_, index) => ({ month: index + 1, recognized: index === 1 ? recognized : 0 }));
 
 export const report2025: Report = {
   year: 2025,
   decision: forcedAccrual,
-  totals: { sales: 5_000_000, adjustment: 12_500_000, revenue: 17_500_000, salesTax: 330_000 },
+  totals: { recognized: 5_000_000, adjustment: 12_500_000, revenue: 17_500_000, salesTax: 330_000 },
   months: months(5_000_000),
-  lines: [
+  entries: [
     { invoice: 70, number: "2025-0004", customer: "Harbor Lights Hotel", on: "2025-02-10", amount: 5_000_000, cause: "WorkDone" },
   ],
-  switch: { previously: { type: "Cash" }, total: 50_000_000, citation },
-  instalments: [{ changedIn: 2025, part: 1, parts: 4, amount: 12_500_000, broughtForward: null }],
-  crossing: [
+  methodChange: { previousMethod: { type: "Cash" }, adjustment: 50_000_000, citation },
+  installments: [{ changedIn: 2025, part: 1, parts: 4, amount: 12_500_000, acceleratedBy: null }],
+  crossYearInvoices: [
     {
       invoice: 61,
       number: "2024-0050",
       customer: "Fable Toys",
       issuedOn: "2024-12-20",
-      price: 50_000_000,
-      before: 0,
-      here: 0,
-      adjusted: 50_000_000,
-      remaining: 0,
+      netTotal: 50_000_000,
+      recognizedBefore: 0,
+      recognizedThisYear: 0,
+      adjustedThisYear: 50_000_000,
+      unrecognized: 0,
       awaiting: null,
     },
     {
@@ -77,11 +77,11 @@ export const report2025: Report = {
       number: "2025-0009",
       customer: "Inkwell Printing",
       issuedOn: "2025-10-01",
-      price: 365_000,
-      before: 0,
-      here: 92_000,
-      adjusted: 0,
-      remaining: 273_000,
+      netTotal: 365_000,
+      recognizedBefore: 0,
+      recognizedThisYear: 92_000,
+      adjustedThisYear: 0,
+      unrecognized: 273_000,
       awaiting: "AwaitingWork",
     },
   ],
@@ -91,12 +91,12 @@ export const report2024: Report = {
   ...report2025,
   year: 2024,
   decision: cash,
-  totals: { sales: 4_100_000, adjustment: 0, revenue: 4_100_000, salesTax: 0 },
+  totals: { recognized: 4_100_000, adjustment: 0, revenue: 4_100_000, salesTax: 0 },
   months: months(4_100_000),
-  lines: [],
-  switch: null,
-  instalments: [],
-  crossing: [],
+  entries: [],
+  methodChange: null,
+  installments: [],
+  crossYearInvoices: [],
 };
 
 /** The Canadian company wants cash, and its rules do not allow it. */
@@ -106,21 +106,21 @@ export const canadian2025: Report = {
     wanted: "CashBasis",
     method: { type: "Accrual", value: { dueCountsAsReceived: false, deferral: "UntilEarned" } },
     cashRule: { type: "Never", value: { citation: { label: "CRA: accounting methods", url: "https://example.test/cra" } } },
-    test: null,
+    receiptsTest: null,
   },
-  switch: null,
-  instalments: [],
+  methodChange: null,
+  installments: [],
 };
 
-const inShort = (year: number, decision: Decision, revenue: number): YearInShort => ({
+const yearOverview = (year: number, decision: MethodDecision, revenue: number): YearOverview => ({
   year,
   decision,
-  totals: { sales: revenue, adjustment: 0, revenue, salesTax: 0 },
+  totals: { recognized: revenue, adjustment: 0, revenue, salesTax: 0 },
 });
 
-export const overviewCash = [inShort(2023, cash, 300_000), inShort(2024, cash, 400_000), inShort(2025, cash, 900_000)];
-export const overviewAccrual = [inShort(2023, forcedAccrual, 350_000), inShort(2024, forcedAccrual, 800_000), inShort(2025, forcedAccrual, 450_000)];
-export const overview = [inShort(2023, cash, 300_000), inShort(2024, cash, 400_000), inShort(2025, forcedAccrual, 450_000)];
+export const overviewCash = [yearOverview(2023, cash, 300_000), yearOverview(2024, cash, 400_000), yearOverview(2025, cash, 900_000)];
+export const overviewAccrual = [yearOverview(2023, forcedAccrual, 350_000), yearOverview(2024, forcedAccrual, 800_000), yearOverview(2025, forcedAccrual, 450_000)];
+export const overview = [yearOverview(2023, cash, 300_000), yearOverview(2024, cash, 400_000), yearOverview(2025, forcedAccrual, 450_000)];
 
 export const rules2025: RuleSet = {
   jurisdiction: "US",
@@ -170,31 +170,31 @@ export const invoice70: InvoiceDetail = {
     customer: "Harbor Lights Hotel",
     issuedOn: "2025-02-01",
     dueOn: "2025-03-03",
-    net: 5_000_000,
-    tax: 330_000,
-    gross: 5_330_000,
+    netTotal: 5_000_000,
+    salesTaxTotal: 330_000,
+    grossTotal: 5_330_000,
     outstanding: 0,
-    editWaiting: false,
+    hasPendingEdit: false,
   },
-  terms: {
+  content: {
     customer: { name: "Harbor Lights Hotel", region: "WA" },
     work: { from: "2025-02-10", to: "2025-02-10" },
     lines: [{ description: "Website design", category: "itServices", net: 5_000_000 }],
     paymentDays: 30,
   },
-  draft: null,
+  pendingEdit: null,
   taxes: [[{ name: "Sales tax", basisPoints: 660, amount: 330_000, decidedOn: "2025-02-10", citation }]],
   payments: [{ on: "2025-03-01", amount: 5_330_000 }],
-  credits: [],
+  creditNotes: [],
   activity: [
-    { on: "2025-02-01", recordedAt: "2025-02-01T00:00:00Z", what: "DraftSaved", amount: null, note: null },
-    { on: "2025-02-01", recordedAt: "2025-02-01T00:00:00Z", what: "Sent", amount: null, note: null },
-    { on: "2025-03-01", recordedAt: "2025-03-01T00:00:00Z", what: "Paid", amount: 5_330_000, note: null },
+    { on: "2025-02-01", recordedAt: "2025-02-01T00:00:00Z", kind: "DraftSaved", amount: null, note: null },
+    { on: "2025-02-01", recordedAt: "2025-02-01T00:00:00Z", kind: "Issued", amount: null, note: null },
+    { on: "2025-03-01", recordedAt: "2025-03-01T00:00:00Z", kind: "PaymentReceived", amount: 5_330_000, note: null },
   ],
-  actions: ["ChangeTerms"],
-  counts: {
-    cash: { years: [{ year: 2025, amount: 5_000_000 }], waiting: 0 },
-    accrual: { years: [{ year: 2025, amount: 5_000_000 }], waiting: 0 },
+  actions: ["Edit"],
+  recognition: {
+    cash: { years: [{ year: 2025, amount: 5_000_000 }], awaitingPayment: 0 },
+    accrual: { years: [{ year: 2025, amount: 5_000_000 }], awaitingPayment: 0 },
   },
 };
 
@@ -213,10 +213,10 @@ export const unpaid: InvoiceDetail = {
   },
   payments: [],
   activity: invoice70.activity.slice(0, 2),
-  actions: ["ChangeTerms", "TakePayment", "CreditCustomer", "CancelInvoice"],
-  counts: {
-    cash: { years: [], waiting: 5_000_000 },
-    accrual: { years: [{ year: 2025, amount: 3_000_000 }, { year: 2026, amount: 2_000_000 }], waiting: 0 },
+  actions: ["Edit", "RecordPayment", "IssueCreditNote", "Void"],
+  recognition: {
+    cash: { years: [], awaitingPayment: 5_000_000 },
+    accrual: { years: [{ year: 2025, amount: 3_000_000 }, { year: 2026, amount: 2_000_000 }], awaitingPayment: 0 },
   },
 };
 
@@ -224,11 +224,11 @@ export const draft: InvoiceDetail = {
   ...unpaid,
   id: 72,
   version: 1,
-  summary: { ...unpaid.summary, status: "NotSent", number: null, customer: "Fable Toys", issuedOn: null, dueOn: null, tax: 0, gross: 5_000_000, outstanding: 5_000_000 },
+  summary: { ...unpaid.summary, status: "Draft", number: null, customer: "Fable Toys", issuedOn: null, dueOn: null, salesTaxTotal: 0, grossTotal: 5_000_000, outstanding: 5_000_000 },
   taxes: [],
   activity: invoice70.activity.slice(0, 1),
-  actions: ["ChangeTerms", "SendInvoice"],
-  counts: null,
+  actions: ["Edit", "Issue"],
+  recognition: null,
 };
 
 const entry = ({ id, summary }: InvoiceDetail): InvoiceEntry => ({ id, summary });
@@ -247,11 +247,11 @@ const washington: SalesTaxRule = {
   citation: { label: "ESSB 5814", url: "https://example.test/wa" },
 };
 
-export const salesTax2025: RuleUse[] = [
+export const salesTax2025: SalesTaxByRule[] = [
   {
     rule: washington,
     tax: 65_000,
-    lines: [
+    lineItems: [
       { invoice: 70, number: "2025-0004", customer: "Harbor Lights Hotel", decidedOn: "2025-02-10", net: 5_000_000, basisPoints: 0, tax: 0 },
       { invoice: 71, number: "2025-0009", customer: "Inkwell Printing", decidedOn: "2025-10-05", net: 1_000_000, basisPoints: 650, tax: 65_000 },
     ],
@@ -259,7 +259,7 @@ export const salesTax2025: RuleUse[] = [
   {
     rule: { ...washington, region: "CA", regionName: "California", decidedBy: "PaymentDue", rates: [{ from: "2025-01-01", to: "2025-12-31", basisPoints: 0 }] },
     tax: 0,
-    lines: [],
+    lineItems: [],
   },
 ];
 

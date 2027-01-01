@@ -1,7 +1,7 @@
 import { cleanup, screen } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { NewInvoice } from "../api/types";
+import type { CreateInvoiceRequest } from "../api/types";
 import { draft } from "../test/examples";
 import { lost, refusal } from "../test/fakeApi";
 import { open } from "../test/open";
@@ -17,7 +17,7 @@ const changePrice = async (user: UserEvent, price: string) => {
   await user.clear(screen.getByLabelText("Price without tax"));
   await user.type(screen.getByLabelText("Price without tax"), price);
 };
-const named = (sent: { body: unknown }[]) => sent.map(({ body }) => (body as NewInvoice).request);
+const named = (sent: { body: unknown }[]) => sent.map(({ body }) => (body as CreateInvoiceRequest).requestId);
 
 describe("a new invoice", () => {
   it("is the same request when it is sent again after a lost answer, and another one when the form is opened again", async () => {
@@ -57,11 +57,11 @@ describe("a new invoice", () => {
     expect(await screen.findByRole("heading", { name: "Draft invoice" })).toBeVisible();
     const [first] = api.sent;
     expect(api.sent).toMatchObject([
-      { to: create, body: { terms: { lines: [{ net: 10_000 }] } } },
+      { to: create, body: { content: { lines: [{ net: 10_000 }] } } },
       { ...first },
-      { to: "PUT /invoices/72/draft", body: { version: 1, terms: { lines: [{ net: 9_999_999_999_900 }] } } },
+      { to: "PUT /invoices/72/draft", body: { version: 1, content: { lines: [{ net: 9_999_999_999_900 }] } } },
       { ...first },
-      { to: "PUT /invoices/72/draft", body: { version: 1, on: "2026-06-15", terms: { lines: [{ net: 25_000 }] } } },
+      { to: "PUT /invoices/72/draft", body: { version: 1, on: "2026-06-15", content: { lines: [{ net: 25_000 }] } } },
     ]);
   });
 
@@ -72,11 +72,11 @@ describe("a new invoice", () => {
     await save(user);
     await screen.findByRole("alert");
     await changePrice(user, "250");
-    api.answers[create] = ({ terms }: NewInvoice) =>
-      terms.lines[0]?.net === 0 ? refusal(422, "Refused", "Amounts have to be more than zero.") : draft;
+    api.answers[create] = ({ content }: CreateInvoiceRequest) =>
+      content.lines[0]?.net === 0 ? refusal(422, "Refused", "Amounts have to be more than zero.") : draft;
     await save(user);
     expect(await screen.findByRole("heading", { name: "Draft invoice" })).toBeVisible();
-    expect(api.sent).toMatchObject([0, 0, 25_000].map((net) => ({ to: create, body: { terms: { lines: [{ net }] } } })));
+    expect(api.sent).toMatchObject([0, 0, 25_000].map((net) => ({ to: create, body: { content: { lines: [{ net }] } } })));
     expect(new Set(named(api.sent)).size).toBe(1);
   });
 
@@ -89,7 +89,7 @@ describe("a new invoice", () => {
     api.answers[create] = draft;
     await save(user);
     expect(await screen.findByRole("heading", { name: "Draft invoice" })).toBeVisible();
-    expect(api.sent).toMatchObject([10_000, 25_000].map((net) => ({ to: create, body: { terms: { lines: [{ net }] } } })));
+    expect(api.sent).toMatchObject([10_000, 25_000].map((net) => ({ to: create, body: { content: { lines: [{ net }] } } })));
   });
 
   it("can be saved without HTTPS, where browsers make no UUIDs", async () => {

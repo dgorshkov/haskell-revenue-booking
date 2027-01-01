@@ -21,7 +21,7 @@ describe("the rule book", () => {
 
   it("says how its sales tax differs from that on the revenue page", async () => {
     open("/companies/3/rules/2025");
-    expect(await section("Sales tax")).toHaveTextContent("The revenue page counts sales tax in the year of the invoice, less credits.");
+    expect(await section("Sales tax")).toHaveTextContent("The revenue page counts sales tax in the year of the invoice, less credit notes.");
   });
 
   it("says who may use cash, and how income is counted", async () => {
@@ -31,7 +31,7 @@ describe("the rule book", () => {
     expect(row(/^Cash for a corporation/)).toHaveTextContent("Up to $31,000,000 in average yearly receipts over the 3 years before");
     expect(row(/^Cash for an individual/)).toHaveTextContent("At any size");
     expect(row(/^Payment before the work is done/)).toHaveTextContent("May wait until the next year");
-    expect(row(/^Change of method/)).toHaveTextContent("An increase is spread over 4 years, a decrease counts at once");
+    expect(row(/^Method change/)).toHaveTextContent("An increase is spread over 4 years, a decrease counts at once");
     expect(row(/^Back to cash/)).toHaveTextContent("What is left of an earlier increase counts at once");
     expect(within(income).getAllByRole("link", { name: "Rev. Proc. 2024-40" })).toHaveLength(5);
   });
@@ -40,7 +40,7 @@ describe("the rule book", () => {
     const { user } = open("/companies/3/rules/2025");
     const washington = await screen.findByRole("button", { name: /Washington, IT services/ });
     expect(washington).toHaveTextContent("Sales tax 0% until Sep 30, 2025, then 6.5%");
-    expect(washington).toHaveTextContent("2 lines");
+    expect(washington).toHaveTextContent("2 line items");
     expect(washington).toHaveTextContent("$650");
     await user.click(washington);
     expect(screen.getByText(/The day the service starts decides the rate/)).toBeVisible();

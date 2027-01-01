@@ -18,10 +18,10 @@ accrual :: Method
 accrual = Accrual usWithoutDeferral
 
 deferral :: Method
-deferral = Accrual usTiming
+deferral = Accrual usTreatment
 
 untilEarned :: Method
-untilEarned = Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned}
+untilEarned = Accrual PrepaymentTreatment {dueCountsAsReceived = False, deferral = UntilEarned}
 
 spec :: Spec
 spec = do
@@ -32,12 +32,12 @@ spec = do
 
     it "splits a part payment between revenue and tax" $
       revenueEntries Cash (decemberJob [(day 2025 2 10, RecordPayment (dollars 550))])
-        `shouldBe` [RevenueEntry (day 2025 2 10) (dollars 500) PaymentArrived]
+        `shouldBe` [RevenueEntry (day 2025 2 10) (dollars 500) PaymentReceived]
 
-    it "counts all of what is left once nothing is owed, also when a credit splits at half a cent" $
+    it "counts all of what is left once nothing is owed, also when a credit note splits at half a cent" $
       -- 0.05 and 0.01 tax. Half of it is credited: 2.5 cents of the net total, which become 3.
-      revenueEntries Cash (issuedWith (day 2025 1 1) (terms (day 2025 1 1) (Money 5)) [(day 2025 1 5, IssueCreditNote (CreditNote (Money 3) "late")), (day 2025 1 9, RecordPayment (Money 3))])
-        `shouldBe` [RevenueEntry (day 2025 1 9) (Money 2) PaymentArrived]
+      revenueEntries Cash (issuedWith (day 2025 1 1) (content (day 2025 1 1) (Money 5)) [(day 2025 1 5, IssueCreditNote (CreditNote (Money 3) "late")), (day 2025 1 9, RecordPayment (Money 3))])
+        `shouldBe` [RevenueEntry (day 2025 1 9) (Money 2) PaymentReceived]
 
     it "counts nothing while nothing is paid" $
       revenueEntries Cash (decemberJob []) `shouldBe` []
@@ -50,7 +50,7 @@ spec = do
         `shouldBe` [RevenueEntry (day 2024 12 15) (dollars 1000) WorkDone]
 
     it "counts income earlier when payment falls due before the work" $
-      revenueEntries accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 14} [])
+      revenueEntries accrual (issuedWith (day 2024 12 1) (content (day 2025 1 20) (dollars 1000)) {paymentDays = 14} [])
         `shouldBe` [RevenueEntry (day 2024 12 15) (dollars 1000) PaymentFellDue]
 
     it "takes work of a thousand years in its stride" $ do
@@ -60,7 +60,7 @@ spec = do
               { number = InvoiceNumber "2025-0001"
               , issuedOn = day 2025 1 1
               , lastIssuedOn = day 2025 1 1
-              , terms = over (day 2025 1 1) (day 3024 12 31) (dollars 1000000)
+              , content = over (day 2025 1 1) (day 3024 12 31) (dollars 1000000)
               , taxes = []
               , pendingEdit = Nothing
               , payments = []
@@ -70,13 +70,13 @@ spec = do
       finished `shouldBe` Just 12000
 
     it "counts a deposit when it arrives, and the rest when the work is done" $
-      revenueEntries accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 60} [(day 2024 12 5, RecordPayment (dollars 440))])
-        `shouldBe` [ RevenueEntry (day 2024 12 5) (dollars 400) PaymentArrived
+      revenueEntries accrual (issuedWith (day 2024 12 1) (content (day 2025 1 20) (dollars 1000)) {paymentDays = 60} [(day 2024 12 5, RecordPayment (dollars 440))])
+        `shouldBe` [ RevenueEntry (day 2024 12 5) (dollars 400) PaymentReceived
                    , RevenueEntry (day 2025 1 20) (dollars 600) WorkDone
                    ]
 
     it "does not look at the issue date" $
-      byYear accrual (issuedWith (day 2025 1 9) (terms (day 2024 12 15) (dollars 1000)) [])
+      byYear accrual (issuedWith (day 2025 1 9) (content (day 2024 12 15) (dollars 1000)) [])
         `shouldBe` [(2024, dollars 1000)]
 
     it "earns a service period month by month" $
@@ -111,11 +111,11 @@ spec = do
         `shouldBe` [(2021, dollars 1220), (2022, dollars 6080)]
 
     it "wait for delivery when that is in the next year" $
-      revenueEntries deferral (issuedWith (day 2024 12 1) (terms (day 2025 3 10) (dollars 1000)) {paymentDays = 0} [])
+      revenueEntries deferral (issuedWith (day 2024 12 1) (content (day 2025 3 10) (dollars 1000)) {paymentDays = 0} [])
         `shouldBe` [RevenueEntry (day 2025 3 10) (dollars 1000) WorkDone]
 
     it "do not wait for delivery beyond the next year" $
-      revenueEntries deferral (issuedWith (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 0} [])
+      revenueEntries deferral (issuedWith (day 2024 12 1) (content (day 2027 3 10) (dollars 1000)) {paymentDays = 0} [])
         `shouldBe` [RevenueEntry (day 2025 12 31) (dollars 1000) DeferralEnded]
 
     it "have no effect under the cash method" $
@@ -144,8 +144,8 @@ spec = do
       map (.cause) (revenueEntries untilEarned paidUpFront) `shouldSatisfy` all (== WorkDone)
 
   describe "money that is due but not paid" $ do
-    let early = issuedWith (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 14}
-        onlyWhenPaid = Accrual . Timing False
+    let early = issuedWith (day 2024 12 1) (content (day 2027 3 10) (dollars 1000)) {paymentDays = 14}
+        onlyWhenPaid = Accrual . PrepaymentTreatment False
 
     it "counts nothing before the work is done, where only money that arrived counts" $ do
       revenueEntries (onlyWhenPaid NoDeferral) (early []) `shouldBe` [RevenueEntry (day 2027 3 10) (dollars 1000) WorkDone]
@@ -154,16 +154,16 @@ spec = do
 
     it "counts when it is paid, for a company that does not defer" $
       revenueEntries (onlyWhenPaid NoDeferral) (early [(day 2025 2 1, RecordPayment (dollars 550))])
-        `shouldBe` [RevenueEntry (day 2025 2 1) (dollars 500) PaymentArrived, RevenueEntry (day 2027 3 10) (dollars 500) WorkDone]
+        `shouldBe` [RevenueEntry (day 2025 2 1) (dollars 500) PaymentReceived, RevenueEntry (day 2027 3 10) (dollars 500) WorkDone]
 
-  describe "credits" $ do
+  describe "credit notes" $ do
     it "reduce accrual income on the day they are given, not in the past" $
       byYear accrual (decemberJob [(day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late"))])
         `shouldBe` [(2024, dollars 1000), (2025, dollars (-200))]
 
     it "book nothing when they only lower a part that was not counted yet" $
-      revenueEntries accrual (issuedWith (day 2025 1 1) (terms (day 2025 6 1) (dollars 1000)) {paymentDays = 200} [(day 2025 2 1, RecordPayment (dollars 550)), (day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late"))])
-        `shouldBe` [ RevenueEntry (day 2025 2 1) (dollars 500) PaymentArrived
+      revenueEntries accrual (issuedWith (day 2025 1 1) (content (day 2025 6 1) (dollars 1000)) {paymentDays = 200} [(day 2025 2 1, RecordPayment (dollars 550)), (day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late"))])
+        `shouldBe` [ RevenueEntry (day 2025 2 1) (dollars 500) PaymentReceived
                    , RevenueEntry (day 2025 6 1) (dollars 300) WorkDone
                    ]
 
@@ -178,35 +178,35 @@ spec = do
          in counted method paid === netAfterCreditNotes paid farFuture
 
     it "is counted completely under accrual even if it is never paid" $
-      forAll genLive $ \i -> forAll (Accrual <$> genTiming) $ \method ->
+      forAll genLive $ \i -> forAll (Accrual <$> genTreatment) $ \method ->
         counted method i === netAfterCreditNotes i farFuture
 
-    it "has bookings that agree with the amount counted by any day" $
+    it "has entries that agree with the amount counted by any day" $
       forAll genLive $ \i -> forAll genMethod $ \method -> forAll (choose (0, 4000)) $ \n ->
         let d = addDays n (day 2020 1 1)
          in mconcat [b.amount | b <- revenueEntries method i, b.on <= d] === recognizedThrough method i d
 
-    it "has bookings that match what happened that day" $
+    it "has entries that match what happened that day" $
       forAll genLive $ \i -> forAll genMethod $ \method ->
         let happened b = case b.cause of
-              PaymentArrived -> b.on `elem` map (.on) i.payments
-              CreditGiven -> b.on `elem` map (.on) i.creditNotes
-              PaymentFellDue -> b.on == dueOn i.issuedOn i.terms
-              WorkDone -> i.terms.work.from <= b.on && b.on <= i.terms.work.to
+              PaymentReceived -> b.on `elem` map (.on) i.payments
+              CreditNoteIssued -> b.on `elem` map (.on) i.creditNotes
+              PaymentFellDue -> b.on == dueOn i.issuedOn i.content
+              WorkDone -> i.content.work.from <= b.on && b.on <= i.content.work.to
               DeferralEnded -> let (_, m, d) = toGregorian b.on in (m, d) == (12, 31)
          in conjoin [counterexample (show b) (happened b) | b <- revenueEntries method i]
 
-    it "never has an empty booking" $
+    it "never has an empty entry" $
       forAll genLive $ \i -> forAll genMethod $ \method ->
         all ((/= mempty) . (.amount)) (revenueEntries method i)
  where
-  decemberJob = issuedWith (day 2024 12 20) (terms (day 2024 12 15) (dollars 1000))
+  decemberJob = issuedWith (day 2024 12 20) (content (day 2024 12 15) (dollars 1000))
   farFuture = day 2060 1 1
   counted method i = mconcat [b.amount | b <- revenueEntries method i]
-  genMethod = oneof [pure Cash, Accrual <$> genTiming]
+  genMethod = oneof [pure Cash, Accrual <$> genTreatment]
 
-over :: Day -> Day -> Money -> Terms
-over a b price = (terms a price) {work = Work a b}
+over :: Day -> Day -> Money -> InvoiceContent
+over a b price = (content a price) {work = Work a b}
 
 settleOn :: Day -> IssuedInvoice -> IssuedInvoice
 settleOn d i

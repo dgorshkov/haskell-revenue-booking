@@ -40,16 +40,16 @@ spec ruleBook = do
 
   describe "income" $ do
     it "does not let a company use cash, however small it is" $
-      methodsIn (small Defer) `shouldBe` replicate 4 (Accrual Timing {dueCountsAsReceived = False, deferral = UntilEarned})
+      methodsIn (small Defer) `shouldBe` replicate 4 (Accrual PrepaymentTreatment {dueCountsAsReceived = False, deferral = UntilEarned})
 
     it "names the rule against cash" $
       [r.decision.cashRule | r <- take 1 (reports (small Defer))] `shouldBe` [Map.lookup Corporation (rulesIn 2025).income.cashMethod]
 
     it "of a plan of three years is held back until it is earned" $
-      salesIn (small Defer) `shouldBe` map Money [604380, 1198905, 1198905, 597810]
+      recognizedIn (small Defer) `shouldBe` map Money [604380, 1198905, 1198905, 597810]
 
     it "counts when it is received if the company does not want to defer" $
-      salesIn (small IncludeOnReceipt) `shouldBe` [dollars 36000, mempty, mempty, mempty]
+      recognizedIn (small IncludeOnReceipt) `shouldBe` [dollars 36000, mempty, mempty, mempty]
 
   describe "sales tax" $ do
     it "is the same as in the table of the requirements" $ do
@@ -84,9 +84,9 @@ spec ruleBook = do
       other -> error (show other)
    where
     sold =
-      (terms start (dollars 100))
+      (content start (dollars 100))
         { customer = Customer "Acme" (Region place)
-        , lines = Line "Work" (Category category) (dollars 100) :| []
+        , lines = LineItem "Work" (Category category) (dollars 100) :| []
         , paymentDays = 30
         }
 
@@ -106,11 +106,11 @@ spec ruleBook = do
     [ RecordedEvent {on = day 2025 7 1, recordedAt = noon (day 2025 7 1), event}
     | event <-
         [ Event.Drafted plan
-        , Event.Issued Event.IssueDetails {number = InvoiceNumber "2025-0001", terms = plan, taxes = [LineTaxes []]}
+        , Event.Issued Event.IssueDetails {number = InvoiceNumber "2025-0001", content = plan, taxes = [LineTaxes []]}
         , Event.PaymentReceived (dollars 36000)
         ]
     ]
-  plan = (terms (day 2025 7 1) (dollars 36000)) {work = Work (day 2025 7 1) (day 2028 6 30)}
+  plan = (content (day 2025 7 1) (dollars 36000)) {work = Work (day 2025 7 1) (day 2028 6 30)}
 
   rulesIn = either (error . show) id . rulesFor ruleBook canada
 
@@ -121,4 +121,4 @@ spec ruleBook = do
 
   reports company = [either (error . show) id (yearlyReport longer company AsTheRulesSay (Map.singleton (InvoiceId 1) threeYears) y) | y <- [2025 .. 2028]]
   methodsIn company = [r.decision.method | r <- reports company]
-  salesIn company = [r.totals.sales | r <- reports company]
+  recognizedIn company = [r.totals.recognized | r <- reports company]
