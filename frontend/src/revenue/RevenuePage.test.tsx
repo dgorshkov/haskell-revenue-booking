@@ -20,6 +20,11 @@ describe("the revenue page", () => {
     expect(within(totals).getByText(/not revenue/)).toBeVisible();
   });
 
+  it("has the company as its main heading", async () => {
+    open("/companies/3/revenue/2025");
+    expect(await screen.findByRole("heading", { level: 1, name: "Quickstep Systems" })).toBeVisible();
+  });
+
   it("explains why the company may not use cash any more", async () => {
     open("/companies/3/revenue/2025");
     const why = await section("Why accrual");
@@ -60,10 +65,12 @@ describe("the revenue page", () => {
   it("compares cash and accrual for every year, also as a table", async () => {
     const { user } = open("/companies/3/revenue/2025");
     const comparison = await section("Cash and accrual side by side");
-    expect(await within(comparison).findByRole("link", { name: "2024: cash $4,000, accrual $8,000. In force: cash" })).toBeVisible();
+    expect(await within(comparison).findByRole("link", { name: "2024 Cash in force: cash $4,000, accrual $8,000" })).toBeVisible();
     await user.click(within(comparison).getByText("Show as a table"));
     const row = within(comparison).getByRole("row", { name: /2025/ });
     expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["$9,000", "$4,500", "Accrual"]);
+    // It has no links, so without this the keyboard could not scroll it on a narrow screen.
+    expect(within(comparison).getByRole("group", { name: "Revenue by year" })).toHaveAttribute("tabindex", "0");
   });
 
   it("lists what changed in the rules that year, with sources", async () => {
@@ -197,5 +204,6 @@ describe("the revenue page", () => {
   it("says so when an address does not exist", async () => {
     open("/nowhere");
     expect(await screen.findByText("There is nothing at this address.")).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Nothing here" })).toBeVisible();
   });
 });

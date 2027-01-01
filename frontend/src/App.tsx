@@ -55,6 +55,7 @@ function NothingHere() {
   useTitle("Nothing here");
   return (
     <main className="page">
+      <h1>Nothing here</h1>
       <p>There is nothing at this address.</p>
     </main>
   );

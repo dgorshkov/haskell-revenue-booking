@@ -1,3 +1,4 @@
+import { useRef, type RefObject } from "react";
 import { Link } from "react-router";
 import { useCompaniesQuery, useInvoiceQuery, useRulesQuery } from "../api/api";
 import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Jurisdiction, Spread, Terms, Line, LineTax } from "../api/types";
@@ -11,6 +12,7 @@ import { activities, statuses } from "./words";
 export function InvoicePage({ id }: { id: InvoiceId }) {
   const { data: invoice, error, refetch } = useInvoiceQuery(id);
   const company = useCompaniesQuery().data?.find((entry) => entry.id === invoice?.company)?.company;
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <InCurrencyOf company={invoice?.company}>
       <Top title={invoice ? nameOf(invoice) : "Invoice"} company={invoice?.company} pageOf={(next) => `/companies/${next.id}/invoices`} />
@@ -19,8 +21,8 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
           <Trouble error={error} retry={refetch} />
         ) : invoice ? (
           <>
-            <Heading invoice={invoice} />
-            {company && <Actions invoice={invoice} jurisdiction={company.jurisdiction} />}
+            <Heading invoice={invoice} title={heading} />
+            {company && <Actions invoice={invoice} jurisdiction={company.jurisdiction} onSaved={() => heading.current?.focus()} />}
             <WhatWasSold invoice={invoice} />
             {company && <WhereItCounts counts={invoice.counts} company={invoice.company} jurisdiction={company.jurisdiction} />}
             <WhatHappened invoice={invoice} />
@@ -35,12 +37,12 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
 
 const nameOf = ({ summary }: InvoiceDetail) => (summary.number ? `Invoice ${summary.number}` : "Draft invoice");
 
-function Heading({ invoice }: { invoice: InvoiceDetail }) {
+function Heading({ invoice, title }: { invoice: InvoiceDetail; title: RefObject<HTMLHeadingElement | null> }) {
   const { summary, terms, draft } = invoice;
   const { exact } = useMoney();
   return (
     <>
-      <h1>{nameOf(invoice)}</h1>
+      <h1 ref={title} tabIndex={-1}>{nameOf(invoice)}</h1>
       <p className="about">
         {terms.customer.name}, {terms.customer.region} · {statuses[summary.status]}
         {summary.issuedOn && ` · Issued ${date(summary.issuedOn)}`}
