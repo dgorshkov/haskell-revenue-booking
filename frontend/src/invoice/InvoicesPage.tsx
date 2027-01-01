@@ -1,12 +1,16 @@
+import { Anchor, Button, EmptyState, Group, SimpleGrid, Table, Text, TextInput, UnstyledButton } from "@mantine/core";
+import { IconFileInvoice, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { useCompaniesQuery, useInvoicesQuery } from "../api/api";
 import type { CompanyId, InvoiceEntry, Status } from "../api/types";
 import { date, yearOf } from "../format";
 import { useMoney } from "../money";
-import { Top } from "../Top";
-import { Field, Loading, Trouble } from "../ui";
+import { useTitle } from "../title";
+import { Choice, DataTable, Fields, Heading, Loading, NumberCell, Trouble } from "../ui";
 import { GenerateYear } from "./GenerateYear";
+import classes from "./InvoicesPage.module.css";
+import { StatusBadge } from "./StatusBadge";
 import { statuses } from "./words";
 
 const pageSize = 50;
@@ -14,25 +18,19 @@ const pageSize = 50;
 export function InvoicesPage({ id }: { id: CompanyId }) {
   const company = useCompaniesQuery().data?.find((entry) => entry.id === id)?.company;
   const invoices = useInvoicesQuery(id);
+  useTitle("Invoices", company?.name);
   return (
     <>
-      <Top title="Invoices" company={id} pageOf={(next) => `/companies/${next.id}/invoices`} />
-      <main className="page">
-        <div className="title">
-          <h1>Invoices</h1>
-          <Link className="button main" to={`/companies/${id}/invoices/new`}>
-            New invoice
-          </Link>
-        </div>
-        {company && <GenerateYear key={id} id={id} startedIn={company.startedIn} />}
-        {invoices.error ? (
-          <Trouble error={invoices.error} retry={invoices.refetch} />
-        ) : invoices.currentData ? (
-          <InvoiceList invoices={invoices.currentData} />
-        ) : (
-          <Loading />
-        )}
-      </main>
+      <Heading title="Invoices">{company && <GenerateYear key={id} id={id} startedIn={company.startedIn} />}</Heading>
+      {invoices.error ? (
+        <Trouble error={invoices.error} retry={invoices.refetch} />
+      ) : !invoices.currentData ? (
+        <Loading />
+      ) : invoices.currentData.length === 0 ? (
+        <EmptyState icon={<IconFileInvoice />} title="There are no invoices yet." />
+      ) : (
+        <InvoiceList invoices={invoices.currentData} />
+      )}
     </>
   );
 }
@@ -56,53 +54,76 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
   };
 
   const years = [...new Set(invoices.flatMap(({ summary }) => (summary.issuedOn ? [yearOf(summary.issuedOn)] : [])))];
-  const matching = invoices
+  const ofAnyStatus = invoices
     .filter(({ summary }) => !year || summary.issuedOn?.startsWith(year))
-    .filter(({ summary }) => !status || summary.status === status)
-    .filter(({ summary }) => `${summary.customer} ${summary.number ?? "draft"}`.toLowerCase().includes(text.toLowerCase()))
-    .sort(draftsThenNewest);
+    .filter(({ summary }) => `${summary.customer} ${summary.number ?? "draft"}`.toLowerCase().includes(text.toLowerCase()));
+  const matching = ofAnyStatus.filter(({ summary }) => !status || summary.status === status).sort(draftsThenNewest);
 
   return (
-    <section className="section" aria-label="Invoices">
-      <div className="fields">
-        <Field label="Year">
-          <select value={year} onChange={(event) => { filter("year", event.target.value); }}>
-            <option value="">All years</option>
-            {years.sort((a, b) => b - a).map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Status">
-          <select value={status} onChange={(event) => { filter("status", event.target.value); }}>
-            <option value="">Any status</option>
-            {(Object.keys(statuses) as Status[]).map((option) => (
-              <option key={option} value={option}>
-                {statuses[option]}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Customer or number">
-          <SearchBox text={text} change={(next) => { filter("text", next); }} />
-        </Field>
-      </div>
+    <section aria-label="Invoices">
+      <OpenByStatus invoices={ofAnyStatus} chosen={status} choose={(next) => { filter("status", next); }} />
+      <Fields>
+        <Choice
+          label="Year"
+          options={[{ value: "", label: "All years" }, ...years.sort((a, b) => b - a).map(String)]}
+          value={year}
+          change={(next) => { filter("year", next); }}
+        />
+        <Choice
+          label="Status"
+          options={[{ value: "", label: "Any status" }, ...Object.entries(statuses).map(([value, label]) => ({ value, label }))]}
+          value={status}
+          change={(next) => { filter("status", next); }}
+        />
+        <SearchBox text={text} change={(next) => { filter("text", next); }} />
+      </Fields>
       {matching.length === 0 ? (
-        <p>No invoice matches.</p>
+        <EmptyState icon={<IconSearch />} title="No invoice matches." mt="xl">
+          <EmptyState.Actions>
+            <Button variant="default" onClick={() => { setSearch({}, { replace: true }); }}>Clear the filters</Button>
+          </EmptyState.Actions>
+        </EmptyState>
       ) : (
         <>
-          <p className="quiet" role="status">
-            {matching.length === 1 ? "1 invoice" : `${matching.length} invoices`}
-          </p>
+          <Text c="dimmed" size="sm" role="status" mt="lg" mb="xs">{count(matching.length)}</Text>
           <InvoiceTable invoices={matching.slice(0, size)} />
           {matching.length > size && (
-            <button type="button" className="more" onClick={() => { filter("rows", String(size + pageSize)); }}>
-              Show more
-            </button>
+            <Button variant="default" mt="md" onClick={() => { filter("rows", String(size + pageSize)); }}>Show more</Button>
           )}
         </>
       )}
     </section>
+  );
+}
+
+const count = (invoices: number) => (invoices === 1 ? "1 invoice" : `${invoices} invoices`);
+
+const open = ["Overdue", "Unpaid", "PartlyPaid", "NotSent"] as const satisfies Status[];
+
+/** What is still to be done, and a shortcut to the filter for it. */
+function OpenByStatus({ invoices, chosen, choose }: { invoices: InvoiceEntry[]; chosen: string; choose: (status: string) => void }) {
+  const { whole } = useMoney();
+  return (
+    <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md" mb="lg">
+      {open.map((status) => {
+        const these = invoices.filter(({ summary }) => summary.status === status);
+        const left = whole(these.reduce((total, { summary }) => total + summary.outstanding, 0));
+        const isDraft = status === "NotSent";
+        return (
+          <UnstyledButton
+            key={status}
+            className={classes.card}
+            aria-pressed={chosen === status}
+            data-urgent={status === "Overdue" && these.length > 0}
+            onClick={() => { choose(chosen === status ? "" : status); }}
+          >
+            <span>{isDraft ? "Drafts" : statuses[status]}</span>
+            <span className={classes.amount}>{isDraft && these.length > 0 ? `${left} + tax` : left}</span>
+            <span className={classes.count}>{these.length === 0 ? "None" : count(these.length)}</span>
+          </UnstyledButton>
+        );
+      })}
+    </SimpleGrid>
   );
 }
 
@@ -113,7 +134,8 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
 function SearchBox({ text, change }: { text: string; change: (text: string) => void }) {
   const [typed, setTyped] = useState<string>();
   return (
-    <input
+    <TextInput
+      label="Customer or number"
       type="search"
       value={typed ?? text}
       onChange={(event) => {
@@ -127,38 +149,28 @@ function SearchBox({ text, change }: { text: string; change: (text: string) => v
 
 function InvoiceTable({ invoices }: { invoices: InvoiceEntry[] }) {
   const { exact } = useMoney();
+  const { search } = useLocation();
   return (
-    <div className="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Invoice</th>
-            <th scope="col">Customer</th>
-            <th scope="col">Issued</th>
-            <th scope="col">Due</th>
-            <th scope="col" className="number">Total with tax</th>
-            <th scope="col" className="number">Left to settle</th>
-            <th scope="col">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {invoices.map(({ id, summary }) => (
-            <tr key={id}>
-              <td><Link to={`/invoices/${id}`}>{summary.number ?? "Draft"}</Link></td>
-              <td>{summary.customer}</td>
-              <td>{summary.issuedOn ? date(summary.issuedOn) : "–"}</td>
-              <td>{summary.dueOn ? date(summary.dueOn) : "–"}</td>
-              <td className="number">{summary.number === null ? `${exact(summary.net)} + tax` : exact(summary.gross)}</td>
-              <td className="number">{summary.number === null || summary.outstanding === 0 ? "–" : exact(summary.outstanding)}</td>
-              <td>
-                {statuses[summary.status]}
-                {summary.editWaiting && ", change waiting"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable columns={["Invoice", "Customer", "Issued", "Due", { number: "Total with tax" }, { number: "Left to settle" }, "Status"]}>
+      <Table.Tbody>
+        {invoices.map(({ id, summary }) => (
+          <Table.Tr key={id}>
+            <Table.Td><Anchor inherit component={Link} to={`/invoices/${id}`} state={{ list: search }}>{summary.number ?? "Draft"}</Anchor></Table.Td>
+            <Table.Td>{summary.customer}</Table.Td>
+            <Table.Td>{summary.issuedOn ? date(summary.issuedOn) : "–"}</Table.Td>
+            <Table.Td>{summary.dueOn ? date(summary.dueOn) : "–"}</Table.Td>
+            <NumberCell>{summary.number === null ? `${exact(summary.net)} + tax` : exact(summary.gross)}</NumberCell>
+            <NumberCell>{summary.number === null || summary.outstanding === 0 ? "–" : exact(summary.outstanding)}</NumberCell>
+            <Table.Td>
+              <Group gap="xs" wrap="nowrap">
+                <StatusBadge status={summary.status} />
+                {summary.editWaiting && <Text component="span" size="xs" c="dimmed">Change waiting</Text>}
+              </Group>
+            </Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </DataTable>
   );
 }
 

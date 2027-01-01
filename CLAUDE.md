@@ -51,6 +51,8 @@ Everything together: `docker compose up` (port 3000), `nix flake check` (all tes
 
 **The frontend calculates no revenue.** It shows what the API returns, including which buttons an invoice gets (`actions`). All requests are in `src/api/api.ts` (RTK Query), and every mutation invalidates the one tag, `Books`. Filters and the chosen year live in the URL.
 
+**The look** is Mantine with the colours and layout of Mercury's demo. `src/Look.tsx` is the theme, for light and dark, and the only place with colours. `src/Shell.tsx` is the sidebar and the bar around every page, and `src/ui.tsx` has the shared parts (`Section`, `DataTable`, `Form` and its fields). What Mantine's props cannot say goes in a CSS module next to the component. Nothing is loaded from other servers, the font included.
+
 ## Things to know
 
 - Events are stored as JSON and can never be updated, not even by a migration: a trigger refuses it. Every old form has to stay readable, and `Plain` rejects unknown fields, so renaming or removing a field of an event breaks old data, as does adding one that is not `Maybe`. `LineTaxes` in `Invoice.hs` shows how an old form is read. Companies are ordinary rows and can be migrated, as in `db/002-prepayments.sql`.
@@ -62,5 +64,5 @@ Everything together: `docker compose up` (port 3000), `nix flake check` (all tes
 - `NoFieldSelectors` and `OverloadedRecordDot` are on: write `invoice.terms`, not `terms invoice`. JSON instances come from `deriving via Plain` or `Tagged` (`Booking/Json.hs`).
 - A new type in the API also has to be added to the lists in `backend/app/typescript/Main.hs`. A new module goes in `revenue-booking.cabal`, and a new spec in `test/Spec.hs` too.
 - The Nix build of the backend takes only the folders listed in `nix/backend.nix`, and Nix sees only files that git tracks, so `git add` new ones first.
-- Frontend tests go through the whole app with `open(path, answers)` from `src/test/open.tsx`, against a fake `fetch` with the answers in `src/test/examples.ts`. Today is always June 15, 2026 there.
+- Frontend tests go through the whole app with `open(path, answers)` from `src/test/open.tsx`, against a fake `fetch` with the answers in `src/test/examples.ts`. Today is always June 15, 2026 there. `chooseCompany` changes the company.
 - Commits put failing tests first, then the change, and name the issue, like `(#78)`.

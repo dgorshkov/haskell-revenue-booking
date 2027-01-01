@@ -1,0 +1,21 @@
+.sidebar { background: var(--sunken); border-color: var(--hairline); }
+
+/* Out of sight on a phone, it must also be out of reach of the keyboard. */
+@media (max-width: 47.99em) {
+  .sidebar { visibility: hidden; transition-property: transform, visibility; }
+  .sidebar[data-opened="true"] { visibility: visible; }
+}
+
+.company { height: 56px; padding: 0 8px; flex: none; }
+.choice { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 36px; padding: 0 6px; border-radius: 8px; }
+.choice:hover, .choice[aria-expanded="true"] { background: var(--chosen); }
+.faint { color: var(--mantine-color-dimmed); flex: none; }
+.option { align-items: start; }
+.option[aria-current] { background: var(--chosen); }
+
+.label { padding: 6px 8px 8px; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.2px; color: var(--mantine-color-dimmed); }
+.page { --nl-bg: var(--chosen); --nl-hover: var(--chosen); --nl-color: var(--mantine-color-text); padding: 4px 8px; margin-bottom: 6px; border-radius: 8px; color: var(--mantine-color-dimmed); }
+.page:hover { background: var(--chosen); }
+.page[aria-current] { color: var(--mantine-color-text); }
+
+.search { flex: 1; max-width: 24rem; }

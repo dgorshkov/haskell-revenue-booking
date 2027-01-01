@@ -1,0 +1,6 @@
+.page[aria-busy="true"] { opacity: 0.6; transition: opacity 0.2s 0.15s; }
+.hero { font-size: clamp(2.25rem, 6vw, 2.75rem); line-height: 1.2; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 12px; }
+.amount { text-align: right; font-variant-numeric: tabular-nums; }
+.asOf { display: flex; align-items: center; gap: 12px; }
+.asOf label { color: var(--mantine-color-dimmed); font-weight: 400; }
+@media (prefers-reduced-motion: reduce) { .page { transition: none; } }

@@ -1,9 +1,10 @@
+import { Anchor, Button, Table, Text } from "@mantine/core";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { Report } from "../api/types";
 import { date } from "../format";
 import { useMoney } from "../money";
-import { Section } from "../ui";
+import { DataTable, NumberCell, Section } from "../ui";
 
 const atFirst = 10;
 
@@ -17,44 +18,37 @@ export function CrossingInvoices({ report }: { report: Report }) {
   return (
     <Section title="Invoices that cross a year">
       {count === 0 ? (
-        <p className="quiet">Every invoice issued in {report.year} counts in {report.year}, and no others do.</p>
+        <Text c="dimmed">Every invoice issued in {report.year} counts in {report.year}, and no others do.</Text>
       ) : (
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Invoice</th>
-                <th scope="col">Customer</th>
-                <th scope="col">Issued</th>
-                <th scope="col" className="number">Price</th>
-                <th scope="col" className="number">Before {report.year}</th>
-                <th scope="col" className="number">In {report.year}</th>
-                {changed && <th scope="col" className="number">In the adjustment</th>}
-                <th scope="col">Still to come</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(all ? report.crossing : report.crossing.slice(0, atFirst)).map((invoice) => (
-                <tr key={invoice.invoice}>
-                  <td><Link to={`/invoices/${invoice.invoice}`}>{invoice.number}</Link></td>
-                  <td>{invoice.customer}</td>
-                  <td>{date(invoice.issuedOn)}</td>
-                  <td className="number">{whole(invoice.price)}</td>
-                  <td className="number">{orDash(invoice.before)}</td>
-                  <td className="number">{orDash(invoice.here)}</td>
-                  {changed && <td className="number">{orDash(invoice.adjusted)}</td>}
-                  <td>{invoice.awaiting ? `${whole(invoice.remaining)} ${reasonToWait[invoice.awaiting]}` : "–"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columns={[
+            "Invoice",
+            "Customer",
+            "Issued",
+            { number: "Price" },
+            { number: `Before ${report.year}` },
+            { number: `In ${report.year}` },
+            ...(changed ? [{ number: "In the adjustment" }] : []),
+            "Still to come",
+          ]}
+        >
+          <Table.Tbody>
+            {(all ? report.crossing : report.crossing.slice(0, atFirst)).map((invoice) => (
+              <Table.Tr key={invoice.invoice}>
+                <Table.Td><Anchor inherit component={Link} to={`/invoices/${invoice.invoice}`}>{invoice.number}</Anchor></Table.Td>
+                <Table.Td>{invoice.customer}</Table.Td>
+                <Table.Td>{date(invoice.issuedOn)}</Table.Td>
+                <NumberCell>{whole(invoice.price)}</NumberCell>
+                <NumberCell>{orDash(invoice.before)}</NumberCell>
+                <NumberCell>{orDash(invoice.here)}</NumberCell>
+                {changed && <NumberCell>{orDash(invoice.adjusted)}</NumberCell>}
+                <Table.Td>{invoice.awaiting ? `${whole(invoice.remaining)} ${reasonToWait[invoice.awaiting]}` : "–"}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </DataTable>
       )}
-      {count > atFirst && !all && (
-        <button type="button" className="more" onClick={() => { setAll(true); }}>
-          Show all {count}
-        </button>
-      )}
+      {count > atFirst && !all && <Button variant="default" mt="md" onClick={() => { setAll(true); }}>Show all {count}</Button>}
     </Section>
   );
 }

@@ -9,6 +9,15 @@ export const statuses: Record<Status, string> = {
   Cancelled: "Void",
 };
 
+export const statusColors: Record<Status, string> = {
+  NotSent: "gray",
+  Unpaid: "indigo",
+  PartlyPaid: "teal",
+  Overdue: "orange",
+  Settled: "green",
+  Cancelled: "gray",
+};
+
 export const activities: Record<What, string> = {
   DraftSaved: "Draft saved",
   Sent: "Issued",
