@@ -1,5 +1,5 @@
-# Launches the server and its database on an emulator of AWS, uses the app, replaces
-# the server, looks for the same data, and removes everything.
+# Launches the server and its database on an emulator of AWS, uses the app, changes the
+# password, which replaces the server, looks for the same data, and removes everything.
 #
 # `nix run .#emulate`        does all of that
 # `nix run .#emulate keep`   waits before it removes anything, to look around
@@ -17,6 +17,13 @@ remove() {
   docker network ls --quiet --filter label=io.floci.owner=4566 | xargs --no-run-if-empty docker network rm
   rm -rf "$work"
 }
+
+# A second run would use the emulator of the first, and then remove it.
+if [ -n "$(emulator ps --quiet)" ]; then
+  echo "It is running already. Left over from a run that was killed? This removes it:"
+  echo "  docker compose --project-name revenue-booking-emulator down --volumes"
+  exit 1
+fi
 
 # A folder of its own, so that this can never touch the state of a real server.
 work=$(mktemp --directory)
@@ -38,23 +45,26 @@ companies() {
   curl --silent --show-error --fail --retry 60 --retry-delay 2 --retry-all-errors "$(app)/api/companies"
 }
 
-say "Launching, of which the database takes a minute or two"
+say "Launching, but breaking off after the database, which takes a minute or two"
+launch -target=aws_db_instance.database
+
+say "Launching again"
 launch
 companies | grep --only-matching "Quickstep Systems"
 curl --silent --fail "$(app)/companies/3/revenue/2025" | grep "Revenue booking"
 
-if grep --quiet "$(docker exec "floci-aws-ec2-$(tofu output -raw server)" sed 's|.*:\(.*\)@.*|\1|' /run/revenue-booking.env)" terraform.tfstate; then
+if grep --quiet "$(docker exec "floci-aws-ec2-$(tofu output -raw server)" sed -n 's/^PGPASSWORD="\(.*\)"$/\1/p' /run/revenue-booking.env)" terraform.tfstate; then
   echo "The password of the database is in the state file."
   exit 1
 fi
 
-say "Replacing the server, which must not lose anything"
+say "Changing the password, which replaces the server and must not lose anything"
 curl --silent --fail "$(app)/api/companies" --json '{
   "name": "Kept", "about": "", "jurisdiction": "US", "kind": "Corporation",
   "startedIn": 2024, "wants": "CashBasis", "prepayments": "Defer"
 }'
 before=$(tofu output -raw server)
-launch -replace=aws_instance.server
+launch -var password_version=2
 [ "$before" != "$(tofu output -raw server)" ]
 companies | grep --only-matching '"Kept"'
 

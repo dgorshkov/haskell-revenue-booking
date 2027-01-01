@@ -23,6 +23,12 @@ variable "image" {
   type        = string
 }
 
+variable "password_version" {
+  description = "Raise it to give the database a new password."
+  type        = number
+  default     = 1
+}
+
 data "aws_vpc" "default" {
   default = true
 }
@@ -63,16 +69,25 @@ resource "aws_vpc_security_group_ingress_rule" "database" {
   to_port                      = aws_db_instance.database.port
 }
 
-# The database. Its password is made here, handed on, and written to no state file.
+# The database. Its password is made here, and written to no state file. It is stored
+# first, and the database gets the stored one, so that the two cannot differ even when
+# an apply breaks off half way.
 
-ephemeral "aws_secretsmanager_random_password" "database" {
+ephemeral "aws_secretsmanager_random_password" "new" {
   password_length     = 40
   exclude_punctuation = true
 }
 
-locals {
-  # Raise it to get a new password. The server reads it when it starts.
-  password_version = 1
+resource "aws_ssm_parameter" "database_password" {
+  name             = "/revenue-booking/database-password"
+  type             = "SecureString"
+  value_wo         = ephemeral.aws_secretsmanager_random_password.new.random_password
+  value_wo_version = var.password_version
+}
+
+ephemeral "aws_ssm_parameter" "database_password" {
+  arn        = aws_ssm_parameter.database_password.arn
+  depends_on = [aws_ssm_parameter.database_password]
 }
 
 resource "aws_db_instance" "database" {
@@ -84,18 +99,11 @@ resource "aws_db_instance" "database" {
   storage_encrypted      = true
   db_name                = "revenue_booking"
   username               = "booking"
-  password_wo            = ephemeral.aws_secretsmanager_random_password.database.random_password
-  password_wo_version    = local.password_version
+  password_wo            = ephemeral.aws_ssm_parameter.database_password.value
+  password_wo_version    = var.password_version
   vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
   skip_final_snapshot    = true # A demo. Real books deserve a last copy.
-}
-
-resource "aws_ssm_parameter" "database_url" {
-  name             = "/revenue-booking/database-url"
-  type             = "SecureString"
-  value_wo         = "postgres://${aws_db_instance.database.username}:${ephemeral.aws_secretsmanager_random_password.database.random_password}@${aws_db_instance.database.endpoint}/${aws_db_instance.database.db_name}"
-  value_wo_version = local.password_version
 }
 
 # The server may read that one parameter, and nothing else.
@@ -119,7 +127,7 @@ resource "aws_iam_role_policy" "server" {
     Statement = [{
       Effect   = "Allow"
       Action   = "ssm:GetParameter"
-      Resource = aws_ssm_parameter.database_url.arn
+      Resource = aws_ssm_parameter.database_password.arn
     }]
   })
 }
@@ -129,7 +137,8 @@ resource "aws_iam_instance_profile" "server" {
   role        = aws_iam_role.server.name
 }
 
-# A server holds no data, so a change means a new one.
+# A server holds no data, so a change means a new one. That goes for a new password too,
+# because a server reads it only when it starts.
 
 resource "aws_instance" "server" {
   ami                         = var.image
@@ -140,7 +149,9 @@ resource "aws_instance" "server" {
   user_data_replace_on_change = true
   user_data                   = <<-EOT
     AWS_DEFAULT_REGION=${var.region}
-    DATABASE_URL_PARAMETER=${aws_ssm_parameter.database_url.name}
+    DATABASE_URL=postgres://${aws_db_instance.database.username}@${aws_db_instance.database.endpoint}/${aws_db_instance.database.db_name}
+    DATABASE_PASSWORD_PARAMETER=${aws_ssm_parameter.database_password.name}
+    # Version ${var.password_version} of the password
   EOT
 
   metadata_options {
