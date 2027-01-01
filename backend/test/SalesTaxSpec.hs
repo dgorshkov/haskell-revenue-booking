@@ -9,7 +9,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time (Day)
-import Gen
+import Support
 import Test.Hspec
 
 spec :: RuleBook -> Spec
@@ -97,7 +97,7 @@ spec ruleBook = do
   amounts (LineTaxes taxes) = [(t.name, t.amount) | t <- taxes]
 
   taxesUnder rules = salesTaxFor (bookWith rules) us
-  bookWith rules = either (error . show) id $ do
+  bookWith rules = expectRight $ do
     r <- rulesFor ruleBook us 2025
     pure $ validBook [r {salesTax = rules}]
 

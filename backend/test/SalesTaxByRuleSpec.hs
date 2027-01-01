@@ -8,6 +8,7 @@ import Booking.SalesTax (salesTaxFor)
 import Booking.SalesTaxByRule (SalesTaxByRule (..), TaxedLineItem (TaxedLineItem), salesTaxByRule)
 import Data.Time (Day)
 import Gen
+import Support
 import Test.Hspec
 import Test.QuickCheck
 
@@ -41,13 +42,13 @@ spec ruleBook = do
       let found = concat [u.lineItems | year <- [2019 .. 2027], u <- uses year (zip (map InvoiceId [1 ..]) invoices)]
        in length found === length [t | i <- invoices, LineTaxes taxes <- i.taxes, t <- taxes]
  where
-  uses year = salesTaxByRule (either (error . show) id (rulesFor ruleBook us year))
+  uses year = salesTaxByRule (expectRight (rulesFor ruleBook us year))
   lateMaryland = issued (day 2025 6 20) (maryland (day 2025 6 20))
   maryland on = (content on (dollars 1000)) {customer = Customer "Acme" (Region "MD")}
 
-  withSalesTax f year = either (error . show) (\r -> r {salesTax = f r.salesTax}) (rulesFor ruleBook us year)
+  withSalesTax f year = let r = expectRight (rulesFor ruleBook us year) in r {salesTax = f r.salesTax}
 
-  -- Issued under the real rules, unlike the invoices from 'Gen'.
+  -- Issued under the real rules, unlike the invoices from "Support".
   issued = issuedUnder ruleBook
 
   issuedUnder :: RuleBook -> Day -> InvoiceContent -> IssuedInvoice

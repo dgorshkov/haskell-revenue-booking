@@ -16,7 +16,7 @@ import Data.Map.Strict qualified as Map
 import Data.Scientific (Scientific)
 import Data.Text (Text)
 import Data.Time (Day)
-import Gen
+import Support
 import Test.Hspec
 
 spec :: RuleBook -> Spec
@@ -91,15 +91,7 @@ spec ruleBook = do
         }
 
   small prepayments =
-    Company
-      { name = "Small"
-      , about = ""
-      , jurisdiction = canada
-      , kind = Corporation
-      , startedIn = 2025
-      , wants = CashBasis
-      , prepayments
-      }
+    testCompany {jurisdiction = canada, startedIn = 2025, prepayments}
 
   -- 36,000 for three years from 1 July 2025, paid on the first day.
   threeYears =
@@ -112,13 +104,13 @@ spec ruleBook = do
     ]
   plan = (content (day 2025 7 1) (dollars 36000)) {work = Work (day 2025 7 1) (day 2028 6 30)}
 
-  rulesIn = either (error . show) id . rulesFor ruleBook canada
+  rulesIn = expectRight . rulesFor ruleBook canada
 
   -- There are no rules for 2028 yet, so those of 2027 stand in for them.
-  longer = either (error . show) id $ do
+  longer = expectRight $ do
     known <- traverse (rulesFor ruleBook canada) [2019 .. 2027]
     pure $ validBook (known <> [r {year = 2028, salesTax = []} | r <- take 1 (reverse known)])
 
-  reports company = [either (error . show) id (yearlyReport longer company AsTheRulesSay (Map.singleton (InvoiceId 1) threeYears) y) | y <- [2025 .. 2028]]
+  reports company = [expectRight (yearlyReport longer company AsTheRulesSay (Map.singleton (InvoiceId 1) threeYears) y) | y <- [2025 .. 2028]]
   methodsIn company = [r.decision.method | r <- reports company]
   recognizedIn company = [r.totals.recognized | r <- reports company]

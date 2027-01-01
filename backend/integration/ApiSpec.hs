@@ -366,8 +366,8 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       (status, body) <- post world "/companies" (object ["name" .= ("x" :: Text)])
       (status, at ["reason"] body) `shouldBe` (400, "Unreadable")
       company <- newCompany world "CashBasis"
-      (status', body') <- get world ("/companies/" <> shown company <> "/reports/2025?asIfAlways=barter")
-      (status', at ["reason"] body') `shouldBe` (400, "Unreadable")
+      (reportStatus, report) <- get world ("/companies/" <> shown company <> "/reports/2025?asIfAlways=barter")
+      (reportStatus, at ["reason"] report) `shouldBe` (400, "Unreadable")
 
     it "have the same shape when the request does not fit the address" $ \world -> do
       let refusal method headers =
