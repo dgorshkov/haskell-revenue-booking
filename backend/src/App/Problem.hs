@@ -14,6 +14,7 @@ module App.Problem
 
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Decide
 import Booking.Json
 import Booking.Money
 import Booking.Report

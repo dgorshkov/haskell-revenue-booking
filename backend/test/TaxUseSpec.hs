@@ -1,7 +1,7 @@
 module TaxUseSpec (spec) where
 
 import Booking.Invoice hiding (net, tax)
-import Booking.Report (InvoiceId (..))
+import Booking.Invoice.Decide
 import Booking.Money (Money (..))
 import Booking.Rules
 import Booking.SalesTax (salesTaxFor)

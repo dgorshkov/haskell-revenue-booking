@@ -21,6 +21,8 @@ module Gen
   ) where
 
 import Booking.Invoice
+import Booking.Invoice.Decide
+import Booking.Invoice.Event
 import Booking.Money
 import Booking.Recognition (Timing (..))
 import Booking.Rules

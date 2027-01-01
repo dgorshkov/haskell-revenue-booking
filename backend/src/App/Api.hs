@@ -32,6 +32,9 @@ import Booking.Activity qualified as Activity
 import Booking.Books (Policy (..), timingFor)
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Action
+import Booking.Invoice.Decide
+import Booking.Invoice.Event
 import Booking.Json
 import Booking.Money (Money)
 import Booking.Report

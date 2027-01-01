@@ -4,6 +4,7 @@ module CanadaSpec (spec) where
 import Booking.Books
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Event
 import Booking.Money
 import Booking.Recognition
 import Booking.Report

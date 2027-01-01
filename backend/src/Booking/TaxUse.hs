@@ -8,7 +8,6 @@ module Booking.TaxUse
 import Booking.Invoice hiding (net, tax)
 import Booking.Json
 import Booking.Money
-import Booking.Report (InvoiceId)
 import Booking.Rules
 import Data.Aeson (ToJSON)
 import Data.Foldable (toList)

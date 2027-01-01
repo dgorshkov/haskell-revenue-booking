@@ -3,7 +3,7 @@
 -- | Invents a believable year of invoices.
 --
 -- A plan is turned into dated requests, and every request goes through
--- 'Booking.Invoice.decide' like a real one. So a sample cannot contain anything
+-- 'Booking.Invoice.Decide.decide' like a real one. So a sample cannot contain anything
 -- that could not have happened.
 module Booking.Samples
   ( SampleYear (..)
@@ -15,6 +15,8 @@ module Booking.Samples
 
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Decide
+import Booking.Invoice.Event (Recorded (..))
 import Booking.Json
 import Booking.Money
 import Booking.Rules

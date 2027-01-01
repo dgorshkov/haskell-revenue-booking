@@ -3,7 +3,6 @@ module Booking.SalesTax (salesTaxFor, taxCharged) where
 
 import Booking.Invoice
 import Booking.Money
-import Booking.Recognition (priceAfterCredits)
 import Booking.Rules
 import Data.Foldable (toList)
 import Data.Maybe (listToMaybe)
@@ -56,5 +55,4 @@ taxCharged i = zip (i.issuedOn : creditDays) (zipWith minus totals (mempty : tot
  where
   creditDays = Set.toAscList (Set.fromList (map (.on) i.credits))
   totals = tax i : map taxAfterCredits creditDays
-  taxAfterCredits d =
-    (gross i `minus` foldMap (.value) (filter ((<= d) . (.on)) i.credits)) `minus` priceAfterCredits i d
+  taxAfterCredits d = (gross i `minus` creditedBy i d) `minus` priceAfterCredits i d

@@ -15,7 +15,7 @@ module Booking.Books
   ) where
 
 import Booking.Company
-import Booking.Invoice hiding (decide)
+import Booking.Invoice
 import Booking.Json
 import Booking.Money
 import Booking.Recognition
@@ -94,7 +94,7 @@ data Policy
 keepBooks :: (Ord key) => RuleBook -> Company -> Policy -> Map key LiveInvoice -> Year -> Either RuleError [YearBooks key]
 keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty mempty []
  where
-  -- No invoice can be dated before this year: 'Booking.Invoice.decide' sees to that.
+  -- No invoice can be dated before this year: 'Booking.Invoice.Decide.decide' sees to that.
   firstYear = company.startedIn
 
   -- Receipts so far by year, what has been counted per invoice, and the

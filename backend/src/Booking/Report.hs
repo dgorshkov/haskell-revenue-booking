@@ -11,7 +11,6 @@ module Booking.Report
   , Awaiting (..)
   , Switch (..)
   , ReportError (..)
-  , InvoiceId (..)
   , yearlyReport
   , YearInShort (..)
   , yearsInShort
@@ -20,13 +19,14 @@ module Booking.Report
 
 import Booking.Books
 import Booking.Company
-import Booking.Invoice hiding (decide)
+import Booking.Invoice
+import Booking.Invoice.Event (Recorded (..))
 import Booking.Json
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules
 import Booking.SalesTax (taxCharged)
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
 import Data.List (find, inits, sortOn)
 import Data.Map.Strict (Map)
@@ -36,11 +36,6 @@ import Data.Text (Text)
 import Data.Time (Day, UTCTime (utctDay), fromGregorian, toGregorian)
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
-import Web.HttpApiData (FromHttpApiData)
-
-newtype InvoiceId = InvoiceId Int
-  deriving stock (Show)
-  deriving newtype (Eq, Ord, ToJSON, FromJSON, FromHttpApiData)
 
 data Report = Report
   { year :: Year

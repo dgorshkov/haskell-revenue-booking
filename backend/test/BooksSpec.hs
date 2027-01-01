@@ -3,6 +3,7 @@ module BooksSpec (spec) where
 import Booking.Books
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Decide
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules

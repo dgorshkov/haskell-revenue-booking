@@ -1,6 +1,7 @@
 module SalesTaxSpec (spec) where
 
 import Booking.Invoice
+import Booking.Invoice.Decide
 import Booking.Money
 import Booking.Rules
 import Booking.SalesTax

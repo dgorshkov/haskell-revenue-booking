@@ -12,7 +12,6 @@ module Booking.Recognition
   , Cause (..)
   , countedBy
   , bookings
-  , priceAfterCredits
   ) where
 
 import Booking.Invoice
@@ -54,12 +53,6 @@ data Cause = PaymentArrived | PaymentFellDue | WorkDone | DeferralEnded | Credit
   deriving stock (Eq, Ord, Show, Generic)
   deriving (ToJSON) via Plain Cause
 
--- | The price without tax, less credits given up to and including this day.
---
--- A credit is an amount with tax. It is split like the invoice itself.
-priceAfterCredits :: LiveInvoice -> Day -> Money
-priceAfterCredits i d = net i `minus` share (creditedBy i d `ratioOf` gross i) (net i)
-
 -- | How much of the price counts as income by the end of this day.
 countedBy :: Method -> LiveInvoice -> Day -> Money
 countedBy method i d = case method of
@@ -92,7 +85,7 @@ bookings method i = filter ((/= mempty) . (.amount)) (concat (zipWith step (Noth
     Accrual timing
       | earnedShare i d >= accruedShare timing i d -> WorkDone
       | timing.deferral /= NoDeferral -> DeferralEnded
-      | timing.dueCountsAsReceived && d == due i -> PaymentFellDue
+      | timing.dueCountsAsReceived && d == dueDate i -> PaymentFellDue
       | otherwise -> PaymentArrived
 
 -- | The days on which the counted amount can change.
@@ -105,7 +98,7 @@ decisiveDays method i = map (.on) i.payments <> map (.on) i.credits <> accrualDa
       NoDeferral -> dueDays timing
       UntilEndOfNextYear -> [yearEnd (yearOf d + 1) | d <- dueDays timing <> map (.on) i.payments <> map (.on) i.credits]
       UntilEarned -> []
-  dueDays timing = [due i | timing.dueCountsAsReceived]
+  dueDays timing = [dueDate i | timing.dueCountsAsReceived]
 
 -- | Under accrual: the share of the price that counts by the end of this day.
 accruedShare :: Timing -> LiveInvoice -> Day -> Rational
@@ -122,7 +115,7 @@ accruedShare timing i d = case timing.deferral of
 -- money that is due counts as received: the right to it is fixed.
 receivedShare :: Timing -> LiveInvoice -> Day -> Rational
 receivedShare timing i d
-  | timing.dueCountsAsReceived && due i <= d = 1
+  | timing.dueCountsAsReceived && dueDate i <= d = 1
   | otherwise = paidBy i d `ratioOf` (gross i `minus` creditedBy i d)
 
 -- | The share of the work done by the end of this day. Work over a period is
@@ -154,10 +147,3 @@ lastMonthEnd d
 
 yearEnd :: Year -> Day
 yearEnd y = fromGregorian y 12 31
-
-due :: LiveInvoice -> Day
-due i = dueOn i.issuedOn i.terms
-
-paidBy, creditedBy :: LiveInvoice -> Day -> Money
-paidBy i d = mconcat [p.value | p <- i.payments, p.on <= d]
-creditedBy i d = mconcat [c.value | c <- i.credits, c.on <= d]

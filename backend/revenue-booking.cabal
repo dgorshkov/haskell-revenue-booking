@@ -41,6 +41,10 @@ library
     Booking.Books
     Booking.Company
     Booking.Invoice
+    Booking.Invoice.Action
+    Booking.Invoice.Content
+    Booking.Invoice.Decide
+    Booking.Invoice.Event
     Booking.Json
     Booking.Money
     Booking.Recognition
