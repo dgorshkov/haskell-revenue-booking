@@ -18,6 +18,13 @@ remove() {
   rm -rf "$work"
 }
 
+# A second run would use the emulator of the first, and then remove it.
+if [ -n "$(emulator ps --quiet)" ]; then
+  echo "It is running already. Left over from a run that was killed? This removes it:"
+  echo "  docker compose --project-name revenue-booking-emulator down --volumes"
+  exit 1
+fi
+
 # A folder of its own, so that this can never touch the state of a real server.
 work=$(mktemp --directory)
 cp "$FILES/main.tf" "$work"
