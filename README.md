@@ -1,152 +1,179 @@
 # Revenue booking
 
-Which year does an invoice count in? It depends on the accounting method, on the rules of that year, and on what happened to the invoice along the way. This demo stores everything that happens to an invoice, keeps the rules as data, and works out each year's revenue from the two.
+**Which year does an invoice count in?** This demo app answers that for companies in the US and Canada, and shows why.
 
-![The revenue page for 2025, the year in which a company has to switch from cash to accrual](docs/revenue.png)
+Take a three-year plan for $36,000, sold and paid on November 1, 2024. The same invoice gives three different answers:
+
+| Counts in | 2024 | 2025 | 2026 | 2027 |
+|---|--:|--:|--:|--:|
+| Cash method | $36,000.00 | | | |
+| Accrual, US rules | $2,005.48 | $33,994.52 | | |
+| Accrual, Canadian rules | $2,005.48 | $12,000.00 | $12,000.00 | $9,994.52 |
+
+On top of that, the rules change every year, a growing company can be forced from one method to the other, and invoices get corrected, credited and paid late. The app keeps track of all of it, sales tax included.
 
 > This is a demonstration, not tax advice. The companies, customers and invoices are made up.
 
-## Start it
+**Contents:** [Run it](#run-it) · [Things to try](#things-to-try) · [How revenue is decided](#how-revenue-is-decided) · [How it is built](#how-it-is-built) · [Work on the code](#work-on-the-code) · [Left out](#left-out)
+
+## Run it
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose.
 
 ```sh
+git clone https://github.com/dgorshkov/haskell-revenue-booking
+cd haskell-revenue-booking
 docker compose up
 ```
 
-Then open <http://localhost:3000>. The first start compiles the backend and its dependencies, which can take ten minutes or more. The database is filled with four companies and eight years of invoices:
+Then open <http://localhost:3000>. The first start compiles everything, which can take ten minutes or more. Later starts take seconds.
 
-| Company | What it shows |
+| To | Run |
 |---|---|
-| Fernhill Design | A small studio on the cash method: a job done in December and paid in February counts in the second year. |
-| Plainsail Software | Yearly plans paid up front, on accrual: income that is not earned yet waits, but not beyond the next year. |
-| Quickstep Systems | Wants the cash method, but outgrows the limit in 2025. It has to switch, and the difference is spread over four years. |
-| Tamarack Software | A Canadian company with plans of up to three years. It may not use cash at any size, and its income waits until it is earned. |
+| stop it | `docker compose down` |
+| start over with fresh demo data | `docker compose down --volumes`, then `docker compose up` |
+| use a newer version of the code | `docker compose up --build` |
 
-Things to try:
+There are two other ways to run it: [without Docker](#work-on-the-code), to change the code, and [on a server](docs/deploy.md), with NixOS or on AWS.
 
-- On the revenue page of Quickstep Systems, compare 2024 with 2025.
-- Set "As it stood on" to June 30, 2025, to see the report as it was known then.
-- Issue an invoice for work in Washington that starts on September 30, 2025, and another for October 1. Only the second is taxed for IT services.
-- Open an invoice of Tamarack Software for a customer in Quebec (QC): GST and QST are worked out side by side.
-- Generate 2024 for Fernhill Design with sales of $200M. From 2025 on, it may not use cash any more.
+## Things to try
 
-## The rules
+The database starts with four companies, and invoices from 2019 on.
 
-One file per year and country, in [`backend/rules`](backend/rules), from 2019 to 2027. Each rule names its source, and each file says what changed.
+| Company | Method | What it shows |
+|---|---|---|
+| Fernhill Design | Cash | A job done in December and paid in February counts in the second year. |
+| Plainsail Software | Accrual | Yearly plans paid up front: income that is not earned yet waits, but not beyond the next year. |
+| Quickstep Systems | Cash, then accrual | It outgrows the limit for cash in 2025 and has to switch. |
+| Tamarack Software | Accrual, in Canada | Plans of up to three years: income waits until it is earned. |
 
-### United States
+1. **See a company switch.** Open the revenue page of Quickstep Systems and compare 2024 with 2025.
+2. **Go back in time.** Set "As it stood on" to June 30, 2025, to see the report as it was known then.
+3. **Cross a tax date.** Issue an invoice for IT services in Washington that start on September 30, 2025, and another for October 1. Only the second is taxed.
+4. **Outgrow the cash method.** On the invoices page of Fernhill Design, generate 2024 with sales of $200M. From 2025 on, it may not use cash any more.
 
-- **Who may use cash.** A corporation may, while its average receipts over the three years before stay within a limit: $26M in 2019, $33M in 2027.
-- **Accrual.** Income counts when the work is done, the payment falls due or the money arrives, whichever is first.
-- **Prepayments.** Income that is not earned yet may wait until the end of the next year.
-- **Change of method.** What would be counted twice or never is worked out and adjusted: an increase over four years, a decrease at once. If the company goes back to cash before the four years are over, the rest counts at once.
-- **Sales tax.** Cloud software and IT services in California, Maryland, Washington and Chicago. The rate can change in the middle of a year. Depending on the place, the start of the service or the due date decides. In some places and years the rate is 0%.
+<img src="docs/revenue.png" width="640" alt="The revenue page of Quickstep Systems for 2025, the year in which it has to switch from cash to accrual">
 
-### Canada
+## How revenue is decided
 
-- **Who may use cash.** No corporation, whatever its size.
-- **Accrual.** Income counts when the work is done, or when the money arrives before that. Money that is only due does not count.
-- **Prepayments.** Income that is not earned yet may wait until it is, however many years that takes.
-- **Sales tax.** HST in Ontario and Nova Scotia, GST in Quebec, British Columbia, Manitoba and Alberta. Quebec adds its QST, and British Columbia and Manitoba tax cloud software on top. Most rates go by the date of the invoice.
-- **What changed.** Nova Scotia's HST went from 15% to 14% in April 2025. Manitoba started to tax cloud software in January 2026. No other change to these rules turned up, and none is announced for 2027 as of December 2026.
+Each year, the app first decides which method the company uses. The method then decides when each invoice counts.
 
-Three of the sources are weaker than the rest. The tax agency's page on accounting methods is written for the self-employed, and applying it to corporations is a reading of it. Its bulletin on prepayments is from 1988 and archived. The rate of the QST comes from a summary by PwC, not from Revenu Québec.
+```mermaid
+flowchart LR
+    method{"Wants cash,<br/>and may use it<br/>this year?"}
+    cash["<b>Cash</b><br/>Counts when the<br/>money arrives"]
+    accrual{"<b>Accrual</b><br/>Paid before the<br/>work is done?"}
+    done["Counts when the<br/>work is done"]
+    us["Waits for the work,<br/>to the end of<br/>next year at most"]
+    canada["Waits for the work,<br/>however long<br/>it takes"]
 
-### Another year or country
+    method -- yes --> cash
+    method -- no --> accrual
+    accrual -- no --> done
+    accrual -- "yes, in the US" --> us
+    accrual -- "yes, in Canada" --> canada
+```
 
-A new year is a new file. A new country is a new folder, as long as its rules fit the same shape: who may use cash, what counts as received, how long prepayments may wait, how adjustments are spread, and tax rates by place and date.
+- **Who may use cash:** in the US, a corporation whose average receipts over the three years before stay within a limit, $31M in 2025. In Canada, no corporation.
+- **What counts as paid:** in the US, a payment that has fallen due counts as well, even if the money has not arrived. In Canada, only money that has.
 
-### Left out
+When the method changes from one year to the next, some income would be counted twice and some never. The app works out the difference and books it as an adjustment, in the US over up to four years.
 
-- Income tax itself, and US companies with audited financial statements, which follow another rule for prepayments.
-- Local sales tax, registration thresholds, exemptions, and transition rules for contracts signed before a rate changed.
-- In Canada: the other provinces and territories, customers abroad, small suppliers, and Manitoba's condition that the payment was also made before 2026. Unbilled work is valued at its price.
-- Tax shelters, and groups of companies that have to add up their receipts.
-- Logins and permissions. Anyone who can reach the app can use it.
+**The rules are data, not code.** There is one file per country and year, from 2019 to 2027, and each rule names its source: [`backend/rules`](backend/rules). [docs/rules.md](docs/rules.md) describes them in words, with sales tax, weak spots, and how to add a year or a country.
 
 ## How it is built
 
+```mermaid
+flowchart LR
+    browser["<b>frontend/</b><br/>React and Redux<br/>Shows the answers"]
+    subgraph backend["backend/ (Haskell)"]
+        app["<b>src/App</b><br/>HTTP API and storage"]
+        booking["<b>src/Booking</b><br/>Accounting, as<br/>pure functions"]
+    end
+    rules[/"<b>backend/rules</b><br/>One JSON file per<br/>country and year"/]
+    db[("<b>Postgres</b><br/>Events, only ever<br/>added to")]
+
+    browser <-- "REST" --> app
+    app <--> booking
+    app <--> db
+    rules -- "read and checked<br/>at the start" --> app
 ```
-React + Redux  ──REST──▶  Haskell  ──▶  Postgres
-frontend/                 backend/      events, only ever added to
+
+- **Everything that happens to an invoice is stored as an event.** A trigger in Postgres refuses to change or delete one. The state of an invoice and every report are worked out from the events, so they cannot get out of step, and any earlier report can be shown again.
+- **The accounting needs no database and no clock.** Start reading at [`Recognition.hs`](backend/src/Booking/Recognition.hs), which answers one question: how much of this invoice has been counted by the end of a given day? Then [`Books.hs`](backend/src/Booking/Books.hs) picks the method for each year and adjusts for changes.
+- **The backend decides, the frontend shows.** The API sends the answers, the reasons, and even the list of actions that are possible on an invoice. The TypeScript types are generated from the Haskell types.
+- **Two people can work at once.** A change names the version it is based on, and is refused when somebody else was faster. Invoice numbers have no gaps.
+
+An invoice goes through these states:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Draft
+    Draft --> Issued: issue
+    Issued --> Issued: part payment, credit, or corrected version
+    Issued --> Settled: nothing left to pay
+    Settled --> Issued: corrected to a higher price
+    Issued --> Void: only if nothing was paid or credited
 ```
 
-**Events inside, plain REST outside.** Postgres holds a list of events for each invoice, and a trigger refuses to change or delete them. The current state and every report are worked out from that list, so nothing can get out of step. The API does not show any of this: the frontend reads invoices and reports, and posts payments and credits.
+A draft counts nowhere. Issuing gives the invoice its number and fixes its tax, and a corrected version works the tax out again. A void invoice keeps its number and its history, but counts nowhere.
 
-**The rules of accounting are pure functions.** Everything in [`backend/src/Booking`](backend/src/Booking) works without a database or a clock. [`backend/src/App`](backend/src/App) is the thin layer around it. A good place to start reading is [`Recognition.hs`](backend/src/Booking/Recognition.hs), which answers one question: how much of this invoice has been counted by the end of a given day?
+## Work on the code
 
-**The frontend calculates no revenue.** It gets the answers, the reasons, and even the list of actions that are possible on an invoice. Its types are generated from the Haskell types, and CI fails when they differ.
+You need GHC 9.10 and cabal (both from [GHCup](https://www.haskell.org/ghcup/)), Node 22, and Postgres with its client library (`libpq-dev` on Debian).
 
-**Two people can work at once.** A change names the version it is based on, and is refused when somebody else was faster. Invoice numbers have no gaps.
+**1. The backend**, on <http://localhost:8080>. It fills an empty database with the demo companies.
 
-### Tests
+```sh
+createdb revenue_booking
+cd backend
+cabal update
+DATABASE_URL=postgres:///revenue_booking cabal run revenue-booking
+```
 
-Written before the code. Besides examples, some of which come from the regulations, there are properties that are checked on random invoices:
+**2. The frontend**, in a second terminal. Open <http://localhost:5173>. It passes requests on to the backend.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+**3. The checks.** The integration tests create and drop databases of their own.
+
+```sh
+cd backend
+cabal test spec
+TEST_DATABASE_URL=postgres:///postgres cabal test integration
+```
+
+```sh
+cd frontend
+npm run typecheck && npm run lint && npm test
+```
+
+After changing a type in the API, generate the TypeScript types again, or CI fails:
+
+```sh
+cd backend
+cabal run -v0 typescript > ../frontend/src/api/types.ts
+```
+
+| Setting | Of the | Default |
+|---|---|---|
+| `DATABASE_URL` | backend | `postgres://localhost/revenue_booking` |
+| `PORT` | backend | `8080` |
+| `API_URL` | frontend, in development | `http://localhost:8080` |
+
+Besides examples, some of which come from the regulations, the tests check properties on random invoices:
 
 - Once an invoice is settled, its bookings add up to its price, to the cent, under both methods.
 - Whatever changes of method a company goes through, every settled invoice is counted exactly once.
 - What the API offers as possible actions is what it accepts.
 
-## On a server
+## Left out
 
-The server is described with [NixOS](https://nixos.org): nginx, the backend as a user with few rights, and Postgres. From that one description come a module for a NixOS machine and an image for EC2. You need Linux on x86-64, and [Nix](https://nixos.org/download) with flakes turned on.
-
-```sh
-nix run .#emulate keep     # launch it on an emulator of AWS, and have a look around
-nix build .#ami            # the disk image for EC2 (Linux with KVM)
-nix flake check            # all tests, in virtual machines (Linux with KVM)
-```
-
-| | |
-|---|---|
-| [`nix/server.nix`](nix/server.nix) | The NixOS module, `services.revenue-booking` |
-| [`nix/ec2.nix`](nix/ec2.nix) | What is different on EC2: the address of the database comes from user data and its password from Parameter Store, and there is no way to log in |
-| [`deploy/main.tf`](deploy/main.tf) | One instance, its role and security groups, and Postgres in RDS, for OpenTofu |
-
-An instance holds no data, so an update is a new image and a new instance.
-
-What the tests show:
-
-- **The module** is tested in two virtual machines: one is the server, the other uses it over the network. The data is still there after a restart.
-- **The image** is the very file that would be uploaded. It is booted in a virtual machine with a stand-in for the metadata service of EC2, then thrown away and booted afresh with the same database.
-- **The launch** runs the files of OpenTofu against [Floci](https://github.com/floci-io/floci). It gives the instance a role that is checked, a real Postgres and a real network, but it starts a container with the same NixOS configuration, not the image. It records the security groups without enforcing them.
-
-To launch it on AWS, with [credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-configure.html) for an account, and `us-east-1` as its region:
-
-```sh
-nix build .#ami
-nix run github:NixOS/amis#upload-ami -- --ebs-direct --prefix revenue-booking- --image-info result/nix-support/image-info.json
-cd deploy
-tofu init
-tofu apply -var image=ami-…                          # the id that the upload printed
-tofu apply -var image=ami-… -var password_version=2  # later: a new password for the database
-```
-
-This has not been done yet: nothing here has run on AWS itself. The site also needs a certificate for HTTPS before anyone uses it for real.
-
-The emulator gives its containers full rights over Docker's machine, because systemd needs them. Run it only where that is fine.
-
-## Work on it
-
-You need GHC 9.10 and cabal, Node 22, and Postgres with its client library (`libpq-dev` on Debian).
-
-```sh
-createdb revenue_booking
-cd backend
-DATABASE_URL=postgres:///revenue_booking cabal run revenue-booking   # http://localhost:8080
-
-cd frontend
-npm install
-npm run dev                                                          # http://localhost:5173
-```
-
-Tests and checks:
-
-```sh
-cd backend
-cabal test spec
-TEST_DATABASE_URL=postgres:///postgres cabal test integration        # creates and drops its own databases
-cabal run -v0 typescript > ../frontend/src/api/types.ts              # after changing a type in the API
-
-cd frontend
-npm run typecheck && npm run lint && npm test
-```
+- **Logins and permissions.** Anyone who can reach the app can use it.
+- **Closing a year.** Correcting an old invoice changes the report of its year. "As it stood on" still shows the old answer.
+- **Income tax itself**, and much of the detail of sales tax. [docs/rules.md](docs/rules.md#left-out) has the list.
