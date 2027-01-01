@@ -23,13 +23,13 @@ spec ruleBook = do
   describe "totals" $ do
     it "keep sales tax apart from revenue" $
       (reportFor studio 2025 [paidJob]).totals
-        `shouldBe` Totals {recognized = dollars 1000, adjustment = mempty, revenue = dollars 1000, salesTax = dollars 100}
+        `shouldBe` Totals {fromInvoices = dollars 1000, fromAdjustments = mempty, revenue = dollars 1000, salesTax = dollars 100}
 
     it "take the tax on a credit note off again when it is issued" $ do
       let credited = events (day 2025 1 5) (content (day 2025 1 5) (dollars 1000)) [(day 2026 2 1, IssueCreditNote (CreditNote (dollars 220) "late"))]
       (reportFor agency 2025 [credited]).totals.salesTax `shouldBe` dollars 100
       (reportFor agency 2026 [credited]).totals.salesTax `shouldBe` dollars (-20)
-      (reportFor agency 2026 [credited]).totals.recognized `shouldBe` dollars (-200)
+      (reportFor agency 2026 [credited]).totals.fromInvoices `shouldBe` dollars (-200)
 
     it "leave out drafts and voided invoices" $ do
       let draft = recorded [(day 2025 1 5, SaveDraft (content (day 2025 1 5) (dollars 1000)))]
@@ -40,9 +40,9 @@ spec ruleBook = do
       forAll genHistories $ \histories -> forAll (elements [studio, agency]) $ \company ->
         forAll (choose (2020, 2027)) $ \y ->
           let r = reportOf company y histories
-           in r.totals.recognized === foldMap (.amount) r.entries
-                .&&. r.totals.recognized === foldMap (.recognized) r.months
-                .&&. r.totals.adjustment === foldMap (.amount) r.installments
+           in r.totals.fromInvoices === foldMap (.amount) r.entries
+                .&&. r.totals.fromInvoices === foldMap (.fromInvoices) r.months
+                .&&. r.totals.fromAdjustments === foldMap (.amount) r.installments
                 .&&. length r.months === 12
 
   describe "a company with very many invoices" $
@@ -50,9 +50,9 @@ spec ruleBook = do
       let subscription = (content (day 2025 1 1) (dollars 3650)) {work = Work (day 2025 1 1) (day 2025 12 31)}
           r = reportFor agency 2025 (replicate 10000 (events (day 2025 1 1) subscription []))
       -- Takes about a second. It took more than twenty when the time grew with the square.
-      done <- timeout 10_000_000 (r.totals.recognized `shouldBe` dollars 36500000)
+      done <- timeout 10_000_000 (r.totals.fromInvoices `shouldBe` dollars 36500000)
       done `shouldBe` Just ()
-      map (.invoice) (take 3 r.entries) `shouldBe` map InvoiceId [1, 2, 3]
+      map (.invoiceId) (take 3 r.entries) `shouldBe` map InvoiceId [1, 2, 3]
       length r.entries `shouldBe` 120000
 
   describe "invoices that cross a year" $ do
@@ -80,7 +80,7 @@ spec ruleBook = do
 
     it "shows the old method, the adjustment and the invoice behind it" $ do
       fmap (\s -> (s.previousMethod, s.adjustment)) report.methodChange `shouldBe` Just (Cash, dollars 500000)
-      report.totals.adjustment `shouldBe` dollars 125000
+      report.totals.fromAdjustments `shouldBe` dollars 125000
       map (.adjustedThisYear) report.crossYearInvoices `shouldBe` [dollars 500000]
 
   describe "looking back" $ do
@@ -94,7 +94,7 @@ spec ruleBook = do
             ]
 
     it "changes an old year when an old invoice is reissued" $
-      (reportFor agency 2024 [corrected]).totals.recognized `shouldBe` dollars 1500
+      (reportFor agency 2024 [corrected]).totals.fromInvoices `shouldBe` dollars 1500
 
     it "still gives the old answer for a date before the correction" $
       (reportOf agency 2024 <$> asItStood (noon (day 2026 2 1)) 2024 (numbered [corrected]))
@@ -110,7 +110,7 @@ spec ruleBook = do
   describe "a comparison with the other method" $
     it "uses that method in every year" $ do
       let december = events (day 2024 12 20) (content (day 2024 12 15) (dollars 1000)) []
-          compared y = (.totals.recognized) <$> yearlyReport ruleBook studio (AsIfAlways AccrualBasis) (numbered [december]) y
+          compared y = (.totals.fromInvoices) <$> yearlyReport ruleBook studio (AsIfAlways AccrualBasis) (numbered [december]) y
       map compared [2024, 2025] `shouldBe` [Right (dollars 1000), Right mempty]
 
   describe "an overview" $

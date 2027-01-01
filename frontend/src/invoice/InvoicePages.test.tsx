@@ -159,8 +159,8 @@ describe("the list of invoices", () => {
     expect(screen.getByRole("dialog", { name: "Generate a year of invoices" })).toBeVisible();
     await user.selectOptions(screen.getByLabelText("Year to fill"), "2025");
     await user.selectOptions(screen.getByLabelText("Kind of business"), "Subscriptions");
-    await user.clear(screen.getByLabelText("Sales in the year"));
-    await user.type(screen.getByLabelText("Sales in the year"), "500,000");
+    await user.clear(screen.getByLabelText("Net total of the invoices"));
+    await user.type(screen.getByLabelText("Net total of the invoices"), "500,000");
     await user.clear(screen.getByLabelText("Number of invoices"));
     await user.type(screen.getByLabelText("Number of invoices"), "40");
     await user.click(screen.getByRole("button", { name: "Generate" }));
@@ -173,7 +173,7 @@ describe("the list of invoices", () => {
         to: "POST /companies/3/sample-years",
         body: {
           on: "2026-06-15",
-          plan: { year: 2025, business: "Subscriptions", sales: 50_000_000, invoices: 40, seed: expect.any(Number) as number },
+          plan: { year: 2025, business: "Subscriptions", netTotal: 50_000_000, invoices: 40, seed: expect.any(Number) as number },
         },
       },
     ]);
@@ -263,8 +263,8 @@ describe("a new invoice", () => {
 
 describe("an invoice", () => {
   it("that was saved with a place from another country is corrected by saving it again", async () => {
-    const wrong = { ...draft, company: 4 };
-    const { api, user } = open("/invoices/72", { ...inOntario, "/invoices/72": wrong, "PUT /invoices/72/draft": { ...wrong, version: 2 } });
+    const wrong = { ...draft, companyId: 4 };
+    const { api, user } = open("/invoices/72", { ...inOntario, "/invoices/72": wrong, "PUT /invoices/72/content": { ...wrong, version: 2 } });
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     expect(await screen.findByLabelText("Place")).toHaveDisplayValue("Ontario");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
@@ -426,11 +426,11 @@ describe("an invoice", () => {
     await user.type(price, "40000");
     const cheaper = { ...unpaid.content, lines: [{ ...unpaid.content.lines[0], net: 4_000_000 }] };
     const changed = { ...unpaid, version: 3, pendingEdit: cheaper, actions: [...unpaid.actions, "Issue"] };
-    api.answers["PUT /invoices/71/draft"] = changed;
+    api.answers["PUT /invoices/71/content"] = changed;
     api.answers["/invoices/71"] = changed;
     await user.click(screen.getByRole("button", { name: "Save edit" }));
     expect(await screen.findByText(/The customer has not received this edit yet/)).toHaveTextContent("$40,000.00");
-    expect(api.sent).toEqual([{ to: "PUT /invoices/71/draft", body: { version: 2, on: "2026-06-15", content: cheaper } }]);
+    expect(api.sent).toEqual([{ to: "PUT /invoices/71/content", body: { version: 2, on: "2026-06-15", content: cheaper } }]);
     expect(screen.getByRole("button", { name: "Reissue" })).toBeVisible();
   });
 
@@ -460,7 +460,7 @@ describe("an invoice", () => {
 
   it("does not replace what somebody else has changed", async () => {
     const theirs = { ...unpaid, version: 3, pendingEdit: { ...unpaid.content, customer: { name: "Theirs", region: "WA" } } };
-    const { api, user } = open("/invoices/71", { "PUT /invoices/71/draft": refusal(409, "Conflict", "Somebody else has changed this invoice.") });
+    const { api, user } = open("/invoices/71", { "PUT /invoices/71/content": refusal(409, "Conflict", "Somebody else has changed this invoice.") });
     await user.click(await screen.findByRole("button", { name: "Edit" }));
     await user.type(await screen.findByLabelText("Customer"), " mine");
     api.answers["/invoices/71"] = theirs;

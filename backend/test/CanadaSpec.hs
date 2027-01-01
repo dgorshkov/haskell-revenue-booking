@@ -113,4 +113,4 @@ spec ruleBook = do
 
   reports company = [expectRight (yearlyReport longer company AsTheRulesSay (Map.singleton (InvoiceId 1) threeYears) y) | y <- [2025 .. 2028]]
   methodsIn company = [r.decision.method | r <- reports company]
-  recognizedIn company = [r.totals.recognized | r <- reports company]
+  recognizedIn company = [r.totals.fromInvoices | r <- reports company]
