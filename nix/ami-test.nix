@@ -2,6 +2,7 @@
 # virtual machine are the two things it finds on EC2: metadata and a database.
 {
   curl,
+  jq,
   pkgs,
   postgresql_16,
   qemu_kvm,
@@ -16,6 +17,7 @@ runCommand "revenue-booking-ami-test"
   {
     nativeBuildInputs = [
       curl
+      jq
       metadataServer
       postgresql_16
       qemu_kvm
@@ -23,6 +25,9 @@ runCommand "revenue-booking-ami-test"
     requiredSystemFeatures = [ "kvm" ];
   }
   ''
+    # The tool that uploads the image finds it through this description.
+    image=$(jq --raw-output .file ${ami}/nix-support/image-info.json)
+
     initdb --pgdata=database --username=booking --auth=trust > /dev/null
     pg_ctl --pgdata=database --options="-k $PWD" --log=database.log --wait start
     createdb --host=localhost --username=booking revenue_booking
@@ -37,7 +42,7 @@ runCommand "revenue-booking-ami-test"
     # A new instance: an empty disk on top of the image, connected like a disk on EC2.
     # The network is 169.0.0.0/8, because the address of the metadata has to be in it.
     launch() {
-      qemu-img create -q -f qcow2 -F vpc -b ${ami}/*.vhd "$1.qcow2" 10G
+      qemu-img create -q -f qcow2 -F raw -b $image "$1.qcow2" 10G
       qemu-kvm -machine accel=kvm:tcg -cpu max -m 1024 -nographic -pidfile "$1.pid" \
         -drive file="$1.qcow2",if=none,id=disk -device nvme,drive=disk,serial=vol0123456789 \
         -device virtio-net-pci,netdev=network \
