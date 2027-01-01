@@ -1,6 +1,11 @@
 name: CI
 
-on: pull_request
+on:
+  pull_request:
+    # Nothing here builds or tests the docs.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
 
 permissions:
   contents: read
