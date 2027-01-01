@@ -196,6 +196,7 @@ describe("a new invoice", () => {
       {
         to: "POST /companies/3/invoices",
         body: {
+          request: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/) as string,
           on: "2026-06-15",
           terms: {
             customer: { name: "Fable Toys", region: "WA" },

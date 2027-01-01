@@ -14,9 +14,13 @@ export const refusal = (status: number, reason: Reason, message: string) => new 
 /** An answer that does not come. */
 export const nothingYet = new Promise<never>(() => undefined);
 
+/** The connection drops before the answer arrives. */
+export const lost = Symbol("lost");
+
 /**
  * Answers requests from a fixed set, and remembers what was sent and read. Reading is
- * named by its path alone, anything else as "POST /path".
+ * named by its path alone, anything else as "POST /path". An answer can be a
+ * function of what was sent.
  */
 export function fakeApi(answers: Record<string, unknown>) {
   const sent: { to: string; body: unknown }[] = [];
@@ -25,9 +29,12 @@ export function fakeApi(answers: Record<string, unknown>) {
     const url = new URL(input.url);
     const path = url.pathname.replace(/^\/api/, "") + url.search;
     const name = input.method === "GET" ? path : `${input.method} ${path}`;
-    if (input.method !== "GET") sent.push({ to: name, body: await input.json() });
-    else read.push(name);
-    const answer = name in answers ? await answers[name] : refusal(404, "NotFound", `Nothing at ${name}`);
+    const body: unknown = input.method === "GET" ? undefined : await input.json();
+    if (input.method === "GET") read.push(name);
+    else sent.push({ to: name, body });
+    const found = name in answers ? answers[name] : refusal(404, "NotFound", `Nothing at ${name}`);
+    const answer: unknown = await (typeof found === "function" ? (found as (body: unknown) => unknown)(body) : found);
+    if (answer === lost) throw new TypeError("Failed to fetch");
     return answer instanceof Refusal
       ? Response.json(answer.problem, { status: answer.status })
       : Response.json(answer);
