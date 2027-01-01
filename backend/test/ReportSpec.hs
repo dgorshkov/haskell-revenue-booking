@@ -17,7 +17,7 @@ import Test.Hspec
 import Test.QuickCheck
 
 spec :: RuleBook -> Spec
-spec book = do
+spec ruleBook = do
   describe "totals" $ do
     it "keep sales tax apart from revenue" $
       (reportFor studio 2025 [paidJob]).totals
@@ -108,27 +108,27 @@ spec book = do
   describe "a comparison with the other method" $
     it "uses that method in every year" $ do
       let december = events (day 2024 12 20) (terms (day 2024 12 15) (dollars 1000)) []
-          compared y = (.totals.sales) <$> yearlyReport book studio (AsIfAlways AccrualBasis) (numbered [december]) y
+          compared y = (.totals.sales) <$> yearlyReport ruleBook studio (AsIfAlways AccrualBasis) (numbered [december]) y
       map compared [2024, 2025] `shouldBe` [Right (dollars 1000), Right mempty]
 
   describe "an overview" $
     it "has one row for each year, equal to that year's report" $
       forAll genHistories $ \histories ->
-        fmap (map (\y -> (y.year, y.totals))) (yearsInShort book studio AsTheRulesSay histories 2027)
+        fmap (map (\y -> (y.year, y.totals))) (yearOverviews ruleBook studio AsTheRulesSay histories 2027)
           === Right [(y, (reportOf studio y histories).totals) | y <- [2019 .. 2027]]
 
   describe "problems" $ do
     it "are reported for a year without rules" $
-      yearlyReport book studio AsTheRulesSay (numbered [paidJob]) 2031
+      yearlyReport ruleBook studio AsTheRulesSay (numbered [paidJob]) 2031
         `shouldBe` Left (RulesProblem (NoRulesFor us 2028))
     it "are reported for a year before the company existed" $
-      yearlyReport book studio AsTheRulesSay Map.empty 2018 `shouldBe` Left (BeforeTheFirstYear 2019)
+      yearlyReport ruleBook studio AsTheRulesSay Map.empty 2018 `shouldBe` Left (BeforeTheFirstYear 2019)
     it "are reported for an impossible history, with the invoice" $
-      yearlyReport book studio AsTheRulesSay (numbered [[]]) 2025
+      yearlyReport ruleBook studio AsTheRulesSay (numbered [[]]) 2025
         `shouldBe` Left (BrokenHistory (InvoiceId 1) NoEvents)
  where
   reportFor company y = reportOf company y . numbered
-  reportOf company y histories = either (error . show) id (yearlyReport book company AsTheRulesSay histories y)
+  reportOf company y histories = either (error . show) id (yearlyReport ruleBook company AsTheRulesSay histories y)
 
   paidJob = events (day 2025 1 5) (terms (day 2025 1 5) (dollars 1000)) [(day 2025 1 20, RecordPayment (dollars 1100))]
 

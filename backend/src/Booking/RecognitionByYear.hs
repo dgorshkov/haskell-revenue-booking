@@ -1,9 +1,9 @@
 -- | In which years one invoice counts, whichever method the company uses.
-module Booking.Years
+module Booking.RecognitionByYear
   ( ByMethod (..)
   , Spread (..)
   , YearAmount (..)
-  , byMethod
+  , recognitionByMethod
   ) where
 
 import Booking.Calendar
@@ -32,11 +32,11 @@ data YearAmount = YearAmount {year :: Year, amount :: Money}
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain YearAmount
 
-byMethod :: Timing -> IssuedInvoice -> ByMethod
-byMethod timing invoice = ByMethod {cash = spread Cash, accrual = spread (Accrual timing)}
+recognitionByMethod :: Timing -> IssuedInvoice -> ByMethod
+recognitionByMethod timing invoice = ByMethod {cash = forMethod Cash, accrual = forMethod (Accrual timing)}
  where
-  spread method = Spread {years, waiting = price `minus` foldMap (.amount) years}
+  forMethod method = Spread {years, waiting = net `minus` foldMap (.amount) years}
    where
     years = [YearAmount year amount | (year, amount) <- Map.toList totals, amount /= mempty]
-    totals = Map.fromListWith (<>) [(yearOf b.on, b.amount) | b <- bookings method invoice]
-  price = netAfterCreditNotes invoice (maximum (invoice.issuedOn : map (.on) invoice.creditNotes))
+    totals = Map.fromListWith (<>) [(yearOf e.on, e.amount) | e <- revenueEntries method invoice]
+  net = netAfterCreditNotes invoice (maximum (invoice.issuedOn : map (.on) invoice.creditNotes))

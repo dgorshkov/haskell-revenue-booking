@@ -117,9 +117,9 @@ flowchart LR
 Most of the logic is in three functions, all pure:
 
 ```haskell
-decide    :: DecisionContext -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
-replay    :: [RecordedEvent] -> Either ReplayError Invoice
-countedBy :: Method -> IssuedInvoice -> Day -> Money
+decide            :: DecisionContext -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
+replay            :: [RecordedEvent] -> Either ReplayError Invoice
+recognizedThrough :: Method -> IssuedInvoice -> Day -> Money
 ```
 
 Every event records both the day it applies to and when it was entered. That's how "As it stood on" works: it ignores anything entered after that moment. Totals aren't stored anywhere, so they can't drift from the events, and a Postgres trigger blocks updates and deletes on the events table. If two people edit the same invoice, the slower one is told to look again.
@@ -128,11 +128,11 @@ There are downsides. Every report reads all of a company's events, and old event
 
 ### Haskell and React
 
-Everything about accounting is in [`backend/src/Booking`](backend/src/Booking), which never touches the database or the clock. [`backend/src/App`](backend/src/App) adds the HTTP API and storage around it. If you want to read the code, start with [`Recognition.hs`](backend/src/Booking/Recognition.hs), which works out how much of an invoice has been counted by a given day, and then [`Books.hs`](backend/src/Booking/Books.hs), which picks the method each year and handles switches.
+Everything about accounting is in [`backend/src/Booking`](backend/src/Booking), which never touches the database or the clock. [`backend/src/App`](backend/src/App) adds the HTTP API and storage around it. If you want to read the code, start with [`Recognition.hs`](backend/src/Booking/Recognition.hs), which works out how much of an invoice is recognized by the end of a given day, and then [`Books.hs`](backend/src/Booking/Books.hs), which picks the method each year and handles switches.
 
 The tax rules are [JSON files](backend/rules), one per country and year, so a new year usually doesn't need any Haskell.
 
-Besides the usual examples, there are property tests that generate random invoices. One checks that a settled invoice's bookings always add up to its price, to the cent. Another puts a company through random method changes and checks that every settled invoice is still counted exactly once.
+Besides the usual examples, there are property tests that generate random invoices. One checks that the revenue entries of a settled invoice always add up to its net total after credit notes, to the cent. Another puts a company through random method changes and checks that every settled invoice is still counted exactly once.
 
 The frontend's TypeScript types are generated from the Haskell ones, and CI fails if they're out of date.
 

@@ -61,4 +61,4 @@ The backend checks the files at startup and won't start if a file is in the wron
 - US companies with audited financial statements, which have a different prepayment rule.
 - Tax shelters, and groups of companies that have to combine their receipts.
 - Local sales tax, registration thresholds, exemptions, and transition rules for contracts signed before a rate change.
-- In Canada: the other provinces and territories, customers abroad, small suppliers, and Manitoba's condition that payment was also made before 2026. Unbilled work is valued at its price.
+- In Canada: the other provinces and territories, customers abroad, small suppliers, and Manitoba's condition that payment was also made before 2026. Unbilled work is valued at what it will be billed at.

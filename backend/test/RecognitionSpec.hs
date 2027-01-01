@@ -5,12 +5,12 @@ import Booking.Invoice.Decide
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules (Deferral (..))
+import Control.Exception (evaluate)
+import Data.Map.Strict qualified as Map
 import Data.Time (Day, addDays)
 import Data.Time.Calendar (toGregorian)
-import Data.Map.Strict qualified as Map
-import Control.Exception (evaluate)
-import System.Timeout (timeout)
 import Gen
+import System.Timeout (timeout)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -31,27 +31,27 @@ spec = do
         `shouldBe` [(2025, dollars 1000)]
 
     it "splits a part payment between revenue and tax" $
-      bookings Cash (decemberJob [(day 2025 2 10, RecordPayment (dollars 550))])
-        `shouldBe` [Booking (day 2025 2 10) (dollars 500) PaymentArrived]
+      revenueEntries Cash (decemberJob [(day 2025 2 10, RecordPayment (dollars 550))])
+        `shouldBe` [RevenueEntry (day 2025 2 10) (dollars 500) PaymentArrived]
 
     it "counts all of what is left once nothing is owed, also when a credit splits at half a cent" $
       -- 0.05 and 0.01 tax. Half of it is credited: 2.5 cents of the net total, which become 3.
-      bookings Cash (issuedWith (day 2025 1 1) (terms (day 2025 1 1) (Money 5)) [(day 2025 1 5, IssueCreditNote (CreditNote (Money 3) "late")), (day 2025 1 9, RecordPayment (Money 3))])
-        `shouldBe` [Booking (day 2025 1 9) (Money 2) PaymentArrived]
+      revenueEntries Cash (issuedWith (day 2025 1 1) (terms (day 2025 1 1) (Money 5)) [(day 2025 1 5, IssueCreditNote (CreditNote (Money 3) "late")), (day 2025 1 9, RecordPayment (Money 3))])
+        `shouldBe` [RevenueEntry (day 2025 1 9) (Money 2) PaymentArrived]
 
     it "counts nothing while nothing is paid" $
-      bookings Cash (decemberJob []) `shouldBe` []
+      revenueEntries Cash (decemberJob []) `shouldBe` []
 
   describe "accrual method" $ do
     it "counts income when the work is done, paid or not" $ do
-      bookings accrual (decemberJob [(day 2025 2 10, RecordPayment (dollars 1100))])
-        `shouldBe` [Booking (day 2024 12 15) (dollars 1000) WorkDone]
-      bookings accrual (decemberJob [])
-        `shouldBe` [Booking (day 2024 12 15) (dollars 1000) WorkDone]
+      revenueEntries accrual (decemberJob [(day 2025 2 10, RecordPayment (dollars 1100))])
+        `shouldBe` [RevenueEntry (day 2024 12 15) (dollars 1000) WorkDone]
+      revenueEntries accrual (decemberJob [])
+        `shouldBe` [RevenueEntry (day 2024 12 15) (dollars 1000) WorkDone]
 
     it "counts income earlier when payment falls due before the work" $
-      bookings accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 14} [])
-        `shouldBe` [Booking (day 2024 12 15) (dollars 1000) PaymentFellDue]
+      revenueEntries accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 14} [])
+        `shouldBe` [RevenueEntry (day 2024 12 15) (dollars 1000) PaymentFellDue]
 
     it "takes work of a thousand years in its stride" $ do
       -- Not one that can be made today, but an older version may have stored it.
@@ -66,13 +66,13 @@ spec = do
               , payments = []
               , creditNotes = []
               }
-      finished <- timeout 2000000 (evaluate (length (bookings untilEarned i)))
+      finished <- timeout 2000000 (evaluate (length (revenueEntries untilEarned i)))
       finished `shouldBe` Just 12000
 
     it "counts a deposit when it arrives, and the rest when the work is done" $
-      bookings accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 60} [(day 2024 12 5, RecordPayment (dollars 440))])
-        `shouldBe` [ Booking (day 2024 12 5) (dollars 400) PaymentArrived
-                   , Booking (day 2025 1 20) (dollars 600) WorkDone
+      revenueEntries accrual (issuedWith (day 2024 12 1) (terms (day 2025 1 20) (dollars 1000)) {paymentDays = 60} [(day 2024 12 5, RecordPayment (dollars 440))])
+        `shouldBe` [ RevenueEntry (day 2024 12 5) (dollars 400) PaymentArrived
+                   , RevenueEntry (day 2025 1 20) (dollars 600) WorkDone
                    ]
 
     it "does not look at the issue date" $
@@ -80,10 +80,10 @@ spec = do
         `shouldBe` [(2024, dollars 1000)]
 
     it "earns a service period month by month" $
-      bookings accrual (issuedWith (day 2025 1 1) (over (day 2025 1 1) (day 2025 3 31) (dollars 900)) {paymentDays = 120} [])
-        `shouldBe` [ Booking (day 2025 1 31) (dollars 310) WorkDone
-                   , Booking (day 2025 2 28) (dollars 280) WorkDone
-                   , Booking (day 2025 3 31) (dollars 310) WorkDone
+      revenueEntries accrual (issuedWith (day 2025 1 1) (over (day 2025 1 1) (day 2025 3 31) (dollars 900)) {paymentDays = 120} [])
+        `shouldBe` [ RevenueEntry (day 2025 1 31) (dollars 310) WorkDone
+                   , RevenueEntry (day 2025 2 28) (dollars 280) WorkDone
+                   , RevenueEntry (day 2025 3 31) (dollars 310) WorkDone
                    ]
 
   describe "prepayments" $ do
@@ -96,8 +96,8 @@ spec = do
       byYear deferral paidUpFront `shouldBe` [(2021, dollars 1220), (2022, dollars 6080)]
 
     it "book the rest at the end of the next year, with its own reason" $
-      last (bookings deferral paidUpFront)
-        `shouldBe` Booking (day 2022 12 31) (dollars (6080 - 3650) <> dollars 310) DeferralEnded
+      last (revenueEntries deferral paidUpFront)
+        `shouldBe` RevenueEntry (day 2022 12 31) (dollars (6080 - 3650) <> dollars 310) DeferralEnded
 
     it "count in full on receipt when the company does not defer" $
       byYear accrual paidUpFront `shouldBe` [(2021, dollars 7300)]
@@ -111,12 +111,12 @@ spec = do
         `shouldBe` [(2021, dollars 1220), (2022, dollars 6080)]
 
     it "wait for delivery when that is in the next year" $
-      bookings deferral (issuedWith (day 2024 12 1) (terms (day 2025 3 10) (dollars 1000)) {paymentDays = 0} [])
-        `shouldBe` [Booking (day 2025 3 10) (dollars 1000) WorkDone]
+      revenueEntries deferral (issuedWith (day 2024 12 1) (terms (day 2025 3 10) (dollars 1000)) {paymentDays = 0} [])
+        `shouldBe` [RevenueEntry (day 2025 3 10) (dollars 1000) WorkDone]
 
     it "do not wait for delivery beyond the next year" $
-      bookings deferral (issuedWith (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 0} [])
-        `shouldBe` [Booking (day 2025 12 31) (dollars 1000) DeferralEnded]
+      revenueEntries deferral (issuedWith (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 0} [])
+        `shouldBe` [RevenueEntry (day 2025 12 31) (dollars 1000) DeferralEnded]
 
     it "have no effect under the cash method" $
       byYear Cash paidUpFront `shouldBe` [(2021, dollars 7300)]
@@ -125,8 +125,8 @@ spec = do
       forAll genLive $ \i -> forAll (choose (2020, 2035)) $ \y ->
         let end n = day n 12 31
             withoutCredits = i {creditNotes = []}
-            deferred n = countedBy deferral withoutCredits (end n)
-            included n = countedBy accrual withoutCredits (end n)
+            deferred n = recognizedThrough deferral withoutCredits (end n)
+            included n = recognizedThrough accrual withoutCredits (end n)
          in deferred y <= included y .&&. included y <= deferred (y + 1)
 
   describe "prepayments that may wait until they are earned" $ do
@@ -141,20 +141,20 @@ spec = do
       byYear deferral paidUpFront `shouldBe` [(2025, Money 604380), (2026, Money 2995620)]
 
     it "never count because a year has ended" $
-      map (.cause) (bookings untilEarned paidUpFront) `shouldSatisfy` all (== WorkDone)
+      map (.cause) (revenueEntries untilEarned paidUpFront) `shouldSatisfy` all (== WorkDone)
 
   describe "money that is due but not paid" $ do
     let early = issuedWith (day 2024 12 1) (terms (day 2027 3 10) (dollars 1000)) {paymentDays = 14}
         onlyWhenPaid = Accrual . Timing False
 
     it "counts nothing before the work is done, where only money that arrived counts" $ do
-      bookings (onlyWhenPaid NoDeferral) (early []) `shouldBe` [Booking (day 2027 3 10) (dollars 1000) WorkDone]
-      bookings (onlyWhenPaid UntilEndOfNextYear) (early [])
-        `shouldBe` [Booking (day 2027 3 10) (dollars 1000) WorkDone]
+      revenueEntries (onlyWhenPaid NoDeferral) (early []) `shouldBe` [RevenueEntry (day 2027 3 10) (dollars 1000) WorkDone]
+      revenueEntries (onlyWhenPaid UntilEndOfNextYear) (early [])
+        `shouldBe` [RevenueEntry (day 2027 3 10) (dollars 1000) WorkDone]
 
     it "counts when it is paid, for a company that does not defer" $
-      bookings (onlyWhenPaid NoDeferral) (early [(day 2025 2 1, RecordPayment (dollars 550))])
-        `shouldBe` [Booking (day 2025 2 1) (dollars 500) PaymentArrived, Booking (day 2027 3 10) (dollars 500) WorkDone]
+      revenueEntries (onlyWhenPaid NoDeferral) (early [(day 2025 2 1, RecordPayment (dollars 550))])
+        `shouldBe` [RevenueEntry (day 2025 2 1) (dollars 500) PaymentArrived, RevenueEntry (day 2027 3 10) (dollars 500) WorkDone]
 
   describe "credits" $ do
     it "reduce accrual income on the day they are given, not in the past" $
@@ -162,9 +162,9 @@ spec = do
         `shouldBe` [(2024, dollars 1000), (2025, dollars (-200))]
 
     it "book nothing when they only lower a part that was not counted yet" $
-      bookings accrual (issuedWith (day 2025 1 1) (terms (day 2025 6 1) (dollars 1000)) {paymentDays = 200} [(day 2025 2 1, RecordPayment (dollars 550)), (day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late"))])
-        `shouldBe` [ Booking (day 2025 2 1) (dollars 500) PaymentArrived
-                   , Booking (day 2025 6 1) (dollars 300) WorkDone
+      revenueEntries accrual (issuedWith (day 2025 1 1) (terms (day 2025 6 1) (dollars 1000)) {paymentDays = 200} [(day 2025 2 1, RecordPayment (dollars 550)), (day 2025 3 1, IssueCreditNote (CreditNote (dollars 220) "late"))])
+        `shouldBe` [ RevenueEntry (day 2025 2 1) (dollars 500) PaymentArrived
+                   , RevenueEntry (day 2025 6 1) (dollars 300) WorkDone
                    ]
 
     it "never appear in cash income, because that money never came" $
@@ -184,7 +184,7 @@ spec = do
     it "has bookings that agree with the amount counted by any day" $
       forAll genLive $ \i -> forAll genMethod $ \method -> forAll (choose (0, 4000)) $ \n ->
         let d = addDays n (day 2020 1 1)
-         in mconcat [b.amount | b <- bookings method i, b.on <= d] === countedBy method i d
+         in mconcat [b.amount | b <- revenueEntries method i, b.on <= d] === recognizedThrough method i d
 
     it "has bookings that match what happened that day" $
       forAll genLive $ \i -> forAll genMethod $ \method ->
@@ -194,15 +194,15 @@ spec = do
               PaymentFellDue -> b.on == dueOn i.issuedOn i.terms
               WorkDone -> i.terms.work.from <= b.on && b.on <= i.terms.work.to
               DeferralEnded -> let (_, m, d) = toGregorian b.on in (m, d) == (12, 31)
-         in conjoin [counterexample (show b) (happened b) | b <- bookings method i]
+         in conjoin [counterexample (show b) (happened b) | b <- revenueEntries method i]
 
     it "never has an empty booking" $
       forAll genLive $ \i -> forAll genMethod $ \method ->
-        all ((/= mempty) . (.amount)) (bookings method i)
+        all ((/= mempty) . (.amount)) (revenueEntries method i)
  where
   decemberJob = issuedWith (day 2024 12 20) (terms (day 2024 12 15) (dollars 1000))
   farFuture = day 2060 1 1
-  counted method i = mconcat [b.amount | b <- bookings method i]
+  counted method i = mconcat [b.amount | b <- revenueEntries method i]
   genMethod = oneof [pure Cash, Accrual <$> genTiming]
 
 over :: Day -> Day -> Money -> Terms
@@ -214,4 +214,4 @@ settleOn d i
   | otherwise = i {payments = i.payments <> [Dated d (outstanding i)]}
 
 byYear :: Method -> IssuedInvoice -> [(Integer, Money)]
-byYear method i = Map.toList (Map.fromListWith (<>) [(y, b.amount) | b <- bookings method i, let (y, _, _) = toGregorian b.on])
+byYear method i = Map.toList (Map.fromListWith (<>) [(y, b.amount) | b <- revenueEntries method i, let (y, _, _) = toGregorian b.on])

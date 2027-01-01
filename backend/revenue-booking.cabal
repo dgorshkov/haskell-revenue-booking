@@ -55,15 +55,15 @@ library
     Booking.Json
     Booking.Money
     Booking.Recognition
+    Booking.RecognitionByYear
     Booking.Report
     Booking.RuleFiles
     Booking.Rules
     Booking.SalesTax
+    Booking.SalesTaxByRule
     Booking.Samples
     Booking.Summary
-    Booking.TaxUse
-    Booking.Texts
-    Booking.Years
+    Booking.TextLimits
   build-depends:
     , aeson             >=2.2
     , containers
@@ -119,14 +119,14 @@ test-suite spec
     Gen
     InvoiceSpec
     MoneySpec
+    RecognitionByYearSpec
     RecognitionSpec
     ReportSpec
     RulesSpec
+    SalesTaxByRuleSpec
     SalesTaxSpec
     SamplesSpec
     SummarySpec
-    TaxUseSpec
-    YearsSpec
   build-depends:
     , aeson
     , containers

@@ -1,5 +1,5 @@
 -- | What people type: names, descriptions and reasons.
-module Booking.Texts (blank, tooLong, mostCharacters) where
+module Booking.TextLimits (blank, isTooLong, maxTextLength) where
 
 import Data.Text (Text)
 import Data.Text qualified as Text
@@ -8,8 +8,8 @@ import Data.Text qualified as Text
 blank :: Text -> Bool
 blank = Text.null . Text.strip
 
-tooLong :: Text -> Bool
-tooLong text = Text.compareLength text mostCharacters == GT
+isTooLong :: Text -> Bool
+isTooLong text = Text.compareLength text maxTextLength == GT
 
-mostCharacters :: Int
-mostCharacters = 500
+maxTextLength :: Int
+maxTextLength = 500

@@ -22,4 +22,4 @@ loadRuleBook root = do
         rules <- decoded
         first show (checkFileName folder file rules)
         pure rules
-  pure $ sequence (concat sets) >>= first show . ruleBook
+  pure $ sequence (concat sets) >>= first show . makeRuleBook

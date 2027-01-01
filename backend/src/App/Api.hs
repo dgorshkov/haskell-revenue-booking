@@ -25,12 +25,12 @@ import Booking.Invoice hiding (CreditNote)
 import Booking.Invoice.Action
 import Booking.Json
 import Booking.Money (Money)
+import Booking.RecognitionByYear (ByMethod)
 import Booking.Report
 import Booking.Rules
+import Booking.SalesTaxByRule
 import Booking.Samples
 import Booking.Summary
-import Booking.TaxUse
-import Booking.Years (ByMethod)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime)

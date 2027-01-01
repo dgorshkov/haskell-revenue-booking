@@ -8,6 +8,6 @@ import Database.PostgreSQL.Simple (Connection)
 
 data Env = Env
   { pool :: Pool Connection
-  , book :: RuleBook
+  , ruleBook :: RuleBook
   , now :: IO UTCTime
   }

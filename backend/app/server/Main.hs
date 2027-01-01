@@ -24,10 +24,10 @@ main = do
   hSetBuffering stdout LineBuffering
   database <- fromMaybe "postgres://localhost/revenue_booking" <$> lookupEnv "DATABASE_URL"
   port <- maybe 8080 read <$> lookupEnv "PORT"
-  book <- loadRuleBook "rules" >>= either fail pure
+  ruleBook <- loadRuleBook "rules" >>= either fail pure
   pool <- newPool (defaultPoolConfig (connectPostgreSQL (Bytes.pack database)) close 60 10)
   withResource pool (`migrate` "db")
-  let env = Env {pool, book, now = getCurrentTime}
+  let env = Env {pool, ruleBook, now = getCurrentTime}
   addDemo env
   putStrLn ("Listening on http://localhost:" <> show port)
   runSettings (stoppable (setPort port defaultSettings)) (logStdout (application env))

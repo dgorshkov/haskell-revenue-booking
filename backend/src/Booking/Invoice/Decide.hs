@@ -13,7 +13,7 @@ import Booking.Invoice
 import Booking.Invoice.Event qualified as Event
 import Booking.Money
 import Booking.Rules
-import Booking.Texts
+import Booking.TextLimits
 import Control.Monad (when)
 import Data.Bifunctor (first)
 import Data.Foldable (for_)
@@ -183,10 +183,10 @@ checkTerms terms = do
   when (length terms.lines > maxLineItems) $ Left (TooManyLines maxLineItems)
   when (blank terms.customer.name) $ Left CustomerMissing
   when (any (blank . (.description)) terms.lines) $ Left DescriptionMissing
-  when (tooLong terms.customer.name || any (tooLong . (.description)) terms.lines) $
-    Left (TextTooLong mostCharacters)
+  when (isTooLong terms.customer.name || any (isTooLong . (.description)) terms.lines) $
+    Left (TextTooLong maxTextLength)
 
 checkReason :: Text -> Either InvoiceError ()
 checkReason reason = do
   when (blank reason) $ Left ReasonMissing
-  when (tooLong reason) $ Left (TextTooLong mostCharacters)
+  when (isTooLong reason) $ Left (TextTooLong maxTextLength)

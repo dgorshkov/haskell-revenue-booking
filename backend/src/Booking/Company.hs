@@ -9,7 +9,7 @@ module Booking.Company
 
 import Booking.Json
 import Booking.Rules
-import Booking.Texts
+import Booking.TextLimits
 import Control.Monad (void, when)
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Bifunctor (first)
@@ -52,7 +52,7 @@ data CompanyError = NameMissing | CompanyTextTooLong Int | NoRulesToStartWith Ru
   deriving stock (Eq, Show)
 
 checkCompany :: RuleBook -> Company -> Either CompanyError ()
-checkCompany book company = do
+checkCompany ruleBook company = do
   when (blank company.name) $ Left NameMissing
-  when (tooLong company.name || tooLong company.about) $ Left (CompanyTextTooLong mostCharacters)
-  first NoRulesToStartWith (void (rulesFor book company.jurisdiction company.startedIn))
+  when (isTooLong company.name || isTooLong company.about) $ Left (CompanyTextTooLong maxTextLength)
+  first NoRulesToStartWith (void (rulesFor ruleBook company.jurisdiction company.startedIn))

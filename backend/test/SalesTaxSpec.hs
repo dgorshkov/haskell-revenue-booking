@@ -13,7 +13,7 @@ import Gen
 import Test.Hspec
 
 spec :: RuleBook -> Spec
-spec book = do
+spec ruleBook = do
   describe "decided by the day the service starts" $ do
     it "leaves a California subscription untaxed up to the last day of 2026" $ do
       rateFor "CA" "software" (day 2026 12 31) (day 2027 1 5) `shouldBe` Right 0
@@ -40,11 +40,11 @@ spec book = do
 
   describe "the amount" $ do
     it "is worked out line by line, each with its own rate" $
-      fmap (map (totalTax . pure)) (salesTaxFor book us (day 2025 11 1) twoLines)
+      fmap (map (totalTax . pure)) (salesTaxFor ruleBook us (day 2025 11 1) twoLines)
         `shouldBe` Right [Money 6500, Money 65]
 
     it "is zero for a line that is known to be untaxed" $
-      fmap (map (totalTax . pure)) (salesTaxFor book us (day 2025 2 1) (invoiceIn "CA" "software" (day 2025 2 1)))
+      fmap (map (totalTax . pure)) (salesTaxFor ruleBook us (day 2025 2 1) (invoiceIn "CA" "software" (day 2025 2 1)))
         `shouldBe` Right [mempty]
 
   describe "several taxes on one line" $ do
@@ -91,14 +91,14 @@ spec book = do
   -- The rate for a service that starts on one day and is due for payment on another.
   rateFor :: Text -> Text -> Day -> Day -> Either RuleError Scientific
   rateFor region category start due =
-    sum . map (.basisPoints) . concatMap taxesOf <$> salesTaxFor book us due (invoiceIn region category start) {paymentDays = 0}
+    sum . map (.basisPoints) . concatMap taxesOf <$> salesTaxFor ruleBook us due (invoiceIn region category start) {paymentDays = 0}
 
   taxesOf (LineTaxes taxes) = taxes
   amounts (LineTaxes taxes) = [(t.name, t.amount) | t <- taxes]
 
   taxesUnder rules = salesTaxFor (bookWith rules) us
   bookWith rules = either (error . show) id $ do
-    r <- rulesFor book us 2025
+    r <- rulesFor ruleBook us 2025
     pure $ validBook [r {salesTax = rules}]
 
   invoiceIn region category start =

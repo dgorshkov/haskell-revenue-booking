@@ -29,7 +29,7 @@ module Booking.Rules
   , RuleBook
   , RuleError (..)
   , RuleFileError (..)
-  , ruleBook
+  , makeRuleBook
   , checkFileName
   , rulesFor
   , yearsCovered
@@ -225,17 +225,17 @@ data RuleFileError
   deriving stock (Eq, Show)
 
 -- | Check a list of rule sets and make them searchable.
-ruleBook :: [RuleSet] -> Either RuleFileError RuleBook
-ruleBook sets = do
-  traverse_ checkRates sets
-  traverse_ checkNames sets
-  RuleBook <$> foldM add Map.empty sets
+makeRuleBook :: [RuleSet] -> Either RuleFileError RuleBook
+makeRuleBook ruleSets = do
+  traverse_ checkRates ruleSets
+  traverse_ checkNames ruleSets
+  RuleBook <$> foldM add Map.empty ruleSets
  where
-  add found r
-    | Map.member key found = Left (TwoRuleSetsFor r.jurisdiction r.year)
-    | otherwise = Right (Map.insert key r found)
+  add found rules
+    | Map.member key found = Left (TwoRuleSetsFor rules.jurisdiction rules.year)
+    | otherwise = Right (Map.insert key rules found)
    where
-    key = (r.jurisdiction, r.year)
+    key = (rules.jurisdiction, rules.year)
 
 -- | Every sales tax rule has to say something about every day of its year,
 -- and never two things about the same day.
@@ -270,8 +270,8 @@ checkFileName folder file rules
 -- | The rules of exactly this year. There is no falling back to another year:
 -- a report built on last year's rules would look right and be wrong.
 rulesFor :: RuleBook -> Jurisdiction -> Year -> Either RuleError RuleSet
-rulesFor (RuleBook sets) place year =
-  maybe (Left (NoRulesFor place year)) Right (Map.lookup (place, year) sets)
+rulesFor (RuleBook ruleSets) jurisdiction year =
+  maybe (Left (NoRulesFor jurisdiction year)) Right (Map.lookup (jurisdiction, year) ruleSets)
 
 yearsCovered :: RuleBook -> Jurisdiction -> [Year]
-yearsCovered (RuleBook sets) place = [year | (j, year) <- Map.keys sets, j == place]
+yearsCovered (RuleBook ruleSets) jurisdiction = [year | (j, year) <- Map.keys ruleSets, j == jurisdiction]
