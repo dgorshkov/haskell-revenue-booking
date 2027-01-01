@@ -83,14 +83,14 @@ decide context on command current = do
       checkContent on content
       case current of
         Nothing -> Right (Event.Drafted content)
-        Just (Draft saved)
-          | saved == Dated on content -> Left NothingChanged
+        Just (Draft draft)
+          | draft == Dated on content -> Left NothingChanged
           | otherwise -> Right (Event.Saved content)
         Just _ -> Left NotADraft
     Issue -> case current of
       Nothing -> Left NoInvoiceYet
-      Just (Draft (Dated saved content)) -> do
-        notBeforeSaved saved
+      Just (Draft (Dated savedOn content)) -> do
+        notBeforeSaved savedOn
         checkContent on content
         taxes <- taxFor on content
         Right (Event.Issued Event.IssueDetails {number = context.nextNumber, content, taxes})
@@ -108,13 +108,13 @@ decide context on command current = do
         _ -> Right (Event.Edited content)
     DiscardEdit -> do
       invoice <- requireIssued
-      Dated saved _ <- maybe (Left NothingToDiscard) Right invoice.pendingEdit
-      notBeforeSaved saved
+      Dated savedOn _ <- maybe (Left NothingToDiscard) Right invoice.pendingEdit
+      notBeforeSaved savedOn
       Right Event.EditDiscarded
     Reissue -> do
       invoice <- requireIssued
-      Dated saved content <- maybe (Left NothingToReissue) Right invoice.pendingEdit
-      notBeforeSaved saved
+      Dated savedOn content <- maybe (Left NothingToReissue) Right invoice.pendingEdit
+      notBeforeSaved savedOn
       checkContent invoice.issuedOn content
       taxes <- taxFor invoice.issuedOn content
       when (lineItemsTotal content <> totalTax taxes < paidOrCredited invoice) $
@@ -137,14 +137,14 @@ decide context on command current = do
       when (paidOrCredited invoice /= mempty) $ Left AlreadyPaidOrCredited
       Right (Event.Voided reason)
  where
-  taxFor issued content = first RulesMissing (context.salesTaxOn issued content)
+  taxFor issuedOn content = first RulesMissing (context.salesTaxOn issuedOn content)
 
-  checkContent issued content = do
+  checkContent issuedOn content = do
     checkInvoiceContent content
     notTooEarly (workStarts content)
-    when (max content.work.to (dueOn issued content) > latest) $ Left (TooFarAhead latest)
+    when (max content.work.to (dueOn issuedOn content) > latest) $ Left (TooFarAhead latest)
 
-  notBeforeSaved saved = when (on < saved) $ Left (BeforeItWasSaved saved)
+  notBeforeSaved savedOn = when (on < savedOn) $ Left (BeforeItWasSaved savedOn)
 
   notBeforeLastIssue invoice =
     when (on < invoice.lastIssuedOn) $ Left (BeforeLastIssue invoice.lastIssuedOn)

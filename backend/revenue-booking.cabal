@@ -63,6 +63,7 @@ library
     Booking.SalesTax
     Booking.SalesTaxByRule
     Booking.Samples
+    Booking.Samples.Invent
     Booking.Summary
     Booking.TextLimits
   build-depends:

@@ -83,9 +83,9 @@ invoiceProblem = \case
       "The new total is below the " <> amount soFar <> " that is already paid or credited."
     AlreadyPaidOrCredited -> "An invoice with payments or credit notes cannot be voided. Issue a credit note instead."
     InTheFuture on -> date on <> " is in the future."
-    BeforeIssueDate issued -> "The invoice was issued on " <> date issued <> ". The date cannot be earlier."
-    BeforeItWasSaved saved -> "This version was saved on " <> date saved <> ". The date cannot be earlier."
-    BeforeLastIssue issued -> "The latest version was issued on " <> date issued <> ". The date cannot be earlier."
+    BeforeIssueDate issuedOn -> "The invoice was issued on " <> date issuedOn <> ". The date cannot be earlier."
+    BeforeItWasSaved savedOn -> "This version was saved on " <> date savedOn <> ". The date cannot be earlier."
+    BeforeLastIssue lastIssuedOn -> "The latest version was issued on " <> date lastIssuedOn <> ". The date cannot be earlier."
     BeforeTheBooksOpened year -> "The company's books start in " <> shown year <> ". Dates cannot be earlier."
     WorkEndsBeforeItStarts -> "The work cannot end before it starts."
     PaymentDaysNegative -> "The number of days to pay cannot be negative."
@@ -121,8 +121,8 @@ reportProblem = \case
   BrokenHistory invoice e -> historyProblem invoice e
 
 historyProblem :: InvoiceId -> ReplayError -> Problem
-historyProblem (InvoiceId i) e =
-  problem Broken ("The stored history of invoice " <> shown i <> " cannot be read: " <> shown e <> ".")
+historyProblem (InvoiceId invoiceId) e =
+  problem Broken ("The stored history of invoice " <> shown invoiceId <> " cannot be read: " <> shown e <> ".")
 
 ruleProblem :: RuleError -> Problem
 ruleProblem = \case

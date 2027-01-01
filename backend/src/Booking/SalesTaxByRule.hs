@@ -48,18 +48,18 @@ salesTaxByRule rules invoices = map forRule rules.salesTax
     lineItems = [taxed | (region, category, name, taxed) <- decidedThisYear, region == rule.region, category == rule.category, name == rule.name]
 
   decidedThisYear =
-    [ (i.content.customer.region, lineItem.category, tax.name, taxedLineItem key i lineItem tax)
-    | (key, i) <- invoices
-    , (lineItem, LineTaxes taxes) <- zip (toList i.content.lines) i.taxes
+    [ (invoice.content.customer.region, lineItem.category, tax.name, taxedLineItem invoiceId invoice lineItem tax)
+    | (invoiceId, invoice) <- invoices
+    , (lineItem, LineTaxes taxes) <- zip (toList invoice.content.lines) invoice.taxes
     , tax <- taxes
     , yearOf tax.decidedOn == rules.year
     ]
 
-  taxedLineItem invoice i lineItem tax =
+  taxedLineItem invoiceId invoice lineItem tax =
     TaxedLineItem
-      { invoice
-      , number = i.number
-      , customer = i.content.customer.name
+      { invoice = invoiceId
+      , number = invoice.number
+      , customer = invoice.content.customer.name
       , decidedOn = tax.decidedOn
       , net = lineItem.net
       , basisPoints = tax.basisPoints

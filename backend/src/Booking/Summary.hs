@@ -51,10 +51,10 @@ summarize today = \case
       , outstanding = lineItemsTotal content
       , hasPendingEdit = False
       }
-  Invoice.Issued invoice -> issued (statusOf invoice) (Invoice.outstanding invoice) invoice
-  Invoice.Void invoice -> issued Void mempty invoice
+  Invoice.Issued invoice -> row (statusOf invoice) (Invoice.outstanding invoice) invoice
+  Invoice.Void invoice -> row Void mempty invoice
  where
-  issued status outstanding invoice =
+  row status outstanding invoice =
     Summary
       { status
       , number = Just invoice.number

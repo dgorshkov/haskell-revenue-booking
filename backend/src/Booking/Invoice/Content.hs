@@ -65,7 +65,7 @@ lineItemsTotal :: InvoiceContent -> Money
 lineItemsTotal content = foldMap (.net) content.lines
 
 dueOn :: Day -> InvoiceContent -> Day
-dueOn issued content = addDays (fromIntegral content.paymentDays) issued
+dueOn issuedOn content = addDays (fromIntegral content.paymentDays) issuedOn
 
 newtype InvoiceNumber = InvoiceNumber Text
   deriving stock (Show)

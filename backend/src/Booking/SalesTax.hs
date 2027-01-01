@@ -52,8 +52,8 @@ salesTaxFor ruleBook jurisdiction issuedOn content = traverse taxesOnLineItem (t
 -- | The tax charged on an invoice by day: all of it when the invoice is issued,
 -- less the tax in each credit note on its day.
 salesTaxCharged :: IssuedInvoice -> [(Day, Money)]
-salesTaxCharged i = zip (i.issuedOn : creditDays) (zipWith minus totals (mempty : totals))
+salesTaxCharged invoice = zip (invoice.issuedOn : creditNoteDays) (zipWith minus totals (mempty : totals))
  where
-  creditDays = Set.toAscList (Set.fromList (map (.on) i.creditNotes))
-  totals = salesTaxTotal i : map taxAfterCredits creditDays
-  taxAfterCredits d = (grossTotal i `minus` creditedThrough i d) `minus` netAfterCreditNotes i d
+  creditNoteDays = Set.toAscList (Set.fromList (map (.on) invoice.creditNotes))
+  totals = salesTaxTotal invoice : map taxAfterCreditNotes creditNoteDays
+  taxAfterCreditNotes day = (grossTotal invoice `minus` creditedThrough invoice day) `minus` netAfterCreditNotes invoice day

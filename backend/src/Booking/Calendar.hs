@@ -31,6 +31,6 @@ monthEnd (YearMonthDay y m _) = periodLastDay (YearMonth y m)
 
 -- | The latest month end up to and including this day.
 lastMonthEnd :: Day -> Day
-lastMonthEnd d
-  | d == monthEnd d = d
-  | otherwise = addDays (-1) (monthStart d)
+lastMonthEnd day
+  | day == monthEnd day = day
+  | otherwise = addDays (-1) (monthStart day)
