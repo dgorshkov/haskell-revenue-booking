@@ -65,6 +65,7 @@ library
     , servant-server
     , transformers
     , text
+    , uuid-types
     , wai
     , wai-extra
 
@@ -91,6 +92,7 @@ executable typescript
     , aeson-typescript
     , revenue-booking
     , scientific
+    , uuid-types
 
 test-suite spec
   import:         shared

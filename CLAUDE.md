@@ -45,6 +45,8 @@ Everything together: `docker compose up` (port 3000), `nix flake check` (all tes
 
 **A change to an invoice** goes through `change` in `App/Api.hs`: lock the company's row, replay the history, compare the version (the number of events) with the one the client sent, then `decide` (`Booking/Invoice.hs`) turns the command into one event or an `InvoiceError`. Sample data goes through `decide` too.
 
+A new invoice has no version yet, so `createInvoice` has the client name its request with a UUID instead. The same request again gets the invoice from the first time. With other contents it is a conflict, and the form (`useNewInvoice.ts`) repeats the first request before it saves what was changed.
+
 **A report** is worked out from all events of a company each time. `Recognition.hs` says how much of one invoice has been counted by the end of a day (`countedBy`). `Books.hs` goes through the years from the company's first, because the method of each year depends on the receipts of earlier ones, and a switch leaves an adjustment that is spread over later years. `Report.hs` puts that into the form the API returns. No total is stored.
 
 **Rules are data**: `backend/rules/<jurisdiction>/<year>.json`, checked at startup. A year without a file is an error and never falls back to another year. Haskell code never asks which country it is; a difference between countries is a field in `Booking/Rules.hs`. Sales tax is the exception to "worked out each time": it is fixed in the event when the invoice is issued.

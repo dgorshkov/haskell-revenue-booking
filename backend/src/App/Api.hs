@@ -56,6 +56,7 @@ import Data.Text qualified as Text
 import Data.Time (Day, UTCTime (utctDay), addUTCTime)
 import Data.Time.Calendar (Year)
 import Data.Traversable (for)
+import Data.UUID.Types (UUID)
 import Database.PostgreSQL.Simple (Connection, withTransaction)
 import GHC.Generics (Generic)
 import Servant hiding (Summary)
@@ -126,7 +127,9 @@ data CompanyEntry = CompanyEntry
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain CompanyEntry
 
-data NewInvoice = NewInvoice {on :: Day, terms :: Terms}
+-- | The client makes up the name of the request. When no answer arrives, it can send
+-- the same request again without adding a second invoice.
+data NewInvoice = NewInvoice {request :: UUID, on :: Day, terms :: Terms}
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain NewInvoice
 
@@ -253,10 +256,17 @@ server env =
     , createInvoice = \key new -> do
         invoice <- inTransaction env $ \db -> do
           company <- lift (lockCompany db key) *> found "company" (findCompany db key)
-          event <- decideOn env db key company new.on (SaveDraft new.terms) Nothing
-          invoice <- lift (addInvoice db key)
-          lift (append db invoice 1 event)
-          pure invoice
+          lift (findRequested db key new.request) >>= \case
+            Just invoice -> do
+              (_, history) <- found "invoice" (findHistory db invoice)
+              when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Drafted new.terms)]) $
+                stop (problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
+              pure invoice
+            Nothing -> do
+              event <- decideOn env db key company new.on (SaveDraft new.terms) Nothing
+              invoice <- lift (addInvoice db key new.request)
+              lift (append db invoice 1 event)
+              pure invoice
         showInvoice env invoice
     , addSampleYear = \key new -> do
         now <- liftIO env.now
