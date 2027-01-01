@@ -15,8 +15,13 @@
         frontend = pkgs.callPackage ./nix/frontend.nix { };
       };
 
+      nixosModules.default = import ./nix/server.nix {
+        inherit (self.packages.${system}) backend frontend;
+      };
+
       checks.${system} = {
         inherit (self.packages.${system}) backend frontend;
+        server = pkgs.callPackage ./nix/server-test.nix { server = self.nixosModules.default; };
       };
 
       formatter.${system} = pkgs.nixfmt;
