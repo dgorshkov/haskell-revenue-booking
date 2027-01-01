@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useCompaniesQuery, useInvoicesQuery } from "../api/api";
 import type { CompanyId, InvoiceEntry, Status } from "../api/types";
@@ -83,7 +84,7 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
           </select>
         </Field>
         <Field label="Customer or number">
-          <input type="search" value={text} onChange={(event) => { filter("text", event.target.value); }} />
+          <SearchBox text={text} change={(next) => { filter("text", next); }} />
         </Field>
       </div>
       {matching.length === 0 ? (
@@ -102,6 +103,25 @@ function InvoiceList({ invoices }: { invoices: InvoiceEntry[] }) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * The address follows a moment later than the keys. So while somebody types, the box shows what
+ * was typed, and only after that what the address says.
+ */
+function SearchBox({ text, change }: { text: string; change: (text: string) => void }) {
+  const [typed, setTyped] = useState<string>();
+  return (
+    <input
+      type="search"
+      value={typed ?? text}
+      onChange={(event) => {
+        setTyped(event.target.value);
+        change(event.target.value);
+      }}
+      onBlur={() => { setTyped(undefined); }}
+    />
   );
 }
 
