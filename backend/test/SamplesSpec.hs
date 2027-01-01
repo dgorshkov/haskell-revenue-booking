@@ -48,7 +48,18 @@ spec book = do
       invent (planFor 2027 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
       invent (planFor 2018 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
       map (\n -> invent plan {invoices = n}) [0, 501] `shouldBe` replicate 2 (Left (TooManyOrFew 500))
-      invent (planFor 2024 mempty) `shouldBe` Left SalesNotPositive
+
+    it "refuses sales that are too low for so many invoices" $ do
+      map (invent . planFor 2024 . Money) [-100, 0, 14999] `shouldBe` replicate 3 (Left (SalesTooLow (dollars 5)))
+      fmap length (invent (planFor 2024 (dollars 150))) `shouldBe` Right 30
+
+    it "never adds up to more than the sales that were asked for, even when they are low" $
+      forAll genPlan $ \p -> forAll (choose (500, 2000)) $ \each ->
+        let sales = Money (each * toInteger p.invoices)
+            priced = either (error . show) (foldMap firstPrice) (invent p {sales})
+         in counterexample (show (priced, sales)) $
+              -- Each price is rounded to a cent.
+              priced <= sales <> Money (toInteger p.invoices)
 
   describe "the demo companies" $ do
     it "show every kind of event, and customers who pay late, in part or not at all" $ do

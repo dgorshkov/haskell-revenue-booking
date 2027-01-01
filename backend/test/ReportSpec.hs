@@ -10,6 +10,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Time (Day)
 import Gen
+import System.Timeout (timeout)
 import Test.Hspec
 import Test.QuickCheck
 
@@ -39,6 +40,16 @@ spec book = do
                 .&&. r.totals.sales === foldMap (.sales) r.months
                 .&&. r.totals.adjustment === foldMap (.amount) r.instalments
                 .&&. length r.months === 12
+
+  describe "a company with very many invoices" $
+    it "gets its report quickly, with the bookings in order" $ do
+      let subscription = (terms (day 2025 1 1) (dollars 3650)) {work = Work (day 2025 1 1) (day 2025 12 31)}
+          r = reportFor agency 2025 (replicate 10000 (events (day 2025 1 1) subscription []))
+      -- Takes about a second. It took more than twenty when the time grew with the square.
+      done <- timeout 10_000_000 (r.totals.sales `shouldBe` dollars 36500000)
+      done `shouldBe` Just ()
+      map (.invoice) (take 3 r.lines) `shouldBe` map InvoiceId [1, 2, 3]
+      length r.lines `shouldBe` 120000
 
   describe "invoices that cross a year" $ do
     -- Issued in December 2024, paid in February 2025.

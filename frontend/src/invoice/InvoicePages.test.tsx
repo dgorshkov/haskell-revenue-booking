@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { InvoiceDetail } from "../api/types";
 import { canadianRules2025, draft, invoice70, rules2025, unpaid } from "../test/examples";
@@ -42,6 +42,28 @@ describe("the list of invoices", () => {
     expect(listed()).toEqual(["2024-0001", "2023-0001"]);
     await user.type(screen.getByLabelText("Customer or number"), "x");
     expect(screen.getByText("No invoice matches.")).toBeVisible();
+  });
+
+  it("keeps every letter of a search that is typed faster than the page can follow", async () => {
+    open("/companies/3/invoices");
+    const box = await screen.findByLabelText("Customer or number");
+    act(() => {
+      fireEvent.change(box, { target: { value: "f" } });
+      expect(box).toHaveValue("f");
+      fireEvent.change(box, { target: { value: "fa" } });
+      expect(box).toHaveValue("fa");
+    });
+    expect(box).toHaveValue("fa");
+    expect(address()).toBe("/companies/3/invoices?text=fa");
+  });
+
+  it("empties the search when a link leads to the whole list", async () => {
+    const { user } = open("/companies/3/invoices?text=fable");
+    expect(await screen.findByLabelText("Customer or number")).toHaveValue("fable");
+    await user.type(screen.getByLabelText("Customer or number"), "x");
+    await user.click(screen.getByRole("link", { name: "Invoices" }));
+    expect(screen.getByLabelText("Customer or number")).toHaveValue("");
+    expect(listed()).toHaveLength(5);
   });
 
   it("keeps the rows that were opened when coming back from an invoice", async () => {
@@ -124,6 +146,13 @@ describe("a new invoice", () => {
         },
       },
     ]);
+  });
+
+  it("keeps the keyboard in the form when a line is removed", async () => {
+    const { user } = open("/companies/3/invoices/new");
+    await user.click(await screen.findByRole("button", { name: "Add a line" }));
+    await user.click(screen.getByRole("button", { name: "Remove line 2" }));
+    expect(screen.getByRole("button", { name: "Add a line" })).toHaveFocus();
   });
 
   it("saves the place on the screen after a switch to a company in another country", async () => {
@@ -235,6 +264,18 @@ describe("an invoice", () => {
     await expect.poll(() => api.sent).toEqual([
       { to: "POST /invoices/71/payments", body: { version: 2, on: "2026-06-15", amount: 10_000 } },
     ]);
+  });
+
+  it("keeps the place of the keyboard when a form closes", async () => {
+    const { user } = open("/invoices/71", { "POST /invoices/71/payments": unpaid });
+    await user.click(await screen.findByRole("button", { name: "Record a payment" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Record a payment" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Record a payment" }));
+    await user.click(screen.getByRole("button", { name: "Save payment" }));
+    await expect.poll(() => screen.queryByRole("form")).toBeNull();
+    // The button may be gone once the invoice is paid, but the heading stays.
+    expect(screen.getByRole("heading", { name: "Invoice 2025-0009" })).toHaveFocus();
   });
 
   it("can be credited or voided, with a reason", async () => {

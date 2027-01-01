@@ -61,7 +61,8 @@ data Business = Projects | Subscriptions | LongSubscriptions | ProjectsAndSubscr
 data SampleError
   = YearNotOpen Year Year
   | TooManyOrFew Int
-  | SalesNotPositive
+  | -- | The least for each invoice, on average.
+    SalesTooLow Money
   | NotPossible InvoiceError
   deriving stock (Eq, Show)
 
@@ -75,7 +76,7 @@ sampleYear :: RuleBook -> Company -> Day -> Int -> SampleYear -> Either SampleEr
 sampleYear book company today used plan = do
   when (plan.year < company.startedIn || plan.year > lastYear) $ Left (YearNotOpen company.startedIn lastYear)
   when (plan.invoices < 1 || plan.invoices > mostInvoices) $ Left (TooManyOrFew mostInvoices)
-  when (plan.sales <= mempty) $ Left SalesNotPositive
+  when (plan.sales <= mempty) $ Left (SalesTooLow (Money 100))
   zipWithM live [used + 1 ..] (evalState (imagine setting plan) (mkStdGen plan.seed))
  where
   covered = yearsCovered book company.jurisdiction

@@ -108,7 +108,7 @@ fromSample :: SampleError -> Problem
 fromSample = \case
   YearNotOpen from to -> problem Refused ("Choose a year from " <> number from <> " to " <> number to <> ".")
   TooManyOrFew most -> problem Refused ("Choose between 1 and " <> number most <> " invoices.")
-  SalesNotPositive -> problem Refused "Sales have to be more than zero."
+  SalesTooLow least -> problem Refused ("Sales have to be at least " <> amount least <> " for each invoice.")
   NotPossible e -> fromInvoice e
 
 fromReport :: ReportError -> Problem
