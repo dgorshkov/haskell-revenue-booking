@@ -46,7 +46,7 @@ launch
 companies | grep --only-matching "Quickstep Systems"
 curl --silent --fail "$(app)/companies/3/revenue/2025" | grep "Revenue booking"
 
-if grep --quiet "$(docker exec "floci-aws-ec2-$(tofu output -raw server)" sed 's|.*:\(.*\)@.*|\1|' /run/revenue-booking.env)" terraform.tfstate; then
+if grep --quiet "$(docker exec "floci-aws-ec2-$(tofu output -raw server)" sed -n 's/^PGPASSWORD="\(.*\)"$/\1/p' /run/revenue-booking.env)" terraform.tfstate; then
   echo "The password of the database is in the state file."
   exit 1
 fi
