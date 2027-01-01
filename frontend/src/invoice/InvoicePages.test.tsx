@@ -59,6 +59,12 @@ describe("the list of invoices", () => {
     expect(address()).toBe("/companies/3/invoices");
   });
 
+  it("is searched without the spaces around the words", async () => {
+    open("/companies/3/invoices?text=+fable+");
+    await screen.findByRole("table");
+    expect(listed()).toContain("Draft");
+  });
+
   it("counts what is open among the invoices that the other filters leave", async () => {
     const { user } = open("/companies/3/invoices?status=Settled&text=fable");
     expect(await screen.findByRole("button", { name: /^Unpaid/ })).toHaveTextContent("None");
@@ -160,6 +166,16 @@ describe("the list of invoices", () => {
 });
 
 describe("a new invoice", () => {
+  it("needs a company", async () => {
+    open("/companies/99/invoices/new");
+    expect(await screen.findByText("There is no such company.")).toBeVisible();
+  });
+
+  it("says when the companies cannot be read", async () => {
+    open("/companies/3/invoices/new", { "/companies": refusal(500, "Broken", "Something went wrong.") });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+  });
+
   it("is saved as a draft and then shown", async () => {
     const { api, user } = open("/companies/3/invoices", { "POST /companies/3/invoices": draft });
     await user.click(await screen.findByRole("link", { name: "New invoice" }));
@@ -307,6 +323,26 @@ describe("an invoice", () => {
     await user.click(screen.getByRole("button", { name: "Issue invoice" }));
     expect(await screen.findByRole("heading", { name: "Invoice 2025-0009" })).toBeVisible();
     expect(api.sent).toEqual([{ to: "POST /invoices/72/issue", body: { version: 1, on: "2026-06-12" } }]);
+  });
+
+  it("keeps what was typed when the server cannot be reached", async () => {
+    const { api, user } = open("/invoices/71", { "POST /invoices/71/credits": refusal(500, "Broken", "Something went wrong.") });
+    await user.click(await screen.findByRole("button", { name: "Give a credit" }));
+    await user.type(screen.getByLabelText("Amount with tax"), "100");
+    await user.type(screen.getByLabelText("Reason"), "Late delivery");
+    api.answers["/invoices/71"] = refusal(500, "Broken", "Something went wrong.");
+    await user.click(screen.getByRole("button", { name: "Save credit" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+    await expect.poll(() => api.read.filter((path) => path === "/invoices/71").length).toBe(2);
+    expect(screen.getByLabelText("Reason")).toHaveValue("Late delivery");
+  });
+
+  it("keeps a form open after a click beside it", async () => {
+    const { user } = open("/invoices/71");
+    await user.click(await screen.findByRole("button", { name: "Give a credit" }));
+    await user.type(screen.getByLabelText("Reason"), "Late delivery");
+    await user.click(document.querySelector(".mantine-Drawer-overlay") ?? document.body);
+    expect(screen.getByLabelText("Reason")).toHaveValue("Late delivery");
   });
 
   it("can be paid, starting from what is left", async () => {

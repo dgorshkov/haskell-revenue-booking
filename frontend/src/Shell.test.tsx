@@ -1,5 +1,5 @@
 import { cleanup, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nothingYet } from "./test/fakeApi";
 import { address, chooseCompany, companyButton, open } from "./test/open";
 
@@ -82,7 +82,27 @@ describe("the sidebar", () => {
   });
 });
 
+describe("the place on the page", () => {
+  it("is the top after going to another page, and stays when only the year changes", async () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockClear();
+    const { user } = open("/companies/3/revenue/2025");
+    const years = await screen.findByRole("navigation", { name: "Year" });
+    await user.click(within(years).getByRole("link", { name: "2024" }));
+    await expect.poll(address).toContain("/revenue/2024");
+    expect(scrollTo).not.toHaveBeenCalled();
+    await user.click(pages().getByRole("link", { name: "Rules" }));
+    await screen.findByRole("heading", { level: 1, name: /^Rules/ });
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+});
+
 describe("the bar above the page", () => {
+  it("searches without the spaces around the words", async () => {
+    const { user } = open("/companies/3/revenue/2025");
+    await user.type(await screen.findByRole("searchbox", { name: "Search invoices" }), "  fable {Enter}");
+    await expect.poll(address).toBe("/companies/3/invoices?text=fable");
+  });
+
   it("searches the invoices of the company", async () => {
     const { user } = open("/companies/3/revenue/2025");
     await user.type(await screen.findByRole("searchbox", { name: "Search invoices" }), "fable & co{Enter}");

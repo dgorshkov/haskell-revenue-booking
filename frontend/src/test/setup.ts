@@ -9,6 +9,7 @@ window.ResizeObserver = class {
   unobserve() { /* Nor here. */ }
   disconnect() { /* Nor here. */ }
 };
+window.scrollTo = () => undefined;
 
 // In every test, today is June 15, 2026.
 beforeEach(() => {
