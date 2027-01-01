@@ -32,7 +32,7 @@ runCommand "revenue-booking-ami-test"
     echo i-0123456789abcdef0 > metadata/1.0/meta-data/instance-id
     echo ip-10-0-0-1 > metadata/1.0/meta-data/hostname
     # Inside the virtual machine, this machine is called 169.0.0.2.
-    echo "DATABASE_URL=postgres://booking@169.0.0.2/revenue_booking" > metadata/latest/user-data
+    echo "DATABASE_URL=postgres://booking@169.0.0.2/revenue_booking?application_name=ami&connect_timeout=5" > metadata/latest/user-data
 
     # A new instance: an empty disk on top of the image, connected like a disk on EC2.
     # The network is 169.0.0.0/8, because the address of the metadata has to be in it.

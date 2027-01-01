@@ -1,5 +1,5 @@
-# Launches the server and its database on an emulator of AWS, uses the app, replaces
-# the server, looks for the same data, and removes everything.
+# Launches the server and its database on an emulator of AWS, uses the app, changes the
+# password, which replaces the server, looks for the same data, and removes everything.
 #
 # `nix run .#emulate`        does all of that
 # `nix run .#emulate keep`   waits before it removes anything, to look around
@@ -38,7 +38,10 @@ companies() {
   curl --silent --show-error --fail --retry 60 --retry-delay 2 --retry-all-errors "$(app)/api/companies"
 }
 
-say "Launching, of which the database takes a minute or two"
+say "Launching, but breaking off after the database, which takes a minute or two"
+launch -target=aws_db_instance.database
+
+say "Launching again"
 launch
 companies | grep --only-matching "Quickstep Systems"
 curl --silent --fail "$(app)/companies/3/revenue/2025" | grep "Revenue booking"
@@ -48,13 +51,13 @@ if grep --quiet "$(docker exec "floci-aws-ec2-$(tofu output -raw server)" sed 's
   exit 1
 fi
 
-say "Replacing the server, which must not lose anything"
+say "Changing the password, which replaces the server and must not lose anything"
 curl --silent --fail "$(app)/api/companies" --json '{
   "name": "Kept", "about": "", "jurisdiction": "US", "kind": "Corporation",
   "startedIn": 2024, "wants": "CashBasis", "prepayments": "Defer"
 }'
 before=$(tofu output -raw server)
-launch -replace=aws_instance.server
+launch -var password_version=2
 [ "$before" != "$(tofu output -raw server)" ]
 companies | grep --only-matching '"Kept"'
 

@@ -23,6 +23,12 @@ variable "image" {
   type        = string
 }
 
+variable "password_version" {
+  description = "Raise it to give the database a new password."
+  type        = number
+  default     = 1
+}
+
 data "aws_vpc" "default" {
   default = true
 }
@@ -70,11 +76,6 @@ ephemeral "aws_secretsmanager_random_password" "database" {
   exclude_punctuation = true
 }
 
-locals {
-  # Raise it to get a new password. The server reads it when it starts.
-  password_version = 1
-}
-
 resource "aws_db_instance" "database" {
   identifier_prefix      = "revenue-booking-"
   engine                 = "postgres"
@@ -85,7 +86,7 @@ resource "aws_db_instance" "database" {
   db_name                = "revenue_booking"
   username               = "booking"
   password_wo            = ephemeral.aws_secretsmanager_random_password.database.random_password
-  password_wo_version    = local.password_version
+  password_wo_version    = var.password_version
   vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
   skip_final_snapshot    = true # A demo. Real books deserve a last copy.
@@ -95,7 +96,7 @@ resource "aws_ssm_parameter" "database_url" {
   name             = "/revenue-booking/database-url"
   type             = "SecureString"
   value_wo         = "postgres://${aws_db_instance.database.username}:${ephemeral.aws_secretsmanager_random_password.database.random_password}@${aws_db_instance.database.endpoint}/${aws_db_instance.database.db_name}"
-  value_wo_version = local.password_version
+  value_wo_version = var.password_version
 }
 
 # The server may read that one parameter, and nothing else.
