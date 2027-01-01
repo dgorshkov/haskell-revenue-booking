@@ -70,13 +70,18 @@ data SampleError
 mostInvoices :: Int
 mostInvoices = 500
 
+-- | The least sales for each invoice, on average. The smallest invoice gets at least a
+-- fifth of the average (see the weights in 'imagine'), which is then still 1.00.
+leastSales :: Money
+leastSales = Money 500
+
 -- | The histories of a year's invoices, in order of invoice number. Nothing in them
 -- is dated after today. The numbers continue after those already used that year.
 sampleYear :: RuleBook -> Company -> Day -> Int -> SampleYear -> Either SampleError [[Recorded]]
 sampleYear book company today used plan = do
   when (plan.year < company.startedIn || plan.year > lastYear) $ Left (YearNotOpen company.startedIn lastYear)
   when (plan.invoices < 1 || plan.invoices > mostInvoices) $ Left (TooManyOrFew mostInvoices)
-  when (plan.sales <= mempty) $ Left (SalesTooLow (Money 100))
+  when (plan.sales < foldMap (const leastSales) [1 .. plan.invoices]) $ Left (SalesTooLow leastSales)
   zipWithM live [used + 1 ..] (evalState (imagine setting plan) (mkStdGen plan.seed))
  where
   covered = yearsCovered book company.jurisdiction
@@ -150,7 +155,7 @@ imagine setting plan = do
 roundPrice :: Money -> Money
 roundPrice (Money price)
   | price >= 100000 = Money (price `div` 1000 * 1000)
-  | otherwise = Money (max 100 price)
+  | otherwise = Money price
 
 step :: Day -> Command -> Step
 step on command = Step on (const command)

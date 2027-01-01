@@ -56,7 +56,7 @@ spec book = do
     it "never adds up to more than the sales that were asked for, even when they are low" $
       forAll genPlan $ \p -> forAll (choose (500, 2000)) $ \each ->
         let sales = Money (each * toInteger p.invoices)
-            priced = either (error . show) (foldMap firstPrice) (invent p {sales})
+            priced = either (error . show) (foldMap firstPrice) (invent SampleYear {year = p.year, business = p.business, sales, invoices = p.invoices, seed = p.seed})
          in counterexample (show (priced, sales)) $
               -- Each price is rounded to a cent.
               priced <= sales <> Money (toInteger p.invoices)
