@@ -34,7 +34,7 @@ in
       recommendedGzipSettings = true;
       recommendedProxySettings = true;
       virtualHosts.${name} = {
-        default = true;
+        default = lib.mkDefault true;
         root = frontend;
         locations."/api/".proxyPass = "http://127.0.0.1:8080";
         # The app reads the address itself, so every other address gets the same page.
@@ -44,7 +44,7 @@ in
 
     services.postgresql = lib.mkIf ownDatabase {
       enable = true;
-      package = pkgs.postgresql_16;
+      package = lib.mkDefault pkgs.postgresql_16;
       ensureDatabases = [ name ];
       ensureUsers = [
         {
@@ -57,9 +57,9 @@ in
     systemd.services.${name} = {
       description = "Revenue booking";
       wantedBy = [ "multi-user.target" ];
-      wants = [ "network-online.target" ];
+      # Wanted and not required, or stopping Postgres would stop the app for good.
+      wants = [ "network-online.target" ] ++ lib.optional ownDatabase "postgresql.target";
       after = [ "network-online.target" ] ++ lib.optional ownDatabase "postgresql.target";
-      requires = lib.optional ownDatabase "postgresql.target";
 
       # Over the socket, Postgres knows who is asking, so there is no password.
       environment = lib.mkIf ownDatabase { DATABASE_URL = "postgres:///${name}?host=/run/postgresql"; };
