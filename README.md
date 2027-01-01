@@ -88,7 +88,7 @@ Written before the code. Besides examples, some of which come from the regulatio
 
 ## On a server
 
-The server is described with [NixOS](https://nixos.org): nginx, the backend as a user with few rights, and Postgres. From that one description come a module for any NixOS machine and an image for EC2. You need [Nix](https://nixos.org/download) with flakes turned on.
+The server is described with [NixOS](https://nixos.org): nginx, the backend as a user with few rights, and Postgres. From that one description come a module for a NixOS machine and an image for EC2. You need Linux on x86-64, and [Nix](https://nixos.org/download) with flakes turned on.
 
 ```sh
 nix run .#emulate keep     # launch it on an emulator of AWS, and have a look around
@@ -99,7 +99,7 @@ nix flake check            # all tests, in virtual machines (Linux with KVM)
 | | |
 |---|---|
 | [`nix/server.nix`](nix/server.nix) | The NixOS module, `services.revenue-booking` |
-| [`nix/ec2.nix`](nix/ec2.nix) | What is different on EC2: the address of the database comes from Parameter Store, and there is no way to log in |
+| [`nix/ec2.nix`](nix/ec2.nix) | What is different on EC2: the address of the database comes from user data and its password from Parameter Store, and there is no way to log in |
 | [`deploy/main.tf`](deploy/main.tf) | One instance, its role and security groups, and Postgres in RDS, for OpenTofu |
 
 An instance holds no data, so an update is a new image and a new instance.
