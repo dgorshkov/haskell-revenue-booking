@@ -24,7 +24,7 @@ The details are in [docs/rules.md](docs/rules.md).
 
 ## Running it
 
-With Docker installed:
+### With Docker
 
 ```sh
 git clone https://github.com/dgorshkov/haskell-revenue-booking
@@ -36,7 +36,21 @@ Then go to <http://localhost:3000>. The first run compiles all the Haskell depen
 
 `docker compose down` stops it. Add `--volumes` to wipe the database too, and you'll get fresh demo data next time. After pulling new code, use `docker compose up --build`.
 
-To run it without Docker, or to run the tests, see [docs/development.md](docs/development.md). For NixOS and AWS, see [docs/deploy.md](docs/deploy.md).
+To run the backend and frontend directly, or to run the tests, see [docs/development.md](docs/development.md).
+
+### With NixOS
+
+You can also run the real server setup locally: NixOS with nginx, the backend as a systemd service, and a separate Postgres. You need x86-64 Linux, Docker, and [Nix](https://nixos.org/download) with flakes enabled.
+
+```sh
+nix run .#emulate keep
+```
+
+This starts [Floci](https://github.com/floci-io/floci), an AWS emulator, and deploys to it with the same OpenTofu files you'd use for real AWS. It checks that the app works and that the data survives a password change, then prints the address and waits. Press Enter and it removes everything. Be aware that the emulator's containers get full access to the machine Docker runs on, because systemd needs it.
+
+If your machine has KVM, `nix flake check` goes further. It runs all the tests, then boots the server and the EC2 image in virtual machines.
+
+If you already have a NixOS machine, import `nixosModules.default` from the flake and set `services.revenue-booking.enable = true`. That sets up a local Postgres too.
 
 ## Things to try
 
@@ -110,9 +124,44 @@ The frontend doesn't calculate any revenue. It even asks the API which buttons t
 
 ### Nix
 
-[`flake.lock`](flake.lock) pins nixpkgs, which fixes the compiler, libraries, Postgres, nginx and the OS. npm packages come from `package-lock.json`. The flake builds the backend and frontend, a NixOS module, and an EC2 disk image. `nix flake check` builds them, runs the tests, and boots the server and the image in VMs. CI runs it on every pull request.
+[`flake.lock`](flake.lock) pins nixpkgs, which fixes the compiler, libraries, Postgres, nginx and the OS. npm packages come from `package-lock.json`. From those, the flake builds the backend and frontend, the NixOS module, and a disk image for EC2. CI runs `nix flake check` and the emulator on every pull request.
 
 Docker Compose is there so you can try the app without Nix. It's less strict: Haskell and npm packages are pinned, but the base images and system packages can change.
+
+## Deploying to AWS
+
+This has only ever run on the emulator, never on real AWS, but everything you'd need is here. The NixOS image goes on an EC2 instance, and the database is Postgres on RDS:
+
+```mermaid
+flowchart LR
+    people(["Anyone"])
+    subgraph aws["AWS, in the default VPC"]
+        ec2["<b>EC2 instance</b><br/>nginx and the backend<br/>No data, no way to log in"]
+        rds[("<b>RDS</b><br/>Postgres 16<br/>Not public")]
+        ssm["<b>Parameter Store</b><br/>Password of the database"]
+    end
+
+    people -- "HTTP, port 80" --> ec2
+    ec2 -- "events" --> rds
+    ec2 -- "reads the password<br/>when it starts" --> ssm
+```
+
+The instance holds no data and has no SSH, so you update it by building a new image and replacing it. The database password is generated during the deployment and kept in Parameter Store. It never ends up in the OpenTofu state or the image. [`deploy/main.tf`](deploy/main.tf) has the infrastructure and [`nix/ec2.nix`](nix/ec2.nix) the EC2-specific server config.
+
+With AWS credentials for `us-east-1` and a machine with KVM, a deployment looks like this:
+
+```sh
+nix build .#ami
+nix run github:NixOS/amis#upload-ami -- --ebs-direct --prefix revenue-booking- --image-info result/nix-support/image-info.json
+
+cd deploy
+tofu init
+tofu apply -var image=ami-…    # the id printed by the upload
+```
+
+`tofu destroy` with the same variable removes it all, database included, without a final snapshot.
+
+The emulator doesn't cover everything. It runs the same NixOS config in a container instead of booting the image (the VM test does that), and it doesn't enforce security groups. For real use you'd also need HTTPS and a login.
 
 ## What's missing
 
