@@ -344,6 +344,12 @@ describe("an invoice", () => {
     expect(screen.getByRole("button", { name: "Record a payment" })).toHaveFocus();
   });
 
+  it("leaves no gap where the buttons were once nothing can be done", async () => {
+    open("/invoices/71", { "/invoices/71": { ...unpaid, actions: [] } });
+    await section("Where it counts");
+    expect(screen.queryByRole("region", { name: "Actions" })).not.toBeInTheDocument();
+  });
+
   it("can be credited or voided, with a reason", async () => {
     const { api, user } = open("/invoices/71", { "POST /invoices/71/credits": unpaid, "POST /invoices/71/void": unpaid });
     await user.click(await screen.findByRole("button", { name: "Give a credit" }));
