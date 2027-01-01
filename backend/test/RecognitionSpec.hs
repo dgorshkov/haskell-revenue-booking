@@ -10,6 +10,7 @@ import Data.Map.Strict qualified as Map
 import Data.Time (Day, addDays)
 import Data.Time.Calendar (toGregorian)
 import Gen
+import Support
 import System.Timeout (timeout)
 import Test.Hspec
 import Test.QuickCheck

@@ -13,6 +13,7 @@ import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Time (Day)
 import Gen
+import Support
 import System.Timeout (timeout)
 import Test.Hspec
 import Test.QuickCheck
@@ -129,7 +130,7 @@ spec ruleBook = do
         `shouldBe` Left (BrokenHistory (InvoiceId 1) NoEvents)
  where
   reportFor company y = reportOf company y . numbered
-  reportOf company y histories = either (error . show) id (yearlyReport ruleBook company AsTheRulesSay histories y)
+  reportOf company y histories = expectRight (yearlyReport ruleBook company AsTheRulesSay histories y)
 
   paidJob = events (day 2025 1 5) (content (day 2025 1 5) (dollars 1000)) [(day 2025 1 20, RecordPayment (dollars 1100))]
 
@@ -139,7 +140,7 @@ numbered :: [[RecordedEvent]] -> Map InvoiceId [RecordedEvent]
 numbered = Map.fromList . zip (map InvoiceId [1 ..])
 
 recorded :: [(Day, Command)] -> [RecordedEvent]
-recorded = either (error . show) id . runEvents (testContext (day 2040 1 1))
+recorded = expectRight . runEvents (testContext (day 2040 1 1))
 
 events :: Day -> InvoiceContent -> [(Day, Command)] -> [RecordedEvent]
 events on t later = recorded ((on, SaveDraft t) : (on, Issue) : later)
@@ -149,7 +150,7 @@ genHistories = numbered <$> resize 6 (listOf genLife)
 
 -- | Wants cash, and may use it while it is small.
 studio :: Company
-studio = Company {name = "Studio", about = "", jurisdiction = us, kind = Corporation, startedIn = 2019, wants = CashBasis, prepayments = Defer}
+studio = testCompany
 
 agency :: Company
-agency = Company {name = "Agency", about = "", jurisdiction = us, kind = Corporation, startedIn = 2019, wants = AccrualBasis, prepayments = Defer}
+agency = testCompany {wants = AccrualBasis}

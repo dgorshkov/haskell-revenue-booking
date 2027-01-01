@@ -3,6 +3,7 @@ module SamplesSpec (spec) where
 import Booking.Books
 import Booking.Calendar
 import Booking.Company
+import Booking.Company qualified as Company
 import Booking.CrossYear
 import Booking.DemoCompanies
 import Booking.Invoice
@@ -17,7 +18,7 @@ import Data.List (sort)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Time
-import Gen
+import Support
 import Test.Hspec
 import Test.QuickCheck hiding (replay)
 
@@ -30,7 +31,7 @@ spec ruleBook = do
 
     it "never asks for anything the rules refuse, whatever the plan" $
       forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used -> forAll (elements [us, canada]) $ \place ->
-        case generateSampleYear ruleBook (companyIn place) now today used p of
+        case generateSampleYear ruleBook testCompany {Company.jurisdiction = place} now today used p of
           Left e -> counterexample (show e) False
           Right histories ->
             conjoin
@@ -45,7 +46,7 @@ spec ruleBook = do
 
     it "adds up to roughly the sales that were asked for" $
       forAll genPlan $ \p -> p.invoices >= 20 ==>
-        let priced = either (error . show) (foldMap firstPrice) (invent p)
+        let priced = foldMap firstPrice (expectRight (invent p))
          in counterexample (show (priced, p.sales)) $
               priced >= share (8 / 10) p.sales && priced <= share (12 / 10) p.sales
 
@@ -61,7 +62,7 @@ spec ruleBook = do
     it "never adds up to more than the sales that were asked for, even when they are low" $
       forAll genPlan $ \p -> forAll (choose (500, 2000)) $ \each ->
         let sales = Money (each * toInteger p.invoices)
-            priced = either (error . show) (foldMap firstPrice) (invent SampleYear {year = p.year, business = p.business, sales, invoices = p.invoices, seed = p.seed})
+            priced = foldMap firstPrice (expectRight (invent SampleYear {year = p.year, business = p.business, sales, invoices = p.invoices, seed = p.seed}))
          in counterexample (show (priced, sales)) $
               -- Each price is rounded to a cent.
               priced <= sales <> Money (toInteger p.invoices)
@@ -87,8 +88,8 @@ spec ruleBook = do
 
     it "include one that has to give up the cash method in 2025, and not before" $
       map (methodsOf . fst) (filter ((== CashBasis) . (.wants) . fst) (take 3 demo))
-        `shouldBe` [ [Cash | _ <- [2019 .. 2026 :: Year']]
-                   , [if y < 2025 then Cash else Accrual usTreatment | y <- [2019 .. 2026 :: Year']]
+        `shouldBe` [ [Cash | _ <- [2019 .. 2026 :: Year]]
+                   , [if y < 2025 then Cash else Accrual usTreatment | y <- [2019 .. 2026 :: Year]]
                    ]
 
     it "in the US add up to the same amounts as ever" $
@@ -99,36 +100,34 @@ spec ruleBook = do
                    ]
 
     it "include one that defers prepayments every year" $ do
-      let (company', years) = head' [c | c <- demo, (fst c).wants == AccrualBasis]
-          reports = [report company' years y | y <- [2019 .. 2025]]
+      let (company, years) = firstOf [c | c <- demo, (fst c).wants == AccrualBasis]
+          reports = [report company years y | y <- [2019 .. 2025]]
       map (\r -> any ((== Just AwaitingWork) . (.awaiting)) r.crossYearInvoices) reports `shouldBe` map (const True) reports
 
     it "include a Canadian one that may not use cash, and whose income can wait for years" $ do
-      let (company', years) = head' [c | c <- demo, (fst c).jurisdiction == canada]
-          report2024 = report company' years 2024
-      company'.wants `shouldBe` CashBasis
-      methodsOf company' `shouldBe` [Accrual PrepaymentTreatment {dueCountsAsReceived = False, deferral = UntilEarned} | _ <- [2019 .. 2026 :: Year']]
+      let (company, years) = firstOf [c | c <- demo, (fst c).jurisdiction == canada]
+          report2024 = report company years 2024
+      company.wants `shouldBe` CashBasis
+      methodsOf company `shouldBe` [Accrual PrepaymentTreatment {dueCountsAsReceived = False, deferral = UntilEarned} | _ <- [2019 .. 2026 :: Year]]
       -- Sold before 2024, and still not all earned when it ends.
       [() | r <- report2024.crossYearInvoices, r.awaiting == Just AwaitingWork, yearOf r.issuedOn < 2024] `shouldNotBe` []
 
     it "shows an adjustment worth noticing in the year of the method change" $ do
-      let (company', years) = head' [c | c <- demo, length (filter (/= Cash) (methodsOf (fst c))) == 2]
-          r = report company' years 2025
+      let (company, years) = firstOf [c | c <- demo, length (filter (/= Cash) (methodsOf (fst c))) == 2]
+          r = report company years 2025
       abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
  where
-  invent = generateSampleYear ruleBook company now today 0
-  demo = [(c, [either (error . show) id (generateSampleYear ruleBook c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
-  methodsOf c = case lookup' c of
+  invent = generateSampleYear ruleBook testCompany now today 0
+  demo = [(c, [expectRight (generateSampleYear ruleBook c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
+  methodsOf c = case yearsOf c of
     years -> [(report c years y).decision.method | y <- [2019 .. 2026]]
-  lookup' c = head' [years | (c', years) <- demo, c' == c]
-  report c years y = either (error . show) id (yearlyReport ruleBook c AsTheRulesSay (numbered years) y)
+  yearsOf c = firstOf [years | (other, years) <- demo, other == c]
+  report c years y = expectRight (yearlyReport ruleBook c AsTheRulesSay (numbered years) y)
   numbered :: [[[RecordedEvent]]] -> Map InvoiceId [RecordedEvent]
   numbered = Map.fromList . zip (map InvoiceId [1 ..]) . concat
 
-type Year' = Integer
-
-head' :: [a] -> a
-head' = \case
+firstOf :: [a] -> a
+firstOf = \case
   a : _ -> a
   [] -> error "expected at least one"
 
@@ -154,23 +153,8 @@ genPlan = do
   seed <- arbitrary
   pure SampleYear {year, business, sales, invoices, seed}
 
-company :: Company
-company = companyIn us
-
-companyIn :: Jurisdiction -> Company
-companyIn jurisdiction =
-  Company
-    { name = "Test"
-    , about = ""
-    , jurisdiction
-    , kind = Corporation
-    , startedIn = 2019
-    , wants = CashBasis
-    , prepayments = Defer
-    }
-
 numberOf :: [RecordedEvent] -> InvoiceNumber
-numberOf h = head' [as.number | RecordedEvent {event = Event.Issued as} <- h]
+numberOf h = firstOf [as.number | RecordedEvent {event = Event.Issued as} <- h]
 
 issueDates :: [RecordedEvent] -> [Day]
 issueDates h = [r.on | r@RecordedEvent {event = Event.Issued _} <- h]

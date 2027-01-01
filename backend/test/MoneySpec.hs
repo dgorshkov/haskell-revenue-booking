@@ -1,7 +1,7 @@
 module MoneySpec (spec) where
 
 import Booking.Money
-import Gen
+import Support
 import Test.Hspec
 import Test.QuickCheck
 

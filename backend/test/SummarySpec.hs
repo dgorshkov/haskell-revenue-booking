@@ -4,7 +4,7 @@ import Booking.Invoice hiding (Invoice (..))
 import Booking.Invoice.Decide
 import Booking.Summary
 import Data.Time (Day)
-import Gen
+import Support
 import Test.Hspec
 
 spec :: Spec
@@ -57,7 +57,7 @@ spec = do
  where
   at :: Day -> [(Day, Command)] -> Summary
   at today requests =
-    either (error . show) (summarize today) (run (testContext (day 2030 1 1)) ((day 2025 1 1, SaveDraft basic) : requests))
+    summarize today (expectRight (run (testContext (day 2030 1 1)) ((day 2025 1 1, SaveDraft basic) : requests)))
   basic = content (day 2025 1 1) (dollars 1000)
   issue = (day 2025 1 1, Issue)
   pay amount = (day 2025 1 10, RecordPayment amount)

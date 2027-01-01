@@ -20,6 +20,7 @@ import Data.Text qualified as Text
 import GHC.Generics
 import GHC.TypeLits (KnownSymbol, symbolVal)
 import Gen
+import Support
 import Test.Hspec
 import Test.QuickCheck hiding (replay)
 

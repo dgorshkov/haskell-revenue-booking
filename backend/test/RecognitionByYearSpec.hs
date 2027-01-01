@@ -4,6 +4,7 @@ import Booking.Invoice
 import Booking.Invoice.Decide
 import Booking.RecognitionByYear
 import Gen
+import Support
 import Test.Hspec
 import Test.QuickCheck
 

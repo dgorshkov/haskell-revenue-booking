@@ -4,7 +4,7 @@ import Booking.Rules
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Time (Day)
-import Gen
+import Support
 import Test.Hspec
 
 spec :: RuleBook -> Spec
