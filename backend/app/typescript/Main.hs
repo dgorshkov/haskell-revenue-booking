@@ -16,12 +16,12 @@ import Booking.Invoice.Action
 import Booking.Json
 import Booking.Money
 import Booking.Recognition
+import Booking.RecognitionByYear
 import Booking.Report
 import Booking.Rules
+import Booking.SalesTaxByRule
 import Booking.Samples (Business, SampleYear)
 import Booking.Summary
-import Booking.TaxUse
-import Booking.Years
 import Data.Aeson.TypeScript.Recursive (getTypeScriptDeclarationsRecursively)
 import Data.Aeson.TypeScript.TH
 import Data.List (nub, sort)

@@ -60,7 +60,7 @@ genTiming = Timing <$> arbitrary <*> elements [minBound ..]
 
 -- | A rule book made for a test. Mistakes in it are mistakes in the test.
 validBook :: [RuleSet] -> RuleBook
-validBook = either (error . show) id . ruleBook
+validBook = either (error . show) id . makeRuleBook
 
 software :: Category
 software = Category "software"

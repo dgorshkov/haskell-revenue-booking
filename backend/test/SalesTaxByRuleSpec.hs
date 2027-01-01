@@ -1,18 +1,18 @@
-module TaxUseSpec (spec) where
+module SalesTaxByRuleSpec (spec) where
 
 import Booking.Invoice
 import Booking.Invoice.Decide
 import Booking.Money (Money (..))
 import Booking.Rules
 import Booking.SalesTax (salesTaxFor)
-import Booking.TaxUse (RuleUse (..), TaxedLine (TaxedLine), usesOfSalesTax)
+import Booking.SalesTaxByRule (RuleUse (..), TaxedLine (TaxedLine), salesTaxByRule)
 import Data.Time (Day)
 import Gen
 import Test.Hspec
 import Test.QuickCheck
 
 spec :: RuleBook -> Spec
-spec book = do
+spec ruleBook = do
   it "shows a line under the rule that decided its tax" $
     [u | u <- uses 2025 [(InvoiceId 1, lateMaryland)], not (null u.lines)]
       `shouldSatisfy` \case
@@ -32,7 +32,7 @@ spec book = do
 
   it "keeps two taxes on the same line apart" $ do
     let two = withSalesTax (const [taxRule "Federal" 500, taxRule "Provincial" 997.5]) 2025
-        used = usesOfSalesTax two [(InvoiceId 1, issuedUnder (validBook [two]) (day 2025 5 1) (terms (day 2025 5 1) (dollars 1000)))]
+        used = salesTaxByRule two [(InvoiceId 1, issuedUnder (validBook [two]) (day 2025 5 1) (terms (day 2025 5 1) (dollars 1000)))]
     [(u.rule.name, u.tax, length u.lines) | u <- used]
       `shouldBe` [("Federal", dollars 50, 1), ("Provincial", Money 9975, 1)]
 
@@ -41,14 +41,14 @@ spec book = do
       let found = concat [u.lines | year <- [2019 .. 2027], u <- uses year (zip (map InvoiceId [1 ..]) invoices)]
        in length found === length [t | i <- invoices, LineTaxes taxes <- i.taxes, t <- taxes]
  where
-  uses year = usesOfSalesTax (either (error . show) id (rulesFor book us year))
+  uses year = salesTaxByRule (either (error . show) id (rulesFor ruleBook us year))
   lateMaryland = issued (day 2025 6 20) (maryland (day 2025 6 20))
   maryland on = (terms on (dollars 1000)) {customer = Customer "Acme" (Region "MD")}
 
-  withSalesTax f year = either (error . show) (\r -> r {salesTax = f r.salesTax}) (rulesFor book us year)
+  withSalesTax f year = either (error . show) (\r -> r {salesTax = f r.salesTax}) (rulesFor ruleBook us year)
 
   -- Issued under the real rules, unlike the invoices from 'Gen'.
-  issued = issuedUnder book
+  issued = issuedUnder ruleBook
 
   issuedUnder :: RuleBook -> Day -> Terms -> IssuedInvoice
   issuedUnder rules on t = case run (testContext (day 2030 1 1)) {salesTaxOn = salesTaxFor rules us} [(on, SaveDraft t), (on, Issue)] of

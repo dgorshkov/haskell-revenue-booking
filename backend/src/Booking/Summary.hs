@@ -2,7 +2,7 @@
 module Booking.Summary
   ( Summary (..)
   , Status (..)
-  , summarise
+  , summarize
   ) where
 
 import Booking.Invoice hiding (dueOn, outstanding)
@@ -36,8 +36,8 @@ data Status = NotSent | Unpaid | PartlyPaid | Overdue | Settled | Cancelled
   deriving (ToJSON) via Plain Status
 
 -- | Whether an invoice is overdue depends on today's date.
-summarise :: Day -> Invoice -> Summary
-summarise today = \case
+summarize :: Day -> Invoice -> Summary
+summarize today = \case
   Draft (Dated _ terms) ->
     Summary
       { status = NotSent

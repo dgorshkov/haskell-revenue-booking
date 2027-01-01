@@ -20,21 +20,21 @@ import Gen
 import Test.Hspec
 
 spec :: RuleBook -> Spec
-spec book = do
+spec ruleBook = do
   it "cover 2019 to 2027, in Canadian dollars" $ do
-    yearsCovered book canada `shouldBe` [2019 .. 2027]
-    [r.currency | Right r <- map (rulesFor book canada) [2019 .. 2027]] `shouldBe` replicate 9 "CAD"
+    yearsCovered ruleBook canada `shouldBe` [2019 .. 2027]
+    [r.currency | Right r <- map (rulesFor ruleBook canada) [2019 .. 2027]] `shouldBe` replicate 9 "CAD"
 
   it "name a source for everything" $
     [ c.label
-    | Right r <- map (rulesFor book canada) [2019 .. 2027]
+    | Right r <- map (rulesFor ruleBook canada) [2019 .. 2027]
     , c <- [r.income.accrual.citation, r.income.prepayments.citation] <> map (.citation) r.salesTax <> map (.citation) r.changes
     , c.label == "" || c.url == ""
     ]
       `shouldBe` []
 
   it "say what changed in 2025 and 2026, and that nothing did in the other years" $
-    [map (.title) r.changes | Right r <- map (rulesFor book canada) [2019 .. 2027]]
+    [map (.title) r.changes | Right r <- map (rulesFor ruleBook canada) [2019 .. 2027]]
       `shouldBe` replicate 6 []
         <> [["Nova Scotia: HST 15% to 14%"], ["Manitoba: RST on cloud software 0% to 7%"], []]
 
@@ -79,7 +79,7 @@ spec book = do
   -- The taxes on work that starts on one day and is invoiced on another.
   starting :: Day -> Day -> Text -> Text -> [(Text, Scientific)]
   starting start issued category place =
-    case salesTaxFor book canada issued sold of
+    case salesTaxFor ruleBook canada issued sold of
       Right [LineTaxes found] -> [(t.name, t.basisPoints) | t <- found]
       other -> error (show other)
    where
@@ -112,11 +112,11 @@ spec book = do
     ]
   plan = (terms (day 2025 7 1) (dollars 36000)) {work = Work (day 2025 7 1) (day 2028 6 30)}
 
-  rulesIn = either (error . show) id . rulesFor book canada
+  rulesIn = either (error . show) id . rulesFor ruleBook canada
 
   -- There are no rules for 2028 yet, so those of 2027 stand in for them.
   longer = either (error . show) id $ do
-    known <- traverse (rulesFor book canada) [2019 .. 2027]
+    known <- traverse (rulesFor ruleBook canada) [2019 .. 2027]
     pure $ validBook (known <> [r {year = 2028, salesTax = []} | r <- take 1 (reverse known)])
 
   reports company = [either (error . show) id (yearlyReport longer company AsTheRulesSay (Map.singleton (InvoiceId 1) threeYears) y) | y <- [2025 .. 2028]]

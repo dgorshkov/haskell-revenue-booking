@@ -70,17 +70,17 @@ minSalesPerInvoice = Money 500
 -- | The histories of a year's invoices, in order of invoice number. Nothing in them
 -- is dated after today, or recorded later than now. The numbers continue after those already used that year.
 generateSampleYear :: RuleBook -> Company -> UTCTime -> Day -> Int -> SampleYear -> Either SampleError [[RecordedEvent]]
-generateSampleYear book company now today lastNumberUsed plan = do
+generateSampleYear ruleBook company now today lastNumberUsed plan = do
   when (plan.year < company.startedIn || plan.year > lastYear) $ Left (YearNotOpen company.startedIn lastYear)
   when (plan.invoices < 1 || plan.invoices > maxInvoices) $ Left (TooManyOrFew maxInvoices)
   when (plan.sales < foldMap (const minSalesPerInvoice) [1 .. plan.invoices]) $ Left (SalesTooLow minSalesPerInvoice)
   zipWithM runSteps [lastNumberUsed + 1 ..] (evalState (generateInvoices setting plan) (mkStdGen plan.seed))
  where
-  covered = yearsCovered book company.jurisdiction
+  covered = yearsCovered ruleBook company.jurisdiction
   lastYear = minimum (yearOf today : [maximum covered | not (null covered)])
   setting =
     Setting
-      { regions = nub [r.region | Right rules <- [rulesFor book company.jurisdiction plan.year], r <- rules.salesTax]
+      { regions = nub [r.region | Right rules <- [rulesFor ruleBook company.jurisdiction plan.year], r <- rules.salesTax]
       , opened = yearStart company.startedIn
       , lastIssue = min today (yearEnd plan.year)
       , lastDayWithRules = yearEnd (maximum covered)
@@ -92,7 +92,7 @@ generateSampleYear book company now today lastNumberUsed plan = do
             { today
             , firstYear = company.startedIn
             , nextNumber = invoiceNumber plan.year position
-            , salesTaxOn = salesTaxFor book company.jurisdiction
+            , salesTaxOn = salesTaxFor ruleBook company.jurisdiction
             }
         -- The current state is worked out from the events so far, as the API does.
         go history [] = Right history

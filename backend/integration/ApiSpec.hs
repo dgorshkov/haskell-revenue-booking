@@ -38,7 +38,7 @@ data World = World
   }
 
 spec :: String -> RuleBook -> Spec
-spec server book = around (withWorld server book) $ do
+spec server ruleBook = around (withWorld server ruleBook) $ do
   describe "the database" $ do
     it "refuses to change or remove events" $ \world -> do
       company <- newCompany world "CashBasis"
@@ -444,7 +444,7 @@ spec server book = around (withWorld server book) $ do
     map (at ["year"]) (items body) `shouldBe` map toJSON [2019 .. 2027 :: Int]
 
 withWorld :: String -> RuleBook -> (World -> IO ()) -> IO ()
-withWorld server book run = do
+withWorld server ruleBook run = do
   name <- (\t -> "revenue_booking_test_" <> filter (`elem` ['0' .. '9']) (show (diffUTCTime t (UTCTime (ModifiedJulianDay 0) 0)))) <$> getCurrentTime
   let onServer statement = bracket (connectPostgreSQL (Bytes.pack server)) close (\db -> void (execute_ db (fromString statement)))
       connectToTest = connectPostgreSQL (databaseUrl name)
@@ -452,7 +452,7 @@ withWorld server book run = do
     clock <- newIORef (morningOf 2026 12 31)
     bracket (newPool (defaultPoolConfig connectToTest close 30 8)) destroyAllResources $ \pool -> do
       withResource pool (`migrate` "db")
-      run World {env = Env {pool, book, now = readIORef clock}, clock}
+      run World {env = Env {pool, ruleBook, now = readIORef clock}, clock}
  where
   -- The same server, another database.
   databaseUrl name = Bytes.pack (reverse (drop 1 (dropWhile (/= '/') (reverse server))) <> "/" <> name)

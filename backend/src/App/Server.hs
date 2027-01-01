@@ -11,7 +11,7 @@ import App.Today
 import App.Transaction
 import Booking.Activity (Payment (..))
 import Booking.Activity qualified as Activity
-import Booking.Books (Policy (..), timingFor)
+import Booking.Books (MethodSelection (..), prepaymentTreatmentFor)
 import Booking.Calendar (yearOf)
 import Booking.Company
 import Booking.Invoice
@@ -19,13 +19,13 @@ import Booking.Invoice.Action
 import Booking.Invoice.Decide
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Invoice.Event qualified as Event
+import Booking.RecognitionByYear (recognitionByMethod)
 import Booking.Report
 import Booking.Rules
-import Booking.Samples
 import Booking.SalesTax (salesTaxFor)
+import Booking.SalesTaxByRule
+import Booking.Samples
 import Booking.Summary
-import Booking.TaxUse
-import Booking.Years (byMethod)
 import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
@@ -49,7 +49,7 @@ server env =
         everyone <- onDatabase env allCompanies
         traverse (uncurry (companyEntry env)) everyone
     , createCompany = \company -> do
-        orProblem companyProblem (checkCompany env.book company)
+        orProblem companyProblem (checkCompany env.ruleBook company)
         companyId <- onDatabase env (`addCompany` company)
         companyEntry env companyId company
     , invoices = \companyId -> do
@@ -57,7 +57,7 @@ server env =
         today <- earliestToday <$> liftIO env.now
         for (Map.toList histories) $ \(invoiceId, history) -> do
           current <- currentState invoiceId history
-          pure (InvoiceEntry invoiceId (summarise today current))
+          pure (InvoiceEntry invoiceId (summarize today current))
     , createInvoice = \companyId new -> do
         invoiceId <- inTransaction env $ \db -> do
           company <- lockedCompany db companyId
@@ -82,11 +82,11 @@ server env =
         (company, histories) <- companyWithHistories env companyId
         orProblem reportProblem $ do
           known <- maybe Right (`asItStood` year) asOf histories
-          yearlyReport env.book company (policy asIfAlways) known year
+          yearlyReport env.ruleBook company (selection asIfAlways) known year
     , overview = \companyId asIfAlways -> do
         (company, histories) <- companyWithHistories env companyId
-        let lastYear = maximum (company.startedIn : yearsCovered env.book company.jurisdiction)
-        orProblem reportProblem (yearsInShort env.book company (policy asIfAlways) histories lastYear)
+        let lastYear = maximum (company.startedIn : yearsCovered env.ruleBook company.jurisdiction)
+        orProblem reportProblem (yearOverviews env.ruleBook company (selection asIfAlways) histories lastYear)
     , invoice = showInvoice env
     , saveDraft = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
         Draft _ -> SaveDraft request.terms
@@ -100,21 +100,21 @@ server env =
     , void = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (VoidInvoice request.reason))
     , salesTax = \companyId year -> do
         (company, histories) <- companyWithHistories env companyId
-        set <- orProblem ruleProblem (rulesFor env.book company.jurisdiction year)
+        ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction year)
         current <- Map.traverseWithKey currentState histories
-        pure (usesOfSalesTax set [(invoiceId, i) | (invoiceId, Issued i) <- Map.toList current])
-    , rules = \place -> case [set | year <- yearsCovered env.book place, Right set <- [rulesFor env.book place year]] of
+        pure (salesTaxByRule ruleSet [(invoiceId, i) | (invoiceId, Issued i) <- Map.toList current])
+    , rules = \jurisdiction -> case [ruleSet | year <- yearsCovered env.ruleBook jurisdiction, Right ruleSet <- [rulesFor env.ruleBook jurisdiction year]] of
         [] -> stop (problem NotFound "There are no rules for this place.")
-        sets -> pure sets
+        ruleSets -> pure ruleSets
     }
  where
-  policy = maybe AsTheRulesSay AsIfAlways
+  selection = maybe AsTheRulesSay AsIfAlways
 
 -- | A company's currency is that of the rules it started under.
 companyEntry :: Env -> CompanyId -> Company -> Handler CompanyEntry
 companyEntry env companyId company = do
-  set <- orProblem ruleProblem (rulesFor env.book company.jurisdiction company.startedIn)
-  pure CompanyEntry {id = companyId, company, currency = set.currency}
+  ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction company.startedIn)
+  pure CompanyEntry {id = companyId, company, currency = ruleSet.currency}
 
 -- | Do something to an invoice. What exactly may depend on its current state.
 changeInvoice :: Env -> InvoiceId -> Int -> Day -> (Invoice -> Command) -> Handler InvoiceDetail
@@ -142,7 +142,7 @@ decideEvent env db companyId company on command current = do
           { today = latestToday now
           , firstYear = company.startedIn
           , nextNumber = invoiceNumber (yearOf on) (issued + 1)
-          , salesTaxOn = salesTaxFor env.book company.jurisdiction
+          , salesTaxOn = salesTaxFor env.ruleBook company.jurisdiction
           }
   event <- orProblem invoiceProblem (decide context on command current)
   pure RecordedEvent {on, recordedAt = now, event}
@@ -155,15 +155,15 @@ showInvoice env invoiceId = do
   current <- currentState invoiceId history
   counts <- case current of
     Issued i -> do
-      set <- orProblem ruleProblem (rulesFor env.book company.jurisdiction (yearOf i.issuedOn))
-      pure (Just (byMethod (timingFor company set) i))
+      ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction (yearOf i.issuedOn))
+      pure (Just (recognitionByMethod (prepaymentTreatmentFor company ruleSet) i))
     _ -> pure Nothing
   let detail terms draft taxes payments credits =
         InvoiceDetail
           { id = invoiceId
           , company = companyId
           , version = length history
-          , summary = summarise (earliestToday now) current
+          , summary = summarize (earliestToday now) current
           , terms
           , draft
           , taxes

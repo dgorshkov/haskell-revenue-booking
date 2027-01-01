@@ -13,7 +13,7 @@ module Booking.Report
   , ReportError (..)
   , yearlyReport
   , YearInShort (..)
-  , yearsInShort
+  , yearOverviews
   , asItStood
   ) where
 
@@ -26,7 +26,7 @@ import Booking.Json
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules
-import Booking.SalesTax (taxCharged)
+import Booking.SalesTax (salesTaxCharged)
 import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
 import Data.List (find, inits, sortOn)
@@ -78,7 +78,7 @@ data ReportLine = ReportLine
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain ReportLine
 
--- | Where the price of one invoice was counted, seen from the end of the year.
+-- | In which years one invoice was recognized, seen from the end of this one.
 data Crossing = Crossing
   { invoice :: InvoiceId
   , number :: InvoiceNumber
@@ -126,77 +126,77 @@ data ReportError
     NotStartedYet Year
   deriving stock (Eq, Show)
 
-yearlyReport :: RuleBook -> Company -> Policy -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError Report
-yearlyReport book company policy histories year = do
-  reports <- reportsThrough book company policy histories year
+yearlyReport :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError Report
+yearlyReport ruleBook company selection histories year = do
+  reports <- reportsThrough ruleBook company selection histories year
   maybe (Left (BeforeTheFirstYear company.startedIn)) Right (find ((== year) . (.year)) reports)
 
 -- | One report for each year. The books are kept from the start in any case,
 -- because every year depends on the ones before it.
-reportsThrough :: RuleBook -> Company -> Policy -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [Report]
-reportsThrough book company policy histories lastYear = do
+reportsThrough :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [Report]
+reportsThrough ruleBook company selection histories lastYear = do
   invoices <- Map.mapMaybe live <$> Map.traverseWithKey (\key -> first (BrokenHistory key) . replay) histories
-  books <- first RulesProblem (keepBooks book company policy invoices lastYear)
-  pure (zipWith (reportOn invoices) books (map reverse (inits books)))
+  books <- first RulesProblem (keepBooks ruleBook company selection invoices lastYear)
+  pure (zipWith (yearReport invoices) books (map reverse (inits books)))
  where
   live = \case
     Issued invoice -> Just invoice
     _ -> Nothing
 
 -- | Every year from the company's first up to and including this one.
-yearsInShort :: RuleBook -> Company -> Policy -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [YearInShort]
-yearsInShort book company policy histories lastYear =
+yearOverviews :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [YearInShort]
+yearOverviews ruleBook company selection histories lastYear =
   map (\r -> YearInShort {year = r.year, decision = r.decision, totals = r.totals})
-    <$> reportsThrough book company policy histories lastYear
+    <$> reportsThrough ruleBook company selection histories lastYear
 
 -- | Put one year's books into a report. Earlier years come latest first.
-reportOn :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
-reportOn invoices this earlier =
+yearReport :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
+yearReport invoices this earlier =
   Report
     { year = this.year
     , decision = this.decision
     , totals = Totals {sales, adjustment, revenue = sales <> adjustment, salesTax}
-    , months = [MonthTotal m (foldMap (.amount) [b | (_, b) <- this.sales, monthOf b.on == m]) | m <- [1 .. 12]]
-    , lines = sortOn (\l -> (l.on, l.number)) (concatMap line this.sales)
+    , months = [MonthTotal m (foldMap (.amount) [e | (_, e) <- this.entries, monthOf e.on == m]) | m <- [1 .. 12]]
+    , lines = sortOn (\l -> (l.on, l.number)) (concatMap line this.entries)
     , switch = do
-        change <- this.change
+        change <- this.methodChange
         before <- listToMaybe earlier
-        Just Switch {previously = before.decision.method, total = change.total, citation = change.citation}
+        Just Switch {previously = before.decision.method, total = change.adjustment, citation = change.citation}
     , instalments = this.instalments
-    , crossing = mapMaybe (uncurry crossingOf) (Map.toList invoices)
+    , crossing = mapMaybe (uncurry crossYearInvoice) (Map.toList invoices)
     }
  where
-  sales = foldMap ((.amount) . snd) this.sales
+  sales = foldMap ((.amount) . snd) this.entries
   adjustment = foldMap (.amount) this.instalments
-  salesTax = mconcat [amount | i <- Map.elems invoices, (d, amount) <- taxCharged i, yearOf d == this.year]
+  salesTax = mconcat [amount | i <- Map.elems invoices, (d, amount) <- salesTaxCharged i, yearOf d == this.year]
 
-  line (key, b) =
+  line (key, e) =
     [ ReportLine
         { invoice = key
         , number = i.number
         , customer = i.terms.customer.name
-        , on = b.on
-        , amount = b.amount
-        , cause = b.cause
+        , on = e.on
+        , amount = e.amount
+        , cause = e.cause
         }
     | Just i <- [Map.lookup key invoices]
     ]
 
-  salesHere = salesByInvoice this
+  recognizedHere = recognizedByInvoice this
   adjustedHere = adjustedByInvoice this
-  countedBefore = Map.unionsWith (<>) (concat [[salesByInvoice y, adjustedByInvoice y] | y <- earlier])
-  salesByInvoice y = Map.fromListWith (<>) [(key, b.amount) | (key, b) <- y.sales]
-  adjustedByInvoice y = maybe Map.empty (.perInvoice) y.change
+  recognizedBefore = Map.unionsWith (<>) (concat [[recognizedByInvoice y, adjustedByInvoice y] | y <- earlier])
+  recognizedByInvoice y = Map.fromListWith (<>) [(key, e.amount) | (key, e) <- y.entries]
+  adjustedByInvoice y = maybe Map.empty (.perInvoice) y.methodChange
 
-  crossingOf key i
+  crossYearInvoice key i
     | issuedHere && here /= price = Just crossing
     | not issuedHere && (here /= mempty || adjusted /= mempty) = Just crossing
     | otherwise = Nothing
    where
     issuedHere = yearOf i.issuedOn == this.year
     amountIn = Map.findWithDefault mempty key
-    before = amountIn countedBefore
-    here = amountIn salesHere
+    before = amountIn recognizedBefore
+    here = amountIn recognizedHere
     adjusted = amountIn adjustedHere
     price = netAfterCreditNotes i (yearEnd this.year)
     remaining = price `minus` (before <> here <> adjusted)

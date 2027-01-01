@@ -1,17 +1,17 @@
 -- | A company's books, year by year.
 --
 -- Each year asks its own rules which method applies. When the answer changes,
--- some income would be counted twice and some never, so the difference is worked
--- out and booked as an adjustment.
+-- some revenue would be counted twice and some never, so the difference is worked
+-- out and added as an adjustment.
 module Booking.Books
   ( YearBooks (..)
   , Decision (..)
   , TestResult (..)
   , MethodChange (..)
   , Instalment (..)
-  , Policy (..)
+  , MethodSelection (..)
   , keepBooks
-  , timingFor
+  , prepaymentTreatmentFor
   ) where
 
 import Booking.Calendar
@@ -35,8 +35,8 @@ import GHC.Generics (Generic)
 data YearBooks key = YearBooks
   { year :: Year
   , decision :: Decision
-  , sales :: [(key, Booking)]
-  , change :: Maybe (MethodChange key)
+  , entries :: [(key, RevenueEntry)]
+  , methodChange :: Maybe (MethodChange key)
   -- ^ Present in a year that uses a different method from the one before.
   , instalments :: [Instalment]
   -- ^ Parts of this and earlier adjustments that count in this year, this one first.
@@ -65,7 +65,7 @@ data TestResult = TestResult
   deriving (ToJSON) via Plain TestResult
 
 data MethodChange key = MethodChange
-  { total :: Money
+  { adjustment :: Money
   , perInvoice :: Map key Money
   , schedule :: [(Year, Money)]
   , citation :: Citation
@@ -83,7 +83,7 @@ data Instalment = Instalment
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Instalment
 
-data Policy
+data MethodSelection
   = -- | What the company wants, as far as the rules allow it.
     AsTheRulesSay
   | -- | One method throughout, to compare with.
@@ -91,53 +91,53 @@ data Policy
   deriving stock (Eq, Show)
 
 -- | Keep the books from the company's first year up to and including this one.
-keepBooks :: (Ord key) => RuleBook -> Company -> Policy -> Map key IssuedInvoice -> Year -> Either RuleError [YearBooks key]
-keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty mempty []
+keepBooks :: (Ord key) => RuleBook -> Company -> MethodSelection -> Map key IssuedInvoice -> Year -> Either RuleError [YearBooks key]
+keepBooks ruleBook company selection invoices lastYear = go firstYear Nothing Map.empty mempty []
  where
   -- No invoice can be dated before this year: 'Booking.Invoice.Decide.decide' sees to that.
   firstYear = company.startedIn
 
-  -- Receipts so far by year, what has been counted per invoice, and the
-  -- parts of adjustments that are still to come.
-  go year previous receipts counted toCome
+  -- Receipts so far by year, what has been recognized per invoice, and the
+  -- installments of adjustments that are still to come.
+  go year previous receipts recognized scheduled
     | year > lastYear = Right []
     | otherwise = do
-        rules <- rulesFor book company.jurisdiction year
-        let decision = decide policy company rules firstYear receipts
-        (change, earlier) <- case previous of
+        rules <- rulesFor ruleBook company.jurisdiction year
+        let decision = chooseMethod selection company rules firstYear receipts
+        (methodChange, earlier) <- case previous of
           Just method | method /= decision.method -> do
             rule <- maybe (Left (NoMethodChangeRule company.jurisdiction year)) Right rules.income.methodChange
-            let early = if decision.method == Cash then maybe id (bringForward year) rule.restDueOnReturnToCash else id
-            Right (Just (methodChange rule counted invoices year decision.method), early toCome)
-          _ -> Right (Nothing, toCome)
-        let sales = salesIn decision.method year
-            perInvoice = maybe Map.empty (.perInvoice) change
-            countedNow = Map.unionsWith (<>) [counted, perInvoice, Map.fromListWith (<>) [(key, b.amount) | (key, b) <- sales]]
-            (now, later) = partition ((== year) . (.due)) (maybe [] (partsOf year decision.method) change <> earlier)
+            let early = if decision.method == Cash then maybe id (accelerate year) rule.restDueOnReturnToCash else id
+            Right (Just (changeMethod rule recognized invoices year decision.method), early scheduled)
+          _ -> Right (Nothing, scheduled)
+        let entries = entriesIn decision.method year
+            perInvoice = maybe Map.empty (.perInvoice) methodChange
+            recognizedNow = Map.unionsWith (<>) [recognized, perInvoice, Map.fromListWith (<>) [(key, e.amount) | (key, e) <- entries]]
+            (now, later) = partition ((== year) . (.due)) (maybe [] (scheduleOf year decision.method) methodChange <> earlier)
             books =
               YearBooks
                 { year
                 , decision
-                , sales
-                , change
-                , instalments = map (.instalment) now
+                , entries
+                , methodChange
+                , instalments = map (.installment) now
                 }
-        (books :) <$> go (year + 1) (Just decision.method) (Map.insert year (foldMap ((.amount) . snd) sales) receipts) countedNow later
+        (books :) <$> go (year + 1) (Just decision.method) (Map.insert year (foldMap ((.amount) . snd) entries) receipts) recognizedNow later
 
-  salesIn method year = Map.findWithDefault [] year (salesByYear method)
+  entriesIn method year = Map.findWithDefault [] year (entriesByYear method)
 
   -- Worked out once per method, and only for the methods that are used.
-  salesByYear method = Map.findWithDefault Map.empty method salesByMethod
-  salesByMethod = Lazy.fromList [(method, group method) | method <- everyMethod]
+  entriesByYear method = Map.findWithDefault Map.empty method entriesByMethod
+  entriesByMethod = Lazy.fromList [(method, group method) | method <- everyMethod]
   everyMethod = Cash : [Accrual Timing {dueCountsAsReceived, deferral} | dueCountsAsReceived <- [False, True], deferral <- [minBound ..]]
-  -- Each booking goes to the front, because adding to the end copies the whole list.
+  -- Each entry goes to the front, because adding to the end copies the whole list.
   group method =
     fmap reverse . Map.fromListWith (<>) $
-      [(yearOf b.on, [(key, b)]) | (key, i) <- Map.toList invoices, b <- bookings method i]
+      [(yearOf e.on, [(key, e)]) | (key, i) <- Map.toList invoices, e <- revenueEntries method i]
 
 -- | Which method applies this year.
-decide :: Policy -> Company -> RuleSet -> Year -> Map Year Money -> Decision
-decide policy company rules firstYear receipts = case policy of
+chooseMethod :: MethodSelection -> Company -> RuleSet -> Year -> Map Year Money -> Decision
+chooseMethod selection company rules firstYear receipts = case selection of
   AsIfAlways basis -> Decision {wanted = basis, method = methodFor basis, cashRule = Nothing, test = Nothing}
   AsTheRulesSay -> case company.wants of
     AccrualBasis -> Decision {wanted = AccrualBasis, method = methodFor AccrualBasis, cashRule = Nothing, test = Nothing}
@@ -146,18 +146,18 @@ decide policy company rules firstYear receipts = case policy of
           wantsCash method test = Decision {wanted = CashBasis, method, cashRule, test}
        in case cashRule of
             Just (Always _) -> wantsCash Cash Nothing
-            Just (UpTo receiptsTest) ->
-              let result = testReceipts receiptsTest rules.year firstYear receipts
+            Just (UpTo test) ->
+              let result = testReceipts test rules.year firstYear receipts
                in wantsCash (methodFor (if result.passed then CashBasis else AccrualBasis)) (Just result)
             _ -> wantsCash (methodFor AccrualBasis) Nothing
  where
   methodFor = \case
     CashBasis -> Cash
-    AccrualBasis -> Accrual (timingFor company rules)
+    AccrualBasis -> Accrual (prepaymentTreatmentFor company rules)
 
 -- | How accrual works for this company: what it chose, as far as the rules allow it.
-timingFor :: Company -> RuleSet -> Timing
-timingFor company rules =
+prepaymentTreatmentFor :: Company -> RuleSet -> Timing
+prepaymentTreatmentFor company rules =
   Timing
     { dueCountsAsReceived = rules.income.accrual.dueCountsAsReceived
     , deferral = case company.prepayments of
@@ -182,46 +182,46 @@ testReceipts rule year firstYear receipts =
   received = mconcat [Map.findWithDefault mempty y receipts | y <- years]
   count = max 1 (fromIntegral (length years)) :: Rational
 
--- | What the new method would have counted by the end of last year, less what was
--- counted. Without this, an invoice could be missed or counted twice.
-methodChange :: (Ord key) => MethodChangeRule -> Map key Money -> Map key IssuedInvoice -> Year -> Method -> MethodChange key
-methodChange rule counted invoices year method =
+-- | What the new method would have recognized by the end of last year, less what was
+-- recognized. Without this, an invoice could be missed or counted twice.
+changeMethod :: (Ord key) => MethodChangeRule -> Map key Money -> Map key IssuedInvoice -> Year -> Method -> MethodChange key
+changeMethod rule recognized invoices year method =
   MethodChange
-    { total
+    { adjustment
     , perInvoice
-    , schedule = if total == mempty then [] else zip [year ..] (spreadEvenly parts total)
+    , schedule = if adjustment == mempty then [] else zip [year ..] (spreadEvenly parts adjustment)
     , citation = rule.citation
     }
  where
   lastDay = yearEnd (year - 1)
   perInvoice = Map.filter (/= mempty) (Map.mapWithKey difference invoices)
-  difference key i = countedBy method i lastDay `minus` Map.findWithDefault mempty key counted
-  total = fold perInvoice
+  difference key i = recognizedThrough method i lastDay `minus` Map.findWithDefault mempty key recognized
+  adjustment = fold perInvoice
   parts
-    | total > mempty = rule.increaseOverYears
+    | adjustment > mempty = rule.increaseOverYears
     | otherwise = rule.decreaseOverYears
 
 -- | A part of an adjustment, and when it counts.
-data Planned = Planned
+data ScheduledInstallment = ScheduledInstallment
   { due :: Year
   , changedTo :: Method
-  , instalment :: Instalment
+  , installment :: Instalment
   }
 
-partsOf :: Year -> Method -> MethodChange key -> [Planned]
-partsOf changedIn changedTo change =
-  [ Planned {due, changedTo, instalment = Instalment {changedIn, part, parts = length change.schedule, amount, broughtForward = Nothing}}
+scheduleOf :: Year -> Method -> MethodChange key -> [ScheduledInstallment]
+scheduleOf changedIn changedTo change =
+  [ ScheduledInstallment {due, changedTo, installment = Instalment {changedIn, part, parts = length change.schedule, amount, broughtForward = Nothing}}
   | (part, (due, amount)) <- zip [1 ..] change.schedule
   ]
 
 -- | Back on cash, all that is left of an earlier change to accrual counts at once.
-bringForward :: Year -> Citation -> [Planned] -> [Planned]
-bringForward year rule toCome = ofCash <> map together (groupBy ((==) `on` (.instalment.changedIn)) ofAccrual)
+accelerate :: Year -> Citation -> [ScheduledInstallment] -> [ScheduledInstallment]
+accelerate year rule scheduled = ofCash <> map together (groupBy ((==) `on` (.installment.changedIn)) ofAccrual)
  where
-  (ofCash, ofAccrual) = partition ((== Cash) . (.changedTo)) toCome
+  (ofCash, ofAccrual) = partition ((== Cash) . (.changedTo)) scheduled
   together = \case
     next :| [] -> next
     next :| rest ->
-      let Instalment {changedIn, part, parts} = next.instalment
-          amount = foldMap (.instalment.amount) (next : rest)
-       in next {due = year, instalment = Instalment {changedIn, part, parts, amount, broughtForward = Just rule}}
+      let Instalment {changedIn, part, parts} = next.installment
+          amount = foldMap (.installment.amount) (next : rest)
+       in next {due = year, installment = Instalment {changedIn, part, parts, amount, broughtForward = Just rule}}

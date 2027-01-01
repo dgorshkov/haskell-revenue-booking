@@ -8,27 +8,27 @@ import Gen
 import Test.Hspec
 
 spec :: RuleBook -> Spec
-spec book = do
+spec ruleBook = do
   it "covers the US from 2019 to 2027" $
-    yearsCovered book us `shouldBe` [2019 .. 2027]
+    yearsCovered ruleBook us `shouldBe` [2019 .. 2027]
 
   it "has the cash-method limit the IRS published for each year" $
     [limitFor y | y <- [2019 .. 2027]]
       `shouldBe` [Right (Just (dollars (n * 1000000))) | n <- [26, 26, 26, 27, 29, 30, 31, 32, 33]]
 
   it "has the rest of an increase count at once from 2021, when a company goes back to cash" $
-    [isJust . (.restDueOnReturnToCash) <$> r.income.methodChange | y <- [2019 .. 2027], Right r <- [rulesFor book us y]]
+    [isJust . (.restDueOnReturnToCash) <$> r.income.methodChange | y <- [2019 .. 2027], Right r <- [rulesFor ruleBook us y]]
       `shouldBe` map (Just . (>= 2021)) [2019 .. 2027 :: Int]
 
   it "refuses a year without rules instead of using a neighbour" $
-    (() <$ rulesFor book us 2031) `shouldBe` Left (NoRulesFor us 2031)
+    (() <$ rulesFor ruleBook us 2031) `shouldBe` Left (NoRulesFor us 2031)
 
   it "refuses a jurisdiction without rules" $
-    (() <$ rulesFor book (Jurisdiction "XX") 2025) `shouldBe` Left (NoRulesFor (Jurisdiction "XX") 2025)
+    (() <$ rulesFor ruleBook (Jurisdiction "XX") 2025) `shouldBe` Left (NoRulesFor (Jurisdiction "XX") 2025)
 
   describe "building a rule book" $ do
     it "rejects two rule sets for the same year" $
-      withRules 2024 $ \r -> (() <$ ruleBook [r, r]) `shouldBe` Left (TwoRuleSetsFor us 2024)
+      withRules 2024 $ \r -> (() <$ makeRuleBook [r, r]) `shouldBe` Left (TwoRuleSetsFor us 2024)
 
     it "rejects a gap between tax periods" $
       rejectsPeriods [((2024, 1, 1), (2024, 5, 31)), ((2024, 7, 1), (2024, 12, 31))]
@@ -41,14 +41,14 @@ spec book = do
 
     it "rejects the same tax twice for one place and product" $
       withRules 2025 $ \r -> do
-        let with rules = () <$ ruleBook [r {salesTax = rules}]
+        let with rules = () <$ makeRuleBook [r {salesTax = rules}]
         with [taxRule "Federal" 500, taxRule "Provincial" 700] `shouldBe` Right ()
         with [taxRule "Federal" 500, taxRule "Federal" 700]
           `shouldBe` Left (SameTaxTwice 2025 (Region "CA") software "Federal")
 
     it "accepts periods that cover the year exactly" $
       withRules 2024 $ \r ->
-        (() <$ ruleBook [withPeriods [((2024, 1, 1), (2024, 6, 30)), ((2024, 7, 1), (2024, 12, 31))] r])
+        (() <$ makeRuleBook [withPeriods [((2024, 1, 1), (2024, 6, 30)), ((2024, 7, 1), (2024, 12, 31))] r])
           `shouldBe` Right ()
 
     it "rejects a file whose name and contents disagree" $
@@ -58,15 +58,15 @@ spec book = do
         checkFileName "CA" "2024.json" r `shouldBe` Left (FileNameMismatch "CA/2024.json")
  where
   limitFor y = do
-    r <- rulesFor book us y
+    r <- rulesFor ruleBook us y
     pure $ case Map.lookup Corporation r.income.cashMethod of
       Just (UpTo test) -> Just test.limit
       _ -> Nothing
 
-  withRules y check = either (expectationFailure . show) check (rulesFor book us y)
+  withRules y check = either (expectationFailure . show) check (rulesFor ruleBook us y)
 
   rejectsPeriods ps = withRules 2024 $ \r ->
-    (() <$ ruleBook [withPeriods ps r])
+    (() <$ makeRuleBook [withPeriods ps r])
       `shouldBe` Left (RatesDoNotCoverYear 2024 (Region "CA") (Category "software"))
 
 withPeriods :: [((Integer, Int, Int), (Integer, Int, Int))] -> RuleSet -> RuleSet

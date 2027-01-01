@@ -35,5 +35,5 @@ addSample :: Env -> Connection -> UTCTime -> Day -> CompanyId -> SampleYear -> E
 addSample env db now today companyId plan = do
   company <- lockedCompany db companyId
   lastNumberUsed <- lift (countIssued db companyId plan.year)
-  histories <- orProblem sampleProblem (generateSampleYear env.book company now today lastNumberUsed plan)
+  histories <- orProblem sampleProblem (generateSampleYear env.ruleBook company now today lastNumberUsed plan)
   lift (addHistories db companyId histories)

@@ -21,7 +21,7 @@ import Test.Hspec
 import Test.QuickCheck hiding (replay)
 
 spec :: RuleBook -> Spec
-spec book = do
+spec ruleBook = do
   describe "a sample year" $ do
     it "is the same for the same seed, and different for another" $ do
       invent plan `shouldBe` invent plan
@@ -29,7 +29,7 @@ spec book = do
 
     it "never asks for anything the rules refuse, whatever the plan" $
       forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used -> forAll (elements [us, canada]) $ \place ->
-        case generateSampleYear book (companyIn place) now today used p of
+        case generateSampleYear ruleBook (companyIn place) now today used p of
           Left e -> counterexample (show e) False
           Right histories ->
             conjoin
@@ -115,12 +115,12 @@ spec book = do
           r = report company' years 2025
       abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
  where
-  invent = generateSampleYear book company now today 0
-  demo = [(c, [either (error . show) id (generateSampleYear book c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
+  invent = generateSampleYear ruleBook company now today 0
+  demo = [(c, [either (error . show) id (generateSampleYear ruleBook c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
   methodsOf c = case lookup' c of
     years -> [(report c years y).decision.method | y <- [2019 .. 2026]]
   lookup' c = head' [years | (c', years) <- demo, c' == c]
-  report c years y = either (error . show) id (yearlyReport book c AsTheRulesSay (numbered years) y)
+  report c years y = either (error . show) id (yearlyReport ruleBook c AsTheRulesSay (numbered years) y)
   numbered :: [[[RecordedEvent]]] -> Map InvoiceId [RecordedEvent]
   numbered = Map.fromList . zip (map InvoiceId [1 ..]) . concat
 

@@ -1,8 +1,8 @@
 -- | Which invoices a sales tax rule was used on.
-module Booking.TaxUse
+module Booking.SalesTaxByRule
   ( RuleUse (..)
   , TaxedLine (..)
-  , usesOfSalesTax
+  , salesTaxByRule
   ) where
 
 import Booking.Calendar
@@ -41,8 +41,8 @@ data TaxedLine = TaxedLine
   deriving (ToJSON) via Plain TaxedLine
 
 -- | Every sales tax rule of one year, with the lines it was used on.
-usesOfSalesTax :: RuleSet -> [(InvoiceId, IssuedInvoice)] -> [RuleUse]
-usesOfSalesTax rules invoices = map use rules.salesTax
+salesTaxByRule :: RuleSet -> [(InvoiceId, IssuedInvoice)] -> [RuleUse]
+salesTaxByRule rules invoices = map use rules.salesTax
  where
   use rule = RuleUse {rule, tax = foldMap (.tax) lines, lines}
    where
