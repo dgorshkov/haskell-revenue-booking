@@ -1,0 +1,16 @@
+# An emulator of AWS that starts a container for each instance and each database.
+services:
+  aws:
+    image: floci/floci:2.8.0
+    user: root
+    ports:
+      - "4566:4566"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./emulated-amis.yaml:/emulated-amis.yaml:ro
+    environment:
+      FLOCI_SERVICES_EC2_IMAGE_CATALOG_OVERLAY_PATH: /emulated-amis.yaml
+      # Refuses what the policies do not allow, as AWS does.
+      FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED: "true"
+      # systemd needs it. Such a container could take over the machine it runs on.
+      FLOCI_SERVICES_EC2_ALLOW_PRIVILEGED_INSTANCES: "true"
