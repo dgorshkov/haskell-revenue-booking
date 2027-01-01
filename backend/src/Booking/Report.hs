@@ -113,7 +113,7 @@ yearlyReport ruleBook company selection histories year = do
 -- because every year depends on the ones before it.
 reportsThrough :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [Report]
 reportsThrough ruleBook company selection histories lastYear = do
-  invoices <- Map.mapMaybe live <$> Map.traverseWithKey (\key -> first (BrokenHistory key) . replay) histories
+  invoices <- Map.mapMaybe live <$> Map.traverseWithKey (\invoiceId -> first (BrokenHistory invoiceId) . replay) histories
   books <- first RulesProblem (keepBooks ruleBook company selection invoices lastYear)
   pure (zipWith (yearReport invoices) books (map reverse (inits books)))
  where
@@ -124,40 +124,40 @@ reportsThrough ruleBook company selection histories lastYear = do
 -- | Every year from the company's first up to and including this one.
 yearOverviews :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [YearOverview]
 yearOverviews ruleBook company selection histories lastYear =
-  map (\r -> YearOverview {year = r.year, decision = r.decision, totals = r.totals})
+  map (\report -> YearOverview {year = report.year, decision = report.decision, totals = report.totals})
     <$> reportsThrough ruleBook company selection histories lastYear
 
 -- | Put one year's books into a report. Earlier years come latest first.
 yearReport :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
-yearReport invoices this earlier =
+yearReport invoices thisYear earlierYears =
   Report
-    { year = this.year
-    , decision = this.decision
+    { year = thisYear.year
+    , decision = thisYear.decision
     , totals = Totals {recognized, adjustment, revenue = recognized <> adjustment, salesTax}
-    , months = [MonthTotal m (foldMap (.amount) [e | (_, e) <- this.entries, monthOf e.on == m]) | m <- [1 .. 12]]
-    , entries = sortOn (\l -> (l.on, l.number)) (concatMap entry this.entries)
+    , months = [MonthTotal month (foldMap (.amount) [entry | (_, entry) <- thisYear.entries, monthOf entry.on == month]) | month <- [1 .. 12]]
+    , entries = sortOn (\entry -> (entry.on, entry.number)) (concatMap reportEntry thisYear.entries)
     , methodChange = do
-        change <- this.methodChange
-        before <- listToMaybe earlier
-        Just MethodChangeSummary {previousMethod = before.decision.method, adjustment = change.adjustment, citation = change.citation}
-    , installments = this.installments
-    , crossYearInvoices = crossYearInvoices invoices this earlier
+        change <- thisYear.methodChange
+        yearBefore <- listToMaybe earlierYears
+        Just MethodChangeSummary {previousMethod = yearBefore.decision.method, adjustment = change.adjustment, citation = change.citation}
+    , installments = thisYear.installments
+    , crossYearInvoices = crossYearInvoices invoices thisYear earlierYears
     }
  where
-  recognized = foldMap ((.amount) . snd) this.entries
-  adjustment = foldMap (.amount) this.installments
-  salesTax = mconcat [amount | i <- Map.elems invoices, (d, amount) <- salesTaxCharged i, yearOf d == this.year]
+  recognized = foldMap ((.amount) . snd) thisYear.entries
+  adjustment = foldMap (.amount) thisYear.installments
+  salesTax = mconcat [amount | invoice <- Map.elems invoices, (day, amount) <- salesTaxCharged invoice, yearOf day == thisYear.year]
 
-  entry (key, e) =
+  reportEntry (invoiceId, entry) =
     [ ReportEntry
-        { invoice = key
-        , number = i.number
-        , customer = i.content.customer.name
-        , on = e.on
-        , amount = e.amount
-        , cause = e.cause
+        { invoice = invoiceId
+        , number = invoice.number
+        , customer = invoice.content.customer.name
+        , on = entry.on
+        , amount = entry.amount
+        , cause = entry.cause
         }
-    | Just i <- [Map.lookup key invoices]
+    | Just invoice <- [Map.lookup invoiceId invoices]
     ]
 
 -- | The events we knew of at this moment, for a report on this year.

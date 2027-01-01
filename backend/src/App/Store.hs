@@ -82,69 +82,69 @@ addCompany db company =
 allCompanies :: Connection -> IO [(CompanyId, Company)]
 allCompanies db = do
   rows <- query_ db "select id, details from companies order by id"
-  pure [(CompanyId company, details) | (company, Aeson details) <- rows]
+  pure [(CompanyId companyId, details) | (companyId, Aeson details) <- rows]
 
 findCompany :: Connection -> CompanyId -> IO (Maybe Company)
-findCompany db (CompanyId company) = do
-  rows <- query db "select details from companies where id = ?" (Only company)
+findCompany db (CompanyId companyId) = do
+  rows <- query db "select details from companies where id = ?" (Only companyId)
   pure (listToMaybe [details | Only (Aeson details) <- rows])
 
 -- | Make other requests for this company wait until this transaction ends.
 lockCompany :: Connection -> CompanyId -> IO ()
-lockCompany db (CompanyId company) =
-  void (query db "select id from companies where id = ? for no key update" (Only company) :: IO [Only Int])
+lockCompany db (CompanyId companyId) =
+  void (query db "select id from companies where id = ? for no key update" (Only companyId) :: IO [Only Int])
 
 -- | Add an invoice without events, and remember which request it was for.
 addInvoice :: Connection -> CompanyId -> UUID -> IO InvoiceId
-addInvoice db (CompanyId company) request =
-  InvoiceId <$> (onlyValue =<< query db "insert into invoices (company_id, request) values (?, ?) returning id" (company, request))
+addInvoice db (CompanyId companyId) requestId =
+  InvoiceId <$> (onlyValue =<< query db "insert into invoices (company_id, request) values (?, ?) returning id" (companyId, requestId))
 
 -- | The invoice that this request has already added.
 findInvoiceByRequest :: Connection -> CompanyId -> UUID -> IO (Maybe InvoiceId)
-findInvoiceByRequest db (CompanyId company) request = do
-  rows <- query db "select id from invoices where company_id = ? and request = ?" (company, request)
-  pure (listToMaybe [InvoiceId invoice | Only invoice <- rows])
+findInvoiceByRequest db (CompanyId companyId) requestId = do
+  rows <- query db "select id from invoices where company_id = ? and request = ?" (companyId, requestId)
+  pure (listToMaybe [InvoiceId invoiceId | Only invoiceId <- rows])
 
 -- | The company an invoice belongs to, and its events, oldest first.
 findHistory :: Connection -> InvoiceId -> IO (Maybe (CompanyId, [RecordedEvent]))
-findHistory db (InvoiceId invoice) = do
-  owners <- query db "select company_id from invoices where id = ?" (Only invoice)
-  rows <- query db "select applies_on, recorded_at, event from events where invoice_id = ? order by sequence" (Only invoice)
+findHistory db (InvoiceId invoiceId) = do
+  owners <- query db "select company_id from invoices where id = ?" (Only invoiceId)
+  rows <- query db "select applies_on, recorded_at, event from events where invoice_id = ? order by sequence" (Only invoiceId)
   pure $ case owners of
-    [Only company] -> Just (CompanyId company, [RecordedEvent on at event | (on, at, Aeson event) <- rows])
+    [Only companyId] -> Just (CompanyId companyId, [RecordedEvent on at event | (on, at, Aeson event) <- rows])
     _ -> Nothing
 
 companyHistories :: Connection -> CompanyId -> IO (Map InvoiceId [RecordedEvent])
-companyHistories db (CompanyId company) = do
+companyHistories db (CompanyId companyId) = do
   rows <-
     query
       db
       "select invoice_id, applies_on, recorded_at, event \
       \from events join invoices on invoices.id = invoice_id \
       \where company_id = ? order by invoice_id, sequence"
-      (Only company)
-  pure $ Map.fromAscListWith (flip (<>)) [(InvoiceId invoice, [RecordedEvent on at event]) | (invoice, on, at, Aeson event) <- rows]
+      (Only companyId)
+  pure $ Map.fromAscListWith (flip (<>)) [(InvoiceId invoiceId, [RecordedEvent on at event]) | (invoiceId, on, at, Aeson event) <- rows]
 
 -- | Add an event at this position in an invoice's history.
 appendEvent :: Connection -> InvoiceId -> Int -> RecordedEvent -> IO ()
-appendEvent db (InvoiceId invoice) position new =
+appendEvent db (InvoiceId invoiceId) position recorded =
   void $
     execute
       db
       "insert into events (invoice_id, sequence, applies_on, recorded_at, event) values (?, ?, ?, ?, ?)"
-      (invoice, position, new.on, new.recordedAt, Aeson new.event)
+      (invoiceId, position, recorded.on, recorded.recordedAt, Aeson recorded.event)
 
 -- | Add many new invoices with their events at once.
 addHistories :: Connection -> CompanyId -> [[RecordedEvent]] -> IO ()
-addHistories db (CompanyId company) histories = do
-  ids <- query db "insert into invoices (company_id) select ? from generate_series(1, ?) returning id" (company, length histories)
+addHistories db (CompanyId companyId) histories = do
+  ids <- query db "insert into invoices (company_id) select ? from generate_series(1, ?) returning id" (companyId, length histories)
   void $
     executeMany
       db
       "insert into events (invoice_id, sequence, applies_on, recorded_at, event) values (?, ?, ?, ?, ?)"
-      [ (invoice :: Int, position, new.on, new.recordedAt, Aeson new.event)
-      | (Only invoice, history) <- zip ids histories
-      , (position, new) <- zip [1 :: Int ..] history
+      [ (invoiceId :: Int, position, recorded.on, recorded.recordedAt, Aeson recorded.event)
+      | (Only invoiceId, history) <- zip ids histories
+      , (position, recorded) <- zip [1 :: Int ..] history
       ]
 
 -- | How many invoices the company has issued in this year. Events are never
@@ -152,13 +152,13 @@ addHistories db (CompanyId company) histories = do
 --
 -- The name of the event is as in @test/stored-events.json@.
 countIssued :: Connection -> CompanyId -> Year -> IO Int
-countIssued db (CompanyId company) year =
+countIssued db (CompanyId companyId) year =
   onlyValue
     =<< query
       db
       "select count(*) from events join invoices on invoices.id = invoice_id \
       \where company_id = ? and event ->> 'type' = 'Issued' and extract(year from applies_on) = ?"
-      (company, year)
+      (companyId, year)
 
 onlyValue :: [Only a] -> IO a
 onlyValue = \case

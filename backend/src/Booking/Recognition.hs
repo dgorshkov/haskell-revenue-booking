@@ -53,82 +53,82 @@ data Cause = PaymentReceived | PaymentFellDue | WorkDone | DeferralEnded | Credi
 
 -- | How much of the net total is recognized by the end of this day.
 recognizedThrough :: Method -> IssuedInvoice -> Day -> Money
-recognizedThrough method i d = case method of
+recognizedThrough method invoice day = case method of
   Cash
     -- Settled in full, all that is left counts. The share below can be a cent off when
     -- a credit note splits at exactly half a cent, because both parts are rounded up.
-    | paidThrough i d == grossTotal i `minus` creditedThrough i d -> netAfterCreditNotes i d
-    | otherwise -> share (paidThrough i d `ratioOf` grossTotal i) (netTotal i)
-  Accrual treatment -> share (recognizedShare treatment i d) (netAfterCreditNotes i d)
+    | paidThrough invoice day == grossTotal invoice `minus` creditedThrough invoice day -> netAfterCreditNotes invoice day
+    | otherwise -> share (paidThrough invoice day `ratioOf` grossTotal invoice) (netTotal invoice)
+  Accrual treatment -> share (recognizedShare treatment invoice day) (netAfterCreditNotes invoice day)
 
 -- | Everything that is recognized, in order of date.
 --
 -- Two things can happen on one day: more of the net total is recognized, and a credit
 -- note lowers it. They are separate entries, so that each has its own reason.
 revenueEntries :: Method -> IssuedInvoice -> [RevenueEntry]
-revenueEntries method i = filter ((/= mempty) . (.amount)) (concat (zipWith entriesOn (Nothing : map Just days) days))
+revenueEntries method invoice = filter ((/= mempty) . (.amount)) (concat (zipWith entriesOn (Nothing : map Just days) days))
  where
-  days = Set.toAscList (Set.fromList (recognitionDays method i))
+  days = Set.toAscList (Set.fromList (recognitionDays method invoice))
 
-  entriesOn previous d =
-    [ RevenueEntry d (beforeCreditNotes `minus` soFar) (causeOn method i d)
-    , RevenueEntry d (recognizedThrough method i d `minus` beforeCreditNotes) CreditNoteIssued
+  entriesOn previous day =
+    [ RevenueEntry day (beforeCreditNotes `minus` soFar) (causeOn method invoice day)
+    , RevenueEntry day (recognizedThrough method invoice day `minus` beforeCreditNotes) CreditNoteIssued
     ]
    where
-    soFar = maybe mempty (recognizedThrough method i) previous
+    soFar = maybe mempty (recognizedThrough method invoice) previous
     -- As if no credit note had been issued since.
-    beforeCreditNotes = recognizedThrough method i {creditNotes = [c | c <- i.creditNotes, Just c.on <= previous]} d
+    beforeCreditNotes = recognizedThrough method invoice {creditNotes = [c | c <- invoice.creditNotes, Just c.on <= previous]} day
 
 -- | Why more of an invoice is recognized on this day.
 causeOn :: Method -> IssuedInvoice -> Day -> Cause
-causeOn method i d = case method of
+causeOn method invoice day = case method of
   Cash -> PaymentReceived
   Accrual treatment
-    | earnedShare i d >= recognizedShare treatment i d -> WorkDone
+    | earnedShare invoice day >= recognizedShare treatment invoice day -> WorkDone
     | treatment.deferral /= NoDeferral -> DeferralEnded
-    | treatment.dueCountsAsReceived && d == dueDate i -> PaymentFellDue
+    | treatment.dueCountsAsReceived && day == dueDate invoice -> PaymentFellDue
     | otherwise -> PaymentReceived
 
 -- | The days on which the recognized amount can change.
 recognitionDays :: Method -> IssuedInvoice -> [Day]
-recognitionDays method i = map (.on) i.payments <> map (.on) i.creditNotes <> accrualDays
+recognitionDays method invoice = map (.on) invoice.payments <> map (.on) invoice.creditNotes <> accrualDays
  where
   accrualDays = case method of
     Cash -> []
-    Accrual treatment -> monthlyEarningDays i.content.work <> case treatment.deferral of
+    Accrual treatment -> monthlyEarningDays invoice.content.work <> case treatment.deferral of
       NoDeferral -> dueDays treatment
-      UntilEndOfNextYear -> [yearEnd (yearOf d + 1) | d <- dueDays treatment <> map (.on) i.payments <> map (.on) i.creditNotes]
+      UntilEndOfNextYear -> [yearEnd (yearOf received + 1) | received <- dueDays treatment <> map (.on) invoice.payments <> map (.on) invoice.creditNotes]
       UntilEarned -> []
-  dueDays treatment = [dueDate i | treatment.dueCountsAsReceived]
+  dueDays treatment = [dueDate invoice | treatment.dueCountsAsReceived]
 
 -- | Under accrual: the share of the net total that is recognized by the end of this day.
 recognizedShare :: PrepaymentTreatment -> IssuedInvoice -> Day -> Rational
-recognizedShare treatment i d = case treatment.deferral of
-  NoDeferral -> max (earnedShare i d) (receivedShare treatment i d)
+recognizedShare treatment invoice day = case treatment.deferral of
+  NoDeferral -> max (earnedShare invoice day) (receivedShare treatment invoice day)
   -- What was received by the end of a year has to be recognized by the end of the
   -- next one, whether or not it has been earned by then.
-  UntilEndOfNextYear -> max (earnedShare i d) (receivedShare treatment i (yearEnd (lastFullYear - 1)))
-  UntilEarned -> earnedShare i d
+  UntilEndOfNextYear -> max (earnedShare invoice day) (receivedShare treatment invoice (yearEnd (lastFullYear - 1)))
+  UntilEarned -> earnedShare invoice day
  where
-  lastFullYear = if d == yearEnd (yearOf d) then yearOf d else yearOf d - 1
+  lastFullYear = if day == yearEnd (yearOf day) then yearOf day else yearOf day - 1
 
 -- | The share of the gross total received by the end of this day. Under some rules,
 -- money that is due counts as received: the right to it is fixed.
 receivedShare :: PrepaymentTreatment -> IssuedInvoice -> Day -> Rational
-receivedShare treatment i d
-  | treatment.dueCountsAsReceived && dueDate i <= d = 1
-  | otherwise = paidThrough i d `ratioOf` (grossTotal i `minus` creditedThrough i d)
+receivedShare treatment invoice day
+  | treatment.dueCountsAsReceived && dueDate invoice <= day = 1
+  | otherwise = paidThrough invoice day `ratioOf` (grossTotal invoice `minus` creditedThrough invoice day)
 
 -- | The share of the work done by the end of this day. Work over a period is
 -- spread evenly by day, and recognized at the end of each month.
 earnedShare :: IssuedInvoice -> Day -> Rational
-earnedShare i d
-  | d >= work.to = 1
-  | monthsDone < work.from = 0
-  | otherwise = daysIn monthsDone / daysIn work.to
+earnedShare invoice day
+  | day >= work.to = 1
+  | lastMonthEnded < work.from = 0
+  | otherwise = daysIn lastMonthEnded / daysIn work.to
  where
-  work = i.content.work
-  monthsDone = lastMonthEnd d
+  work = invoice.content.work
+  lastMonthEnded = lastMonthEnd day
   daysIn end = fromIntegral (diffDays end work.from + 1)
 
 -- | The month ends within the period, and its last day.

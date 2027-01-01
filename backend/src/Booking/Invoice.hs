@@ -74,14 +74,14 @@ dueDate :: IssuedInvoice -> Day
 dueDate invoice = dueOn invoice.issuedOn invoice.content
 
 paidThrough, creditedThrough :: IssuedInvoice -> Day -> Money
-paidThrough i d = mconcat [p.value | p <- i.payments, p.on <= d]
-creditedThrough i d = mconcat [c.value.amount | c <- i.creditNotes, c.on <= d]
+paidThrough invoice day = mconcat [p.value | p <- invoice.payments, p.on <= day]
+creditedThrough invoice day = mconcat [c.value.amount | c <- invoice.creditNotes, c.on <= day]
 
 -- | The net total, less credit notes up to and including this day.
 --
 -- A credit note includes tax. It is split like the invoice itself.
 netAfterCreditNotes :: IssuedInvoice -> Day -> Money
-netAfterCreditNotes i d = netTotal i `minus` share (creditedThrough i d `ratioOf` grossTotal i) (netTotal i)
+netAfterCreditNotes invoice day = netTotal invoice `minus` share (creditedThrough invoice day `ratioOf` grossTotal invoice) (netTotal invoice)
 
 -- | The stored events do not form a possible history.
 data ReplayError = ImpossibleEvent Int | NoEvents
@@ -95,31 +95,31 @@ replay = \case
     start <- maybe (Left (ImpossibleEvent 0)) Right (begin created)
     foldM step start (zip [1 ..] rest)
  where
-  begin r = case r.event of
-    Event.Drafted content -> Just (Draft (Dated r.on content))
+  begin recorded = case recorded.event of
+    Event.Drafted content -> Just (Draft (Dated recorded.on content))
     _ -> Nothing
-  step invoice (position, r) = maybe (Left (ImpossibleEvent position)) Right (apply invoice r)
+  step current (position, recorded) = maybe (Left (ImpossibleEvent position)) Right (apply current recorded)
 
 apply :: Invoice -> RecordedEvent -> Maybe Invoice
-apply invoice r = case (invoice, r.event) of
-  (Draft _, Event.Saved content) -> Just (Draft (Dated r.on content))
-  (Draft _, Event.Issued as) ->
+apply current recorded = case (current, recorded.event) of
+  (Draft _, Event.Saved content) -> Just (Draft (Dated recorded.on content))
+  (Draft _, Event.Issued details) ->
     Just . Issued $
       IssuedInvoice
-        { number = as.number
-        , issuedOn = r.on
-        , lastIssuedOn = r.on
-        , content = as.content
-        , taxes = as.taxes
+        { number = details.number
+        , issuedOn = recorded.on
+        , lastIssuedOn = recorded.on
+        , content = details.content
+        , taxes = details.taxes
         , pendingEdit = Nothing
         , payments = []
         , creditNotes = []
         }
-  (Issued i, Event.Edited content) -> Just (Issued i {pendingEdit = Just (Dated r.on content)})
-  (Issued i, Event.EditDiscarded) -> Just (Issued i {pendingEdit = Nothing})
-  (Issued i, Event.Reissued as) ->
-    Just (Issued i {content = as.content, taxes = as.taxes, pendingEdit = Nothing, lastIssuedOn = r.on})
-  (Issued i, Event.PaymentReceived amount) -> Just (Issued i {payments = i.payments <> [Dated r.on amount]})
-  (Issued i, Event.Credited creditNote) -> Just (Issued i {creditNotes = i.creditNotes <> [Dated r.on creditNote]})
-  (Issued i, Event.Voided _) -> Just (Void i {pendingEdit = Nothing})
+  (Issued invoice, Event.Edited content) -> Just (Issued invoice {pendingEdit = Just (Dated recorded.on content)})
+  (Issued invoice, Event.EditDiscarded) -> Just (Issued invoice {pendingEdit = Nothing})
+  (Issued invoice, Event.Reissued details) ->
+    Just (Issued invoice {content = details.content, taxes = details.taxes, pendingEdit = Nothing, lastIssuedOn = recorded.on})
+  (Issued invoice, Event.PaymentReceived amount) -> Just (Issued invoice {payments = invoice.payments <> [Dated recorded.on amount]})
+  (Issued invoice, Event.Credited creditNote) -> Just (Issued invoice {creditNotes = invoice.creditNotes <> [Dated recorded.on creditNote]})
+  (Issued invoice, Event.Voided _) -> Just (Void invoice {pendingEdit = Nothing})
   _ -> Nothing

@@ -45,8 +45,8 @@ server :: Env -> Api AsServer
 server env =
   Api
     { companies = do
-        everyone <- onDatabase env allCompanies
-        traverse (uncurry (companyEntry env)) everyone
+        companies <- onDatabase env allCompanies
+        traverse (uncurry (companyEntry env)) companies
     , createCompany = \company -> do
         orProblem companyProblem (checkCompany env.ruleBook company)
         companyId <- onDatabase env (`addCompany` company)
@@ -58,11 +58,11 @@ server env =
           current <- currentState invoiceId history
           pure (InvoiceEntry invoiceId (summarize today current))
     , createInvoice = createInvoice env
-    , addSampleYear = \companyId new -> do
+    , addSampleYear = \companyId request -> do
         now <- liftIO env.now
-        when (new.on > latestToday now) $ stop (invoiceProblem (InTheFuture new.on))
-        inTransaction env $ \db -> addSample env db now new.on companyId new.plan
-        pure (SampleYearResult new.plan.invoices)
+        when (request.on > latestToday now) $ stop (invoiceProblem (InTheFuture request.on))
+        inTransaction env $ \db -> addSample env db now request.on companyId request.plan
+        pure (SampleYearResult request.plan.invoices)
     , report = \companyId year asOf asIfAlways -> do
         (company, histories) <- companyWithHistories env companyId
         orProblem reportProblem $ do
@@ -87,7 +87,7 @@ server env =
         (company, histories) <- companyWithHistories env companyId
         ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction year)
         current <- Map.traverseWithKey currentState histories
-        pure (salesTaxByRule ruleSet [(invoiceId, i) | (invoiceId, Issued i) <- Map.toList current])
+        pure (salesTaxByRule ruleSet [(invoiceId, invoice) | (invoiceId, Issued invoice) <- Map.toList current])
     , rules = \jurisdiction -> case [ruleSet | year <- yearsCovered env.ruleBook jurisdiction, Right ruleSet <- [rulesFor env.ruleBook jurisdiction year]] of
         [] -> stop (problem NotFound "There are no rules for this place.")
         ruleSets -> pure ruleSets
@@ -103,21 +103,21 @@ companyEntry env companyId company = do
 
 -- | The same request again adds nothing, and gets the invoice from the first time.
 createInvoice :: Env -> CompanyId -> CreateInvoiceRequest -> Handler InvoiceDetail
-createInvoice env companyId new = do
+createInvoice env companyId request = do
   invoiceId <- inTransaction env $ \db -> do
     company <- lockedCompany db companyId
-    lift (findInvoiceByRequest db companyId new.requestId) >>= maybe (add db company) (sameAsBefore db)
+    lift (findInvoiceByRequest db companyId request.requestId) >>= maybe (add db company) (sameAsBefore db)
   showInvoice env invoiceId
  where
   add db company = do
-    event <- decideEvent env db companyId company new.on (SaveDraft new.content) Nothing
-    invoiceId <- lift (addInvoice db companyId new.requestId)
+    event <- decideEvent env db companyId company request.on (SaveDraft request.content) Nothing
+    invoiceId <- lift (addInvoice db companyId request.requestId)
     lift (appendEvent db invoiceId 1 event)
     pure invoiceId
 
   sameAsBefore db invoiceId = do
     (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
-    when ([(e.on, e.event) | e <- take 1 history] /= [(new.on, Event.Drafted new.content)]) $
+    when ([(recorded.on, recorded.event) | recorded <- take 1 history] /= [(request.on, Event.Drafted request.content)]) $
       stop (problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
     pure invoiceId
 
@@ -141,12 +141,12 @@ changeInvoice env invoiceId version on toCommand = do
 decideEvent :: Env -> Connection -> CompanyId -> Company -> Day -> Command -> Maybe Invoice -> ExceptT Problem IO RecordedEvent
 decideEvent env db companyId company on command current = do
   now <- lift env.now
-  issued <- lift (countIssued db companyId (yearOf on))
+  issuedInYear <- lift (countIssued db companyId (yearOf on))
   let context =
         DecisionContext
           { today = latestToday now
           , firstYear = company.startedIn
-          , nextNumber = invoiceNumber (yearOf on) (issued + 1)
+          , nextNumber = invoiceNumber (yearOf on) (issuedInYear + 1)
           , salesTaxOn = salesTaxFor env.ruleBook company.jurisdiction
           }
   event <- orProblem invoiceProblem (decide context on command current)
@@ -159,9 +159,9 @@ showInvoice env invoiceId = do
   company <- orNotFound "company" (withDatabase env.pool (`findCompany` companyId))
   current <- currentState invoiceId history
   recognition <- case current of
-    Issued i -> do
-      ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction (yearOf i.issuedOn))
-      pure (Just (recognitionByMethod (prepaymentTreatmentFor company ruleSet) i))
+    Issued invoice -> do
+      ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction (yearOf invoice.issuedOn))
+      pure (Just (recognitionByMethod (prepaymentTreatmentFor company ruleSet) invoice))
     _ -> pure Nothing
   let detail content pendingEdit taxes payments creditNotes =
         InvoiceDetail
@@ -178,17 +178,17 @@ showInvoice env invoiceId = do
           , actions = possibleActions current
           , recognition
           }
-      issued i =
+      issuedDetail invoice =
         detail
-          i.content
-          ((.value) <$> i.pendingEdit)
-          i.taxes
-          [PaymentEntry {on = payment.on, amount = payment.value} | payment <- i.payments]
-          [CreditNoteEntry {on = note.on, amount = note.value.amount, reason = note.value.reason} | note <- i.creditNotes]
+          invoice.content
+          ((.value) <$> invoice.pendingEdit)
+          invoice.taxes
+          [PaymentEntry {on = payment.on, amount = payment.value} | payment <- invoice.payments]
+          [CreditNoteEntry {on = creditNote.on, amount = creditNote.value.amount, reason = creditNote.value.reason} | creditNote <- invoice.creditNotes]
   pure $ case current of
     Draft (Dated _ content) -> detail content Nothing [] [] []
-    Issued i -> issued i
-    Void i -> issued i
+    Issued invoice -> issuedDetail invoice
+    Void invoice -> issuedDetail invoice
 
 companyWithHistories :: Env -> CompanyId -> Handler (Company, Map InvoiceId [RecordedEvent])
 companyWithHistories env companyId = do

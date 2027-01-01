@@ -111,25 +111,25 @@ keepBooks ruleBook company selection invoices lastYear =
   -- No invoice can be dated before the first year: 'Booking.Invoice.Decide.decide' sees to that.
   nothingYet = CarriedForward {method = Nothing, receipts = Map.empty, recognized = Map.empty, scheduled = []}
 
-  keepYear before year = do
+  keepYear carried year = do
     rules <- rulesFor ruleBook company.jurisdiction year
-    let decision = chooseMethod selection company rules before.receipts
-        methodChanges = maybe False (/= decision.method) before.method
+    let decision = chooseMethod selection company rules carried.receipts
+        methodChanges = maybe False (/= decision.method) carried.method
     changeRule <- if methodChanges then Just <$> methodChangeRule rules else Right Nothing
     let entries = entriesIn decision.method year
-        methodChange = changeMethod before.recognized invoices year decision.method <$> changeRule
-        earlier = case changeRule >>= (.restDueOnReturnToCash) of
-          Just citation | decision.method == Cash -> accelerate year citation before.scheduled
-          _ -> before.scheduled
-        (now, later) = partition ((== year) . (.due)) (foldMap (scheduleOf year decision.method) methodChange <> earlier)
+        methodChange = changeMethod carried.recognized invoices year decision.method <$> changeRule
+        earlierInstallments = case changeRule >>= (.restDueOnReturnToCash) of
+          Just citation | decision.method == Cash -> accelerate year citation carried.scheduled
+          _ -> carried.scheduled
+        (dueNow, dueLater) = partition ((== year) . (.due)) (foldMap (scheduleOf year decision.method) methodChange <> earlierInstallments)
         after =
           CarriedForward
             { method = Just decision.method
-            , receipts = Map.insert year (foldMap ((.amount) . snd) entries) before.receipts
-            , recognized = Map.unionsWith (<>) [before.recognized, foldMap (.perInvoice) methodChange, recognizedByInvoice entries]
-            , scheduled = later
+            , receipts = Map.insert year (foldMap ((.amount) . snd) entries) carried.receipts
+            , recognized = Map.unionsWith (<>) [carried.recognized, foldMap (.perInvoice) methodChange, recognizedByInvoice entries]
+            , scheduled = dueLater
             }
-    Right (after, YearBooks {year, decision, entries, methodChange, installments = map (.installment) now})
+    Right (after, YearBooks {year, decision, entries, methodChange, installments = map (.installment) dueNow})
 
   methodChangeRule rules =
     maybe (Left (NoMethodChangeRule company.jurisdiction rules.year)) Right rules.income.methodChange
@@ -142,10 +142,10 @@ keepBooks ruleBook company selection invoices lastYear =
   -- Each entry goes to the front, because adding to the end copies the whole list.
   entriesByYear method =
     fmap reverse . Map.fromListWith (<>) $
-      [(yearOf e.on, [(key, e)]) | (key, i) <- Map.toList invoices, e <- revenueEntries method i]
+      [(yearOf entry.on, [(key, entry)]) | (key, invoice) <- Map.toList invoices, entry <- revenueEntries method invoice]
 
 recognizedByInvoice :: (Ord key) => [(key, RevenueEntry)] -> Map key Money
-recognizedByInvoice entries = Map.fromListWith (<>) [(key, e.amount) | (key, e) <- entries]
+recognizedByInvoice entries = Map.fromListWith (<>) [(key, entry.amount) | (key, entry) <- entries]
 
 -- | Which method applies this year.
 chooseMethod :: MethodSelection -> Company -> RuleSet -> Map Year Money -> MethodDecision
@@ -207,7 +207,7 @@ changeMethod recognized invoices year method rule =
  where
   lastDay = yearEnd (year - 1)
   perInvoice = Map.filter (/= mempty) (Map.mapWithKey difference invoices)
-  difference key i = recognizedThrough method i lastDay `minus` Map.findWithDefault mempty key recognized
+  difference key invoice = recognizedThrough method invoice lastDay `minus` Map.findWithDefault mempty key recognized
   adjustment = fold perInvoice
   parts
     | adjustment > mempty = rule.increaseOverYears
@@ -228,7 +228,7 @@ scheduleOf changedIn changedTo change =
 
 -- | Back on cash, all that is left of an earlier change to accrual counts at once.
 accelerate :: Year -> Citation -> [ScheduledInstallment] -> [ScheduledInstallment]
-accelerate year rule scheduled = ofCash <> map together (groupBy ((==) `on` (.installment.changedIn)) ofAccrual)
+accelerate year citation scheduled = ofCash <> map together (groupBy ((==) `on` (.installment.changedIn)) ofAccrual)
  where
   (ofCash, ofAccrual) = partition ((== Cash) . (.changedTo)) scheduled
   together = \case
@@ -236,4 +236,4 @@ accelerate year rule scheduled = ofCash <> map together (groupBy ((==) `on` (.in
     next :| rest ->
       let Installment {changedIn, part, parts} = next.installment
           amount = foldMap (.installment.amount) (next : rest)
-       in next {due = year, installment = Installment {changedIn, part, parts, amount, acceleratedBy = Just rule}}
+       in next {due = year, installment = Installment {changedIn, part, parts, amount, acceleratedBy = Just citation}}

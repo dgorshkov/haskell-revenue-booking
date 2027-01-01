@@ -38,5 +38,5 @@ recognitionByMethod treatment invoice = RecognitionByMethod {cash = forMethod Ca
   forMethod method = RecognitionByYear {years, awaitingPayment = net `minus` foldMap (.amount) years}
    where
     years = [YearAmount year amount | (year, amount) <- Map.toList totals, amount /= mempty]
-    totals = Map.fromListWith (<>) [(yearOf e.on, e.amount) | e <- revenueEntries method invoice]
+    totals = Map.fromListWith (<>) [(yearOf entry.on, entry.amount) | entry <- revenueEntries method invoice]
   net = netAfterCreditNotes invoice (maximum (invoice.issuedOn : map (.on) invoice.creditNotes))

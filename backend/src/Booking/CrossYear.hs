@@ -44,30 +44,30 @@ data Awaiting = AwaitingPayment | AwaitingWork
 -- | Those with something in this year, on either side: issued in it and not fully
 -- recognized, or issued earlier and recognized or adjusted now.
 crossYearInvoices :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> [CrossYearInvoice]
-crossYearInvoices invoices this earlier = mapMaybe (uncurry crossYearInvoice) (Map.toList invoices)
+crossYearInvoices invoices thisYear earlierYears = mapMaybe (uncurry crossYearInvoice) (Map.toList invoices)
  where
-  recognizedInThis = recognizedByInvoice this.entries
-  adjustedInThis = adjustedByInvoice this
-  recognizedInEarlier = Map.unionsWith (<>) (concat [[recognizedByInvoice books.entries, adjustedByInvoice books] | books <- earlier])
+  recognizedPerInvoice = recognizedByInvoice thisYear.entries
+  adjustedPerInvoice = adjustedByInvoice thisYear
+  recognizedBeforePerInvoice = Map.unionsWith (<>) (concat [[recognizedByInvoice books.entries, adjustedByInvoice books] | books <- earlierYears])
   adjustedByInvoice books = foldMap (.perInvoice) books.methodChange
 
-  crossYearInvoice invoice i
-    | yearOf i.issuedOn == this.year && recognizedThisYear /= netTotal = Just row
-    | yearOf i.issuedOn /= this.year && any (/= mempty) [recognizedThisYear, adjustedThisYear] = Just row
+  crossYearInvoice invoiceId invoice
+    | yearOf invoice.issuedOn == thisYear.year && recognizedThisYear /= netTotal = Just row
+    | yearOf invoice.issuedOn /= thisYear.year && any (/= mempty) [recognizedThisYear, adjustedThisYear] = Just row
     | otherwise = Nothing
    where
-    amountIn = Map.findWithDefault mempty invoice
-    recognizedBefore = amountIn recognizedInEarlier
-    recognizedThisYear = amountIn recognizedInThis
-    adjustedThisYear = amountIn adjustedInThis
-    netTotal = netAfterCreditNotes i (yearEnd this.year)
+    amountIn = Map.findWithDefault mempty invoiceId
+    recognizedBefore = amountIn recognizedBeforePerInvoice
+    recognizedThisYear = amountIn recognizedPerInvoice
+    adjustedThisYear = amountIn adjustedPerInvoice
+    netTotal = netAfterCreditNotes invoice (yearEnd thisYear.year)
     unrecognized = netTotal `minus` (recognizedBefore <> recognizedThisYear <> adjustedThisYear)
     row =
       CrossYearInvoice
-        { invoice
-        , number = i.number
-        , customer = i.content.customer.name
-        , issuedOn = i.issuedOn
+        { invoice = invoiceId
+        , number = invoice.number
+        , customer = invoice.content.customer.name
+        , issuedOn = invoice.issuedOn
         , netTotal
         , recognizedBefore
         , recognizedThisYear
@@ -76,6 +76,6 @@ crossYearInvoices invoices this earlier = mapMaybe (uncurry crossYearInvoice) (M
         , awaiting = if unrecognized == mempty then Nothing else Just awaited
         }
 
-  awaited = case this.decision.method of
+  awaited = case thisYear.decision.method of
     Cash -> AwaitingPayment
     Accrual _ -> AwaitingWork

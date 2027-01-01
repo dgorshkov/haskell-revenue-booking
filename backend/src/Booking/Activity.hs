@@ -46,15 +46,15 @@ data CreditNoteEntry = CreditNoteEntry {on :: Day, amount :: Money, reason :: Te
 activity :: [RecordedEvent] -> [Activity]
 activity = map describe . sortOn (.on)
  where
-  describe r =
-    let entry kind amount note = Activity {on = r.on, recordedAt = r.recordedAt, kind, amount, note}
-     in case r.event of
-          Event.Drafted _ -> entry DraftSaved Nothing Nothing
-          Event.Saved _ -> entry DraftSaved Nothing Nothing
-          Event.Issued _ -> entry Issued Nothing Nothing
-          Event.Edited _ -> entry EditSaved Nothing Nothing
-          Event.EditDiscarded -> entry EditDiscarded Nothing Nothing
-          Event.Reissued _ -> entry Reissued Nothing Nothing
-          Event.PaymentReceived amount -> entry PaymentReceived (Just amount) Nothing
-          Event.Credited creditNote -> entry CreditNoteIssued (Just creditNote.amount) (Just creditNote.reason)
-          Event.Voided reason -> entry Voided Nothing (Just reason)
+  describe recorded =
+    let happened kind amount note = Activity {on = recorded.on, recordedAt = recorded.recordedAt, kind, amount, note}
+     in case recorded.event of
+          Event.Drafted _ -> happened DraftSaved Nothing Nothing
+          Event.Saved _ -> happened DraftSaved Nothing Nothing
+          Event.Issued _ -> happened Issued Nothing Nothing
+          Event.Edited _ -> happened EditSaved Nothing Nothing
+          Event.EditDiscarded -> happened EditDiscarded Nothing Nothing
+          Event.Reissued _ -> happened Reissued Nothing Nothing
+          Event.PaymentReceived amount -> happened PaymentReceived (Just amount) Nothing
+          Event.Credited creditNote -> happened CreditNoteIssued (Just creditNote.amount) (Just creditNote.reason)
+          Event.Voided reason -> happened Voided Nothing (Just reason)
