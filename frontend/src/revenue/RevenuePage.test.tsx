@@ -48,6 +48,17 @@ describe("the revenue page", () => {
     expect(change).toHaveTextContent("Part 1 of 4");
   });
 
+  it("says why the rest of an adjustment counts at once", async () => {
+    const broughtForward = { label: "Rev. Proc. 2025-23", url: "https://example.test/rest" };
+    open("/companies/3/revenue/2024", {
+      "/companies/3/reports/2024": { ...report2024, instalments: [{ changedIn: 2022, part: 3, parts: 4, amount: 25_000_000, broughtForward }] },
+    });
+    const change = await section("Change of method");
+    expect(change).toHaveTextContent("Back on cash, the company cannot spread the change in 2022 any longer.");
+    expect(change).toHaveTextContent("All that was left of it, from part 3 of 4 on, is corrected this year: $250,000.");
+    expect(within(change).getByRole("link", { name: "Rev. Proc. 2025-23" })).toHaveAttribute("href", "https://example.test/rest");
+  });
+
   it("says that a company within the limit may use cash, and shows no change", async () => {
     open("/companies/3/revenue/2024");
     expect(await section("Why cash")).toHaveTextContent("within the 2024 limit of $30,000,000");
@@ -98,7 +109,7 @@ describe("the revenue page", () => {
 
   it("shows the report as it stood on an earlier date", async () => {
     const { user } = open("/companies/3/revenue/2025", {
-      "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.000Z": {
+      "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.999Z": {
         ...report2025,
         totals: { ...report2025.totals, revenue: 990_000 },
       },
@@ -112,7 +123,7 @@ describe("the revenue page", () => {
   });
 
   it("waits for a whole year while a date is typed", async () => {
-    open("/companies/3/revenue/2025", { "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.000Z": report2025 });
+    open("/companies/3/revenue/2025", { "/companies/3/reports/2025?asOf=2025-06-30T23%3A59%3A59.999Z": report2025 });
     const field = await screen.findByLabelText("As it stood on");
     // What the browser reports after each digit of the year.
     for (const value of ["0002-06-30", "0020-06-30", "0202-06-30"]) {
@@ -127,7 +138,7 @@ describe("the revenue page", () => {
   });
 
   it("keeps the earlier date when the year or the company changes", async () => {
-    const at = "?asOf=2025-06-30T23%3A59%3A59.000Z";
+    const at = "?asOf=2025-06-30T23%3A59%3A59.999Z";
     const { user } = open("/companies/3/revenue/2025?asOf=2025-06-30", {
       [`/companies/3/reports/2025${at}`]: report2025,
       [`/companies/3/reports/2024${at}`]: { ...report2025, year: 2024 },
@@ -144,14 +155,14 @@ describe("the revenue page", () => {
   it("counts what was entered until midnight on the person's own clock", async () => {
     vi.stubEnv("TZ", "America/Vancouver");
     open("/companies/3/revenue/2025?asOf=2025-06-30", {
-      "/companies/3/reports/2025?asOf=2025-07-01T06%3A59%3A59.000Z": { ...report2025, totals: { ...report2025.totals, revenue: 990_000 } },
+      "/companies/3/reports/2025?asOf=2025-07-01T06%3A59%3A59.999Z": { ...report2025, totals: { ...report2025.totals, revenue: 990_000 } },
     });
     expect(await screen.findByText("$9,900")).toBeVisible();
   });
 
   it("has no report for a year that had not started on the chosen day, and leads to one that had", async () => {
     const { user } = open("/companies/3/revenue/2026?asOf=2024-06-30", {
-      "/companies/3/reports/2024?asOf=2024-06-30T23%3A59%3A59.000Z": report2024,
+      "/companies/3/reports/2024?asOf=2024-06-30T23%3A59%3A59.999Z": report2024,
     });
     expect(await screen.findByText(/2026 had not started on Jun 30, 2024/)).toBeVisible();
     expect(screen.queryByRole("region", { name: "Revenue in 2026" })).not.toBeInTheDocument();

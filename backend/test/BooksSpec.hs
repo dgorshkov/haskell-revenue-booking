@@ -65,7 +65,7 @@ spec book = do
       fmap (.total) (in' 2025).change `shouldBe` Just (dollars 500000)
       fmap (.schedule) (in' 2025).change `shouldBe` Just [(y, dollars 125000) | y <- [2025 .. 2028]]
       map (.instalments) [in' 2025, in' 2026]
-        `shouldBe` [[Instalment 2025 1 4 (dollars 125000)], [Instalment 2025 2 4 (dollars 125000)]]
+        `shouldBe` [[Instalment 2025 1 4 (dollars 125000) Nothing], [Instalment 2025 2 4 (dollars 125000) Nothing]]
 
     it "names the invoice behind the adjustment" $
       fmap (.perInvoice) (in' 2025).change `shouldBe` Just (Map.singleton "straddling" (dollars 500000))
@@ -85,6 +85,26 @@ spec book = do
     fmap (map (\b -> (b.year, b.decision.method, b.instalments)) . drop 6) books
       `shouldBe` Right [(2025, Accrual usTiming, []), (2026, Cash, [])]
 
+  describe "going back to cash while an increase is still being spread" $ do
+    -- As above, $500,000 to spread from 2025 on, but receipts drop in time for 2026.
+    let straddling =
+          issuedWith (day 2024 12 20) (terms (day 2024 12 15) (dollars 500000)) [(day 2025 2 10, RecordPayment (dollars 550000))]
+        instalments rules =
+          map (\b -> (b.year, b.instalments)) . drop 6
+            <$> keepBooks rules company AsTheRulesSay (Map.insert "straddling" straddling (growing [25, 33, 41])) 2027
+
+    it "counts all that is left at once" $
+      instalments book
+        `shouldBe` Right
+          [ (2025, [Instalment 2025 1 4 (dollars 125000) Nothing])
+          , (2026, [Instalment 2025 2 4 (dollars 375000) (restDue 2026)])
+          , (2027, [])
+          ]
+
+    it "keeps spreading it where the rules do not ask for that" $
+      (instalments =<< changing (\rule -> rule {restDueOnReturnToCash = Nothing}))
+        `shouldBe` Right [(y, [Instalment 2025 n 4 (dollars 125000) Nothing]) | (y, n) <- [(2025, 1), (2026, 2), (2027, 3)]]
+
   it "stops when the method changes and there is no rule for that" $ do
     let withoutRule = [r {income = r.income {methodChange = Nothing}} | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
         books = (`keepBooks` company) <$> ruleBook withoutRule
@@ -103,6 +123,22 @@ spec book = do
   it "stops at a year without rules" $
     (() <$ keepBooks book company AsTheRulesSay (growing [1, 1, 1]) 2028) `shouldBe` Left (NoRulesFor us 2028)
 
+  it "spreads every adjustment in full, and leaves nothing of a change to accrual after going back" $
+    forAll (genSmallLimits book) $ \(SmallLimits _ smallBook) -> forAll genInvoices $ \invoices ->
+      let books = either (error . show) id (keepBooks smallBook company AsTheRulesSay invoices 2027)
+          changes = [(b.year, b.decision.method, c) | b <- books, Just c <- [b.change]]
+          spreadFrom y = [(b.year, i) | b <- books, i <- b.instalments, i.changedIn == y]
+          -- Either the last year is covered, or the rest came early.
+          complete y c = all ((<= 2027) . fst) c.schedule || any (isJust . (.broughtForward) . snd) (spreadFrom y)
+          backAfter y = take 1 [y' | (y', Cash, _) <- changes, y' > y]
+          early = length [() | b <- books, i <- b.instalments, isJust i.broughtForward]
+       in checkCoverage . cover 5 (early > 0) "brings parts forward" $
+            conjoin
+              [ conjoin [foldMap ((.amount) . snd) (spreadFrom y) === c.total | (y, _, c) <- changes, complete y c]
+              , conjoin [property (all ((<= back) . fst) (spreadFrom y)) | (y, method, _) <- changes, method /= Cash, back <- backAfter y]
+              , conjoin [map (.changedIn) (take 1 b.instalments) === [b.year] | b <- books, Just c <- [b.change], c.total /= mempty]
+              ]
+
   it "counts every settled invoice exactly once, however often the method changes" $
     forAll (genSmallLimits book) $ \(SmallLimits _ smallBook) -> forAll genInvoices $ \invoices ->
       forAll (elements [IncludeOnReceipt, Defer]) $ \prepay ->
@@ -119,6 +155,13 @@ spec book = do
   testIn = testFor company
   testFor :: Company -> Integer -> Map Text LiveInvoice -> Maybe TestResult
   testFor c y invoices = either (const Nothing) ((.decision.test) . last) (keepBooks book c AsTheRulesSay invoices y)
+
+  restDue y = case rulesFor book us y of
+    Right r -> (.restDueOnReturnToCash) =<< r.income.methodChange
+    Left e -> error (show e)
+
+  -- The real rules with another rule for a change of method.
+  changing change = ruleBook [r {income = r.income {methodChange = change <$> r.income.methodChange}} | y <- yearsCovered book us, Right r <- [rulesFor book us y]]
 
   -- Receipts in millions for 2022 and the years after it.
   growing :: [Integer] -> Map Text LiveInvoice

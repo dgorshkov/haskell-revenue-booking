@@ -1,7 +1,7 @@
 import { useRef, type RefObject } from "react";
 import { Link } from "react-router";
 import { useCompaniesQuery, useInvoiceQuery, useRulesQuery } from "../api/api";
-import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Jurisdiction, Spread, Terms, Line, LineTax } from "../api/types";
+import type { ByMethod, CompanyId, InvoiceDetail, InvoiceId, Jurisdiction, Spread, Status, Terms, Line, LineTax } from "../api/types";
 import { date, percent } from "../format";
 import { InCurrencyOf, useMoney } from "../money";
 import { Top } from "../Top";
@@ -24,7 +24,7 @@ export function InvoicePage({ id }: { id: InvoiceId }) {
             <Heading invoice={invoice} title={heading} />
             {company && <Actions invoice={invoice} jurisdiction={company.jurisdiction} onSaved={() => heading.current?.focus()} />}
             <WhatWasSold invoice={invoice} />
-            {company && <WhereItCounts counts={invoice.counts} company={invoice.company} jurisdiction={company.jurisdiction} />}
+            {company && <WhereItCounts counts={invoice.counts} status={invoice.summary.status} company={invoice.company} jurisdiction={company.jurisdiction} />}
             <WhatHappened invoice={invoice} />
           </>
         ) : (
@@ -146,7 +146,7 @@ function TaxCells({ tax }: { tax: LineTax }) {
   );
 }
 
-function WhereItCounts({ counts, company, jurisdiction }: { counts: ByMethod | null; company: CompanyId; jurisdiction: Jurisdiction }) {
+function WhereItCounts({ counts, status, company, jurisdiction }: { counts: ByMethod | null; status: Status; company: CompanyId; jurisdiction: Jurisdiction }) {
   const covered = useRulesQuery(jurisdiction).data?.map((rules) => rules.year) ?? [];
   return (
     <Section title="Where it counts">
@@ -158,7 +158,7 @@ function WhereItCounts({ counts, company, jurisdiction }: { counts: ByMethod | n
           </tbody>
         </table>
       ) : (
-        <p>Nowhere. Only issued invoices count.</p>
+        <p>Nowhere. {status === "Cancelled" ? "This invoice is void." : "Only issued invoices count."}</p>
       )}
     </Section>
   );

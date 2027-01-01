@@ -2,6 +2,7 @@ module RulesSpec (spec) where
 
 import Booking.Rules
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isJust)
 import Data.Time (Day)
 import Gen
 import Test.Hspec
@@ -14,6 +15,10 @@ spec book = do
   it "has the cash-method limit the IRS published for each year" $
     [limitFor y | y <- [2019 .. 2027]]
       `shouldBe` [Right (Just (dollars (n * 1000000))) | n <- [26, 26, 26, 27, 29, 30, 31, 32, 33]]
+
+  it "has the rest of an increase count at once from 2021, when a company goes back to cash" $
+    [isJust . (.restDueOnReturnToCash) <$> r.income.methodChange | y <- [2019 .. 2027], Right r <- [rulesFor book us y]]
+      `shouldBe` map (Just . (>= 2021)) [2019 .. 2027 :: Int]
 
   it "refuses a year without rules instead of using a neighbour" $
     (() <$ rulesFor book us 2031) `shouldBe` Left (NoRulesFor us 2031)

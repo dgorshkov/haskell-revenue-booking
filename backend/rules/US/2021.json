@@ -4,6 +4,14 @@
   "currency": "USD",
   "changes": [
     {
+      "title": "Back to cash: the rest of an increase counts at once",
+      "detail": "Before, it could stay spread over the years that were left.",
+      "citation": {
+        "label": "Rev. Proc. 2022-9, section 15.18(7)(a)",
+        "url": "https://www.irs.gov/pub/irs-drop/rp-22-09.pdf"
+      }
+    },
+    {
       "title": "Maryland: cloud software 0% to 6%",
       "detail": "From March 14, decided by the date the payment is due.",
       "citation": {
@@ -63,6 +71,10 @@
       "citation": {
         "label": "Rev. Proc. 2015-13, section 7.03",
         "url": "https://www.irs.gov/pub/irs-drop/rp-15-13.pdf"
+      },
+      "restDueOnReturnToCash": {
+        "label": "Rev. Proc. 2022-9, section 15.18(7)(a)",
+        "url": "https://www.irs.gov/pub/irs-drop/rp-22-09.pdf"
       }
     }
   },

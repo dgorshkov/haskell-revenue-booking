@@ -16,7 +16,9 @@ export function ChangeOfMethod({ report }: { report: Report }) {
         </p>
       )}
       {report.instalments.map((instalment) => (
-        <p key={instalment.changedIn}>{share(instalment, whole)}</p>
+        <p key={instalment.changedIn}>
+          {share(instalment, whole)} {instalment.broughtForward && <Source citation={instalment.broughtForward} />}
+        </p>
       ))}
     </Section>
   );
@@ -30,7 +32,9 @@ function effect(total: number, whole: Write) {
   return "No sale is missed or counted twice, so there is nothing to correct.";
 }
 
-function share({ changedIn, part, parts, amount }: Instalment, whole: Write) {
+function share({ changedIn, part, parts, amount, broughtForward }: Instalment, whole: Write) {
+  if (broughtForward)
+    return `Back on cash, the company cannot spread the change in ${changedIn} any longer. All that was left of it, from part ${part} of ${parts} on, is corrected this year: ${whole(amount)}.`;
   const which = parts === 1 ? "All of it is corrected" : `Part ${part} of ${parts} is corrected`;
   return `${which} this year: ${whole(amount)}${part > 1 ? `, from the change in ${changedIn}` : ""}.`;
 }

@@ -76,9 +76,9 @@ leastSales :: Money
 leastSales = Money 500
 
 -- | The histories of a year's invoices, in order of invoice number. Nothing in them
--- is dated after today. The numbers continue after those already used that year.
-sampleYear :: RuleBook -> Company -> Day -> Int -> SampleYear -> Either SampleError [[Recorded]]
-sampleYear book company today used plan = do
+-- is dated after today, or recorded later than now. The numbers continue after those already used that year.
+sampleYear :: RuleBook -> Company -> UTCTime -> Day -> Int -> SampleYear -> Either SampleError [[Recorded]]
+sampleYear book company now today used plan = do
   when (plan.year < company.startedIn || plan.year > lastYear) $ Left (YearNotOpen company.startedIn lastYear)
   when (plan.invoices < 1 || plan.invoices > mostInvoices) $ Left (TooManyOrFew mostInvoices)
   when (plan.sales < foldMap (const leastSales) [1 .. plan.invoices]) $ Left (SalesTooLow leastSales)
@@ -109,7 +109,7 @@ sampleYear book company today used plan = do
           | otherwise = do
               let current = either (const Nothing) Just (replay done)
               event <- decide context next.on (next.request current) current
-              go (done <> [Recorded {on = next.on, recordedAt = UTCTime next.on tenInTheMorning, event}]) rest
+              go (done <> [Recorded {on = next.on, recordedAt = min now (UTCTime next.on tenInTheMorning), event}]) rest
     go [] story
 
   -- In UTC. At that time it is the same day from Hawaii to New Zealand.

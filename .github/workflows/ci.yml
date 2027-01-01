@@ -101,5 +101,9 @@ jobs:
           curl --silent --fail --retry 30 --retry-delay 2 --retry-all-errors http://localhost:3000/api/companies |
             grep "Quickstep Systems"
       - run: curl --silent --fail http://localhost:3000/companies/3/revenue/2025 | grep "Revenue booking"
+      - name: Stop, which must not take a kill
+        run: |
+          docker compose stop --timeout 30 backend
+          docker compose ps --all --format '{{.ExitCode}}' backend | grep --line-regexp 0
       - if: failure()
         run: docker compose logs

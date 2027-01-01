@@ -25,7 +25,7 @@ spec book = do
 
     it "never asks for anything the rules refuse, whatever the plan" $
       forAll genPlan $ \p -> forAll (choose (0, 30)) $ \used -> forAll (elements [us, canada]) $ \place ->
-        case sampleYear book (companyIn place) today used p of
+        case sampleYear book (companyIn place) now today used p of
           Left e -> counterexample (show e) False
           Right histories ->
             conjoin
@@ -35,7 +35,7 @@ spec book = do
               , property (sorted (concatMap issueDates histories))
               , property (all (all ((<= today) . (.on))) histories)
               , property (all (sorted . map (.recordedAt)) histories)
-              , property (all (all ((<= today) . utctDay . (.recordedAt))) histories)
+              , property (all (all ((<= now) . (.recordedAt))) histories)
               ]
 
     it "adds up to roughly the sales that were asked for" $
@@ -111,8 +111,8 @@ spec book = do
           r = report company' years 2025
       abs r.totals.adjustment.cents `shouldSatisfy` (> 10000000)
  where
-  invent = sampleYear book company today 0
-  demo = [(c, [either (error . show) id (sampleYear book c today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
+  invent = sampleYear book company now today 0
+  demo = [(c, [either (error . show) id (sampleYear book c now today 0 y) | y <- years]) | (c, years) <- demoCompanies 2026]
   methodsOf c = case lookup' c of
     years -> [(report c years y).decision.method | y <- [2019 .. 2026]]
   lookup' c = head' [years | (c', years) <- demo, c' == c]
@@ -129,6 +129,10 @@ head' = \case
 
 today :: Day
 today = day 2026 12 31
+
+-- | Early in the morning, before the time at which events of other days are recorded.
+now :: UTCTime
+now = UTCTime today (9 * 60 * 60)
 
 plan :: SampleYear
 plan = planFor 2024 (dollars 200000)

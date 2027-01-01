@@ -58,7 +58,7 @@ export const report2025: Report = {
     { invoice: 70, number: "2025-0004", customer: "Harbor Lights Hotel", on: "2025-02-10", amount: 5_000_000, cause: "WorkDone" },
   ],
   switch: { previously: { type: "Cash" }, total: 50_000_000, citation },
-  instalments: [{ changedIn: 2025, part: 1, parts: 4, amount: 12_500_000 }],
+  instalments: [{ changedIn: 2025, part: 1, parts: 4, amount: 12_500_000, broughtForward: null }],
   crossing: [
     {
       invoice: 61,
@@ -137,7 +137,7 @@ export const rules2025: RuleSet = {
       Individual: { type: "Always", value: { citation } },
     },
     prepayments: { deferral: "UntilEndOfNextYear", citation },
-    methodChange: { increaseOverYears: 4, decreaseOverYears: 1, citation },
+    methodChange: { increaseOverYears: 4, decreaseOverYears: 1, citation, restDueOnReturnToCash: { label: "Rev. Proc. 2025-23", url: "https://example.test/rest" } },
   },
   salesTax: [
     { name: "Sales tax", region: "CA", regionName: "California", category: "software", categoryName: "Cloud software", decidedBy: "PaymentDue", rates: [], citation },

@@ -78,6 +78,7 @@ executable revenue-booking
     , postgresql-simple
     , resource-pool
     , revenue-booking
+    , unix
     , wai-extra
     , warp
 

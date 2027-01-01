@@ -184,6 +184,18 @@ spec server book = around (withWorld server book) $ do
       (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
       sort (map (at ["summary", "number"]) (items list)) `shouldBe` [numbered 2025 n | n <- [1 .. 41]]
 
+    it "leaves reports as they stood intact, whatever happens to its invoices afterwards" $ \world -> do
+      company <- newCompany world "CashBasis"
+      writeIORef world.clock (morningOf 2026 1 5)
+      void (post world ("/companies/" <> shown company <> "/sample-years") (sampleOf 2026 40))
+      (_, list) <- get world ("/companies/" <> shown company <> "/invoices")
+      let ofToday = [at ["id"] i | i <- items list, at ["summary", "issuedOn"] i == "2026-01-05", at ["summary", "status"] i == "Unpaid"]
+      ofToday `shouldNotBe` []
+      writeIORef world.clock (UTCTime (fromGregorian 2026 1 5) (hours 9.25))
+      map fst <$> mapM (\invoice -> change world invoice "void" 2 "2026-01-05" ["reason" .= ("Sent twice" :: Text)]) ofToday
+        `shouldReturn` map (const 200) ofToday
+      fst <$> get world ("/companies/" <> shown company <> "/reports/2026?asOf=2026-01-05T09:30:00Z") `shouldReturn` 200
+
     it "is refused for a year that has not started" $ \world -> do
       company <- newCompany world "CashBasis"
       post world ("/companies/" <> shown company <> "/sample-years") (sampleOf 2027 40)

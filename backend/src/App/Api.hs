@@ -210,20 +210,20 @@ latestToday = utctDay . addUTCTime (14 * 60 * 60)
 -- | Fill an empty database with the demo companies.
 addDemo :: Env -> IO ()
 addDemo env = do
-  today <- utctDay <$> env.now
+  now <- env.now
   result <- withDatabase env.pool $ \db -> withTransaction db . runExceptT $ do
     existing <- lift (allCompanies db)
     when (null existing) $
-      for_ (demoCompanies (yearOf today)) $ \(company, years) -> do
+      for_ (demoCompanies (yearOf (utctDay now))) $ \(company, years) -> do
         key <- lift (addCompany db company)
-        for_ years (addSample env db today key)
+        for_ years (addSample env db now (utctDay now) key)
   either (fail . Text.unpack . (.message)) pure result
 
-addSample :: Env -> Connection -> Day -> CompanyId -> SampleYear -> ExceptT Problem IO ()
-addSample env db today key plan = do
+addSample :: Env -> Connection -> UTCTime -> Day -> CompanyId -> SampleYear -> ExceptT Problem IO ()
+addSample env db now today key plan = do
   company <- lift (lockCompany db key) *> found "company" (findCompany db key)
   used <- lift (issuedIn db key plan.year)
-  histories <- orProblem fromSample (sampleYear env.book company today used plan)
+  histories <- orProblem fromSample (sampleYear env.book company now today used plan)
   lift (addHistories db key histories)
 
 server :: Env -> Api AsServer
@@ -251,8 +251,8 @@ server env =
           pure invoice
         showInvoice env invoice
     , addSampleYear = \key plan -> do
-        today <- latestToday <$> liftIO env.now
-        inTransaction env $ \db -> addSample env db today key plan
+        now <- liftIO env.now
+        inTransaction env $ \db -> addSample env db now (latestToday now) key plan
         pure (Added plan.invoices)
     , report = \key year asOf asIfAlways -> do
         (company, histories) <- companyWithHistories env key

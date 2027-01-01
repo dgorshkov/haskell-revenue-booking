@@ -22,6 +22,9 @@ import Booking.Recognition
 import Booking.Rules
 import Data.Aeson (ToJSON)
 import Data.Foldable (fold)
+import Data.Function (on)
+import Data.List (partition)
+import Data.List.NonEmpty (NonEmpty (..), groupBy)
 import Data.Map.Lazy qualified as Lazy
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
@@ -36,7 +39,7 @@ data YearBooks key = YearBooks
   , change :: Maybe (MethodChange key)
   -- ^ Present in a year that uses a different method from the one before.
   , instalments :: [Instalment]
-  -- ^ Parts of this and earlier adjustments that count in this year.
+  -- ^ Parts of this and earlier adjustments that count in this year, this one first.
   }
   deriving stock (Eq, Show)
 
@@ -74,6 +77,8 @@ data Instalment = Instalment
   , part :: Int
   , parts :: Int
   , amount :: Money
+  , broughtForward :: Maybe Citation
+  -- ^ Why this part and all later ones count now, if they do.
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Instalment
@@ -93,30 +98,31 @@ keepBooks book company policy invoices lastYear = go firstYear Nothing Map.empty
   firstYear = company.startedIn
 
   -- Receipts so far by year, what has been counted per invoice, and the
-  -- adjustments still being spread.
-  go year previous receipts counted changes
+  -- parts of adjustments that are still to come.
+  go year previous receipts counted toCome
     | year > lastYear = Right []
     | otherwise = do
         rules <- rulesFor book company.jurisdiction year
         let decision = decide policy company rules firstYear receipts
-        change <- case previous of
+        (change, earlier) <- case previous of
           Just method | method /= decision.method -> do
             rule <- maybe (Left (NoMethodChangeRule company.jurisdiction year)) Right rules.income.methodChange
-            Right (Just (methodChange rule counted invoices year decision.method))
-          _ -> Right Nothing
+            let early = if decision.method == Cash then maybe id (bringForward year) rule.restDueOnReturnToCash else id
+            Right (Just (methodChange rule counted invoices year decision.method), early toCome)
+          _ -> Right (Nothing, toCome)
         let sales = salesIn decision.method year
             perInvoice = maybe Map.empty (.perInvoice) change
             countedNow = Map.unionsWith (<>) [counted, perInvoice, Map.fromListWith (<>) [(key, b.amount) | (key, b) <- sales]]
-            changesNow = changes <> [(year, c) | Just c <- [change]]
+            (now, later) = partition ((== year) . (.due)) (maybe [] (partsOf year decision.method) change <> earlier)
             books =
               YearBooks
                 { year
                 , decision
                 , sales
                 , change
-                , instalments = concatMap (instalmentsIn year) changesNow
+                , instalments = map (.instalment) now
                 }
-        (books :) <$> go (year + 1) (Just decision.method) (Map.insert year (foldMap ((.amount) . snd) sales) receipts) countedNow changesNow
+        (books :) <$> go (year + 1) (Just decision.method) (Map.insert year (foldMap ((.amount) . snd) sales) receipts) countedNow later
 
   salesIn method year = Map.findWithDefault [] year (salesByYear method)
 
@@ -195,9 +201,27 @@ methodChange rule counted invoices year method =
     | total > mempty = rule.increaseOverYears
     | otherwise = rule.decreaseOverYears
 
-instalmentsIn :: Year -> (Year, MethodChange key) -> [Instalment]
-instalmentsIn year (changedIn, change) =
-  [ Instalment {changedIn, part, parts = length change.schedule, amount}
+-- | A part of an adjustment, and when it counts.
+data Planned = Planned
+  { due :: Year
+  , changedTo :: Method
+  , instalment :: Instalment
+  }
+
+partsOf :: Year -> Method -> MethodChange key -> [Planned]
+partsOf changedIn changedTo change =
+  [ Planned {due, changedTo, instalment = Instalment {changedIn, part, parts = length change.schedule, amount, broughtForward = Nothing}}
   | (part, (due, amount)) <- zip [1 ..] change.schedule
-  , due == year
   ]
+
+-- | Back on cash, all that is left of an earlier change to accrual counts at once.
+bringForward :: Year -> Citation -> [Planned] -> [Planned]
+bringForward year rule toCome = ofCash <> map together (groupBy ((==) `on` (.instalment.changedIn)) ofAccrual)
+ where
+  (ofCash, ofAccrual) = partition ((== Cash) . (.changedTo)) toCome
+  together = \case
+    next :| [] -> next
+    next :| rest ->
+      let Instalment {changedIn, part, parts} = next.instalment
+          amount = foldMap (.instalment.amount) (next : rest)
+       in next {due = year, instalment = Instalment {changedIn, part, parts, amount, broughtForward = Just rule}}
