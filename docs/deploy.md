@@ -1,28 +1,32 @@
-# On a server
+# Deploying
 
-The server is described with [NixOS](https://nixos.org): nginx, the backend as a user with few rights, and Postgres. From that one description come a module for a NixOS machine and an image for EC2.
+The server is described in NixOS: nginx, the backend running as an unprivileged user, and Postgres. You can use it as a module on your own NixOS machine, or build an EC2 image from it.
 
-You need Linux on x86-64, and [Nix](https://nixos.org/download) with flakes turned on.
+You'll need x86-64 Linux and [Nix](https://nixos.org/download) with flakes enabled.
 
-| To | Run | Also needs |
-|---|---|---|
-| try it on an emulator of AWS | `nix run .#emulate keep` | Docker |
-| build the disk image for EC2 | `nix build .#ami` | KVM |
-| run all tests, in virtual machines | `nix flake check` | KVM |
+I haven't run this on real AWS yet, only on an emulator. Before using it for anything real, you'd also want HTTPS and some kind of login.
 
-> **Nothing here has run on AWS itself yet.** The site also needs a certificate for HTTPS, and [a login](../README.md#left-out), before anyone uses it for real.
+## NixOS
 
-## On a NixOS machine
-
-Import `nixosModules.default` from this flake and turn it on:
+Import `nixosModules.default` from the flake and enable it:
 
 ```nix
 services.revenue-booking.enable = true;
 ```
 
-The machine gets a Postgres of its own, unless `databaseUrlFile` names a file with the address of another one. See [`nix/server.nix`](../nix/server.nix).
+This sets up a local Postgres as well. To use another database, point `databaseUrlFile` at a file with its address. The options are in [`nix/server.nix`](../nix/server.nix).
 
-## On AWS
+## Trying it on an AWS emulator
+
+```sh
+nix run .#emulate keep
+```
+
+This needs Docker. It runs the same OpenTofu files as a real deployment, but against [Floci](https://github.com/floci-io/floci). Without `keep`, it tests the app, changes the database password, checks that the data survived, and cleans up. With `keep`, it waits before cleaning up so you can look around.
+
+Careful: the emulator's containers get full access to the machine Docker runs on, because systemd needs it.
+
+## AWS
 
 ```mermaid
 flowchart LR
@@ -38,18 +42,18 @@ flowchart LR
     ec2 -- "reads the password<br/>when it starts" --> ssm
 ```
 
-An instance holds no data, so an update is a new image and a new instance. [`deploy/main.tf`](../deploy/main.tf) describes all of this for [OpenTofu](https://opentofu.org), and [`nix/ec2.nix`](../nix/ec2.nix) says what is different on EC2.
+The setup is in [`deploy/main.tf`](../deploy/main.tf), and the EC2-specific parts of the server are in [`nix/ec2.nix`](../nix/ec2.nix). Instances don't hold any data, so to update one you build a new image and replace it.
 
-You need [credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-configure.html) for an account, with `us-east-1` as its region. This creates resources that cost money.
+You'll need [AWS credentials](https://docs.aws.amazon.com/cli/latest/userguide/cli-chap-configure.html) with the region set to `us-east-1`, and a machine with KVM to build the image. AWS will charge you for this.
 
-**1. Build and upload the image.** The upload prints its id, `ami-…`.
+Build the image and upload it, which prints an AMI id:
 
 ```sh
 nix build .#ami
 nix run github:NixOS/amis#upload-ami -- --ebs-direct --prefix revenue-booking- --image-info result/nix-support/image-info.json
 ```
 
-**2. Launch it.** It prints the address when it is done.
+Then launch it with that id. The address is printed at the end.
 
 ```sh
 cd deploy
@@ -57,28 +61,20 @@ tofu init
 tofu apply -var image=ami-…
 ```
 
-**Later: change the password of the database.** This replaces the instance and keeps the data.
+To change the database password later, raise `password_version`. This replaces the instance but keeps the data.
 
 ```sh
 tofu apply -var image=ami-… -var password_version=2
 ```
 
-**Remove it.** This deletes the database, without a last copy.
+To remove everything, **including the database, with no final snapshot**:
 
 ```sh
 tofu destroy -var image=ami-…
 ```
 
-## On the emulator
+## What's tested
 
-`nix run .#emulate` runs the same OpenTofu files against [Floci](https://github.com/floci-io/floci), uses the app, changes the password, checks that the data is still there, and removes everything. With `keep`, it waits before removing anything, so that you can look around.
+`nix flake check` needs KVM and runs two VM tests. The first sets up the NixOS module on one machine, uses it from another, and checks that the data survives a restart. The second boots the actual EC2 image with a fake metadata service, then throws it away and boots a fresh one against the same database.
 
-The emulator gives its containers full rights over Docker's machine, because systemd needs them. Run it only where that is fine.
-
-## What the tests show
-
-| Test | What is real | What is not |
-|---|---|---|
-| **The module** | One virtual machine is the server, and another uses it over the network. The data is still there after a restart. | |
-| **The image** | The very file that would be uploaded is booted, thrown away, and booted afresh with the same database. | The metadata service of EC2 is a stand-in. |
-| **The launch** | The OpenTofu files, a role that is checked, Postgres and the network. | It starts a container with the same NixOS configuration, not the image. Security groups are recorded and not enforced. |
+The emulator run covers the OpenTofu files, the IAM role, Postgres and the network. It starts a container with the same NixOS config, though, not the image itself, and it doesn't enforce security groups.

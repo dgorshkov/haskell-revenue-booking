@@ -1,19 +1,12 @@
 # Revenue booking
 
-An exercise in building a full-stack app for a finance domain, with real rules and sources:
+This is an exercise in building a full-stack app for a finance domain. The backend is Haskell, the frontend is React, invoices are event-sourced, and Nix builds the whole thing reproducibly, up to the server image.
 
-- **The domain** is revenue recognition: which year does an invoice count in, under the tax rules of the US and Canada from 2019 to 2027? [The problem](#the-problem)
-- **Event sourcing** models it. What happens to an invoice is stored as events that never change, and everything else is worked out from them. [How](#event-sourcing)
-- **Haskell and React** share the work. The accounting is pure Haskell functions behind a REST API, and the React frontend shows what they answer. [How](#haskell-for-the-domain-react-for-the-screen)
-- **Nix** makes it reproducible, from the compiler to the disk image of the server, and tests the result in virtual machines. [How](#nix-for-reproducibility)
-
-It is not a product and not tax advice. The companies, customers and invoices are made up.
-
-**Use it:** [Run it](#run-it) · [Things to try](#things-to-try) · [Development](docs/development.md) · [The rules](docs/rules.md) · [On a server](docs/deploy.md) · [Left out](#left-out)
+The domain is revenue recognition: deciding which year an invoice counts in. The rules are the real US and Canadian ones for 2019 to 2027, with links to the sources. The companies and invoices are made up, and none of this is tax advice.
 
 ## The problem
 
-Take a three-year plan for $36,000, sold and paid on November 1, 2024. Which year's revenue is it? That depends on the method and the country:
+Say a company sells a three-year plan for $36,000 and gets paid on November 1, 2024. Which year's revenue is that?
 
 | Counts in | 2024 | 2025 | 2026 | 2027 |
 |---|--:|--:|--:|--:|
@@ -21,15 +14,17 @@ Take a three-year plan for $36,000, sold and paid on November 1, 2024. Which yea
 | Accrual, US rules | $2,005.48 | $33,994.52 | | |
 | Accrual, Canadian rules | $2,005.48 | $12,000.00 | $12,000.00 | $9,994.52 |
 
-A company does not simply choose. In the US, one that grows beyond a limit has to give up the cash method, and the limit changes nearly every year. At the switch, some income would be counted twice and some never, so the difference has to be worked out and spread over up to four years. Meanwhile, invoices are corrected, credited and paid late, and sales tax changes in the middle of a year.
+With the cash method you count money when it arrives. With accrual you count it as you do the work, and countries disagree about how long you can put off the rest. In the US it all has to be counted by the end of the following year.
 
-That makes it a good exercise: the rules are precise, they change over time, and being off by a cent is wrong. [docs/rules.md](docs/rules.md) explains them.
+Companies don't always get to pick, either. A US corporation has to stop using cash once its average receipts pass a limit, and that limit goes up most years. When it switches, some invoices would be counted twice and others never, so you have to work out the difference and spread it over up to four years. Add late payments, credits, corrected invoices and sales tax rates that change in July, and it gets interesting.
+
+The details are in [docs/rules.md](docs/rules.md).
 
 <img src="docs/revenue.png" width="640" alt="The revenue page of Quickstep Systems for 2025, the year in which it has to switch from cash to accrual">
 
-## Run it
+## Running it
 
-You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose.
+With Docker installed:
 
 ```sh
 git clone https://github.com/dgorshkov/haskell-revenue-booking
@@ -37,33 +32,22 @@ cd haskell-revenue-booking
 docker compose up
 ```
 
-Then open <http://localhost:3000>. The first start compiles everything, which can take ten minutes or more. Later starts take seconds.
+Then go to <http://localhost:3000>. The first run compiles all the Haskell dependencies, so give it ten minutes or more.
 
-| To | Run |
-|---|---|
-| stop it | `docker compose down` |
-| start over with fresh demo data | `docker compose down --volumes`, then `docker compose up` |
-| use a newer version of the code | `docker compose up --build` |
+`docker compose down` stops it. Add `--volumes` to wipe the database too, and you'll get fresh demo data next time. After pulling new code, use `docker compose up --build`.
 
-There are two other ways to run it: [without Docker](docs/development.md), to change the code and run the tests, and [on a server](docs/deploy.md), with NixOS or on AWS.
+To run it without Docker, or to run the tests, see [docs/development.md](docs/development.md). For NixOS and AWS, see [docs/deploy.md](docs/deploy.md).
 
 ## Things to try
 
-The database starts with four companies, and invoices from 2019 on.
+There are four demo companies with invoices going back to 2019. Fernhill Design is a small studio on the cash method. Plainsail Software sells yearly plans and uses accrual. Quickstep Systems starts on cash and outgrows it. Tamarack Software is Canadian and sells plans of up to three years.
 
-| Company | Method | What it shows |
-|---|---|---|
-| Fernhill Design | Cash | A job done in December and paid in February counts in the second year. |
-| Plainsail Software | Accrual | Yearly plans paid up front: income that is not earned yet waits, but not beyond the next year. |
-| Quickstep Systems | Cash, then accrual | It outgrows the limit for cash in 2025 and has to switch. |
-| Tamarack Software | Accrual, in Canada | Plans of up to three years: income waits until it is earned. |
+- Open Quickstep's revenue page and compare 2024 with 2025, the year it has to switch.
+- On the same page, set "As it stood on" to June 30, 2025. You get the report as it looked that day.
+- Issue an invoice for IT services in Washington starting September 30, 2025, then another starting October 1. Only the second one is taxed.
+- On Fernhill's invoices page, generate 2024 with $200M in sales. It loses the cash method from 2025.
 
-1. **See a company switch.** Open the revenue page of Quickstep Systems and compare 2024 with 2025.
-2. **Go back in time.** Set "As it stood on" to June 30, 2025, to see the report as it was known then.
-3. **Cross a tax date.** Issue an invoice for IT services in Washington that start on September 30, 2025, and another for October 1. Only the second is taxed.
-4. **Outgrow the cash method.** On the invoices page of Fernhill Design, generate 2024 with sales of $200M. From 2025 on, it may not use cash any more.
-
-## How it is built
+## How it's built
 
 ```mermaid
 flowchart LR
@@ -83,7 +67,7 @@ flowchart LR
 
 ### Event sourcing
 
-Accounting has always worked like this: nothing in the books is erased, and a mistake is put right with another entry. So an invoice is not a row that gets updated, but a list of events: drafted, issued, paid, credited, and so on.
+Accountants don't erase entries. If something was wrong, they add another entry that fixes it. Event sourcing works the same way, so it's a natural fit here: an invoice is stored as the list of things that happened to it (drafted, issued, paid, credited...), and its current state is worked out from that list.
 
 ```mermaid
 flowchart LR
@@ -102,7 +86,7 @@ flowchart LR
     state -- "what decide knows" --> decide
 ```
 
-Three functions carry most of it, and none of them touches a database:
+Most of the logic is in three functions, all pure:
 
 ```haskell
 decide    :: Context -> Day -> Command -> Maybe Invoice -> Either InvoiceError Event
@@ -110,31 +94,28 @@ replay    :: [Recorded] -> Either ReplayError Invoice
 countedBy :: Method -> LiveInvoice -> Day -> Money
 ```
 
-What this brings:
+Every event records both the day it applies to and when it was entered. That's how "As it stood on" works: it ignores anything entered after that moment. Totals aren't stored anywhere, so they can't drift from the events, and a Postgres trigger blocks updates and deletes on the events table. If two people edit the same invoice, the slower one is told to look again.
 
-- **Reports from the past.** Each event has two dates: the day it applies to, and the moment it was entered. Leaving out what was entered later gives any report as it stood on an earlier day.
-- **Nothing gets out of step.** No balance or total is stored, so none can be wrong. A trigger in Postgres refuses to change or delete an event.
-- **Two people can work at once.** A change names the version it is based on, and is refused when somebody else was faster.
+There are downsides. Every report reads all of a company's events, and old event formats have to stay readable for good. I only did this for invoices. Companies are ordinary rows.
 
-What it costs: a report reads all events of a company, and events in an old format have to stay readable forever. Only invoices are stored this way. Companies are ordinary rows.
+### Haskell and React
 
-### Haskell for the domain, React for the screen
+Everything about accounting is in [`backend/src/Booking`](backend/src/Booking), which never touches the database or the clock. [`backend/src/App`](backend/src/App) adds the HTTP API and storage around it. If you want to read the code, start with [`Recognition.hs`](backend/src/Booking/Recognition.hs), which works out how much of an invoice has been counted by a given day, and then [`Books.hs`](backend/src/Booking/Books.hs), which picks the method each year and handles switches.
 
-- **Pure accounting.** [`backend/src/Booking`](backend/src/Booking) knows no database and no clock, and [`backend/src/App`](backend/src/App) is the thin layer around it. Start reading at [`Recognition.hs`](backend/src/Booking/Recognition.hs), which answers one question: how much of this invoice has been counted by the end of a given day? Then [`Books.hs`](backend/src/Booking/Books.hs) picks the method for each year, and [`Invoice.hs`](backend/src/Booking/Invoice.hs) has the events.
-- **Rules as data.** There is [one JSON file per country and year](backend/rules), and each rule names its source. They are checked when the backend starts.
-- **Properties, not only examples.** The tests make up random invoices and check what must always hold. Once an invoice is settled, its bookings add up to its price, to the cent, under both methods. Whatever changes of method a company goes through, every settled invoice is counted exactly once.
-- **One source of truth.** The frontend calculates no revenue. The API sends it the answers, the reasons, and even the list of actions that are possible on an invoice. Its TypeScript types are generated from the Haskell types, and CI fails when they differ.
+The tax rules are [JSON files](backend/rules), one per country and year, so a new year usually doesn't need any Haskell.
 
-### Nix for reproducibility
+Besides the usual examples, there are property tests that generate random invoices. One checks that a settled invoice's bookings always add up to its price, to the cent. Another puts a company through random method changes and checks that every settled invoice is still counted exactly once.
 
-[`flake.lock`](flake.lock) pins one revision of nixpkgs, and with it the compiler, the libraries, Postgres, nginx and the operating system. The npm packages are pinned by `package-lock.json`. From that, [`flake.nix`](flake.nix) builds the backend, the frontend, a NixOS module, and a disk image for EC2.
+The frontend doesn't calculate any revenue. It even asks the API which buttons to show on an invoice. Its TypeScript types are generated from the Haskell ones, and CI fails if they're out of date.
 
-`nix flake check` builds all of it, runs the tests, and boots the server and the image in virtual machines. CI does the same for every pull request. [docs/deploy.md](docs/deploy.md) has the details.
+### Nix
 
-Docker Compose and the setup by hand are there for convenience. They pin the versions of the Haskell and npm packages, but not everything below them.
+[`flake.lock`](flake.lock) pins nixpkgs, which fixes the compiler, libraries, Postgres, nginx and the OS. npm packages come from `package-lock.json`. The flake builds the backend and frontend, a NixOS module, and an EC2 disk image. `nix flake check` builds them, runs the tests, and boots the server and the image in VMs. CI runs it on every pull request.
 
-## Left out
+Docker Compose is there so you can try the app without Nix. It's less strict: Haskell and npm packages are pinned, but the base images and system packages can change.
 
-- **Logins and permissions.** Anyone who can reach the app can use it.
-- **Closing a year.** Correcting an old invoice changes the report of its year. "As it stood on" still shows the old answer.
-- **Income tax itself**, and much of the detail of sales tax. [docs/rules.md](docs/rules.md#left-out) has the list.
+## What's missing
+
+- There's no login. Anyone who can reach the app can use it.
+- You can't close a year. If you correct an old invoice, that year's report changes, though "As it stood on" still shows the old version.
+- It doesn't calculate income tax, and it leaves out a lot of sales tax detail. There's a list in [docs/rules.md](docs/rules.md#whats-left-out).

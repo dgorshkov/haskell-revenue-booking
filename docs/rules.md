@@ -1,12 +1,12 @@
 # The rules
 
-There is one file per country and year, from 2019 to 2027, in [`backend/rules`](../backend/rules). Each rule names its source, and each file says what changed from the year before. The app shows all of it on its Rules page.
+The rules are in [`backend/rules`](../backend/rules), one JSON file per country and year from 2019 to 2027. Every rule links to its source, and each file lists what changed since the year before. You can also browse them on the app's Rules page.
 
-> This is a demonstration, not tax advice.
+This is a demo, so please don't do your taxes with it.
 
 ## Income
 
-Each year, the app first decides which method the company uses. The method then decides when each invoice counts.
+The app works out a company's method for each year first, and that decides when its invoices count.
 
 ```mermaid
 flowchart LR
@@ -24,53 +24,41 @@ flowchart LR
     accrual -- "yes, in Canada" --> canada
 ```
 
-In the US, a payment that has fallen due counts as paid here, even if the money has not arrived.
+In the US, "paid" here includes payments that are due but haven't arrived yet.
 
 | | United States | Canada |
 |---|---|---|
-| **Who may use cash** | A corporation whose average receipts over the three years before stay within a limit: $26M in 2019, $33M in 2027 | No corporation, whatever its size |
-| **Accrual counts income when** | the work is done, the payment falls due or the money arrives, whichever is first | the work is done, or the money arrives before that. Money that is only due does not count |
-| **Income that is not earned yet may wait** | until the end of the next year | until it is earned, however many years that takes |
-| **Change of method** | An increase is spread over four years, a decrease counts at once | Does not come up |
+| Who can use cash | Corporations whose average receipts over the previous three years are within a limit ($26M in 2019, $33M in 2027) | No corporations |
+| When accrual counts income | When the work is done, the payment is due or the money arrives, whichever comes first | When the work is done, or when the money arrives if that's earlier. Being due isn't enough |
+| How long unearned income can wait | Until the end of the next year | Until it's earned |
+| Changing method | Increases are spread over four years, decreases count right away | Doesn't come up |
 
-In the US, a company that goes back to cash before the four years are over counts the rest of the increase at once. The files say so from 2021 on.
+If a US company goes back to cash before the four years are up, the rest of the increase counts right away. That rule is in the files from 2021.
 
 ## Sales tax
 
-The rate can change in the middle of a year, and a date decides which one applies. All of it is for two kinds of sale: cloud software and IT services.
+The app covers cloud software and IT services. Rates sometimes change mid-year, so each rule also says which date picks the rate.
 
-| | Places | The date that decides |
-|---|---|---|
-| **United States** | California, Maryland, Washington and Chicago. In some places and years the rate is 0% | The start of the service or the due date, depending on the place |
-| **Canada** | HST in Ontario and Nova Scotia. GST in Quebec, British Columbia, Manitoba and Alberta. Quebec adds its QST, and British Columbia and Manitoba tax cloud software on top | The date of the invoice, for most rates |
+For the US, there's California, Maryland, Washington and Chicago. Depending on the place, the rate goes by the start of the service or the due date. Some of these are 0% in some years.
 
-Recent changes in Canada: Nova Scotia's HST went from 15% to 14% in April 2025, and Manitoba started to tax cloud software in January 2026. No other change to these rules turned up, and none is announced for 2027 as of December 2026.
+For Canada, there's HST in Ontario and Nova Scotia, and GST in Quebec, British Columbia, Manitoba and Alberta. Quebec adds QST. British Columbia and Manitoba add their own tax on cloud software. Most rates go by the invoice date. The recent changes are Nova Scotia's HST, which dropped from 15% to 14% in April 2025, and Manitoba, which started taxing cloud software in January 2026. I found no other changes, and none announced for 2027 as of December 2026.
 
-## Weaker sources
+## Shaky sources
 
-Three of the sources are weaker than the rest:
+Three of the Canadian sources aren't great. The CRA's page on accounting methods is written for self-employed people, and applying it to corporations is an interpretation. Its bulletin on prepayments dates from 1988 and is archived. The QST rate comes from a PwC summary, not from Revenu Québec.
 
-- The Canadian tax agency's page on accounting methods is written for the self-employed. Applying it to corporations is a reading of it.
-- Its bulletin on prepayments is from 1988 and archived.
-- The rate of the QST comes from a summary by PwC, not from Revenu Québec.
+## Adding a year or a country
 
-## Add a year or a country
+For a new year, copy the previous file, say to `backend/rules/US/2028.json`, edit it, and describe what changed under `changes`. The tests list the years they expect, so update [`RulesSpec.hs`](../backend/test/RulesSpec.hs) or [`CanadaSpec.hs`](../backend/test/CanadaSpec.hs) too.
 
-**A new year is a new file**, like `backend/rules/US/2028.json`. Copy the year before, change what changed, and describe it under `changes`. Then add the year to [`RulesSpec.hs`](../backend/test/RulesSpec.hs), which lists the years it expects.
+A new country is a new folder. That works as long as its rules have the same shape as these: who can use cash, what counts as received, how long prepayments can wait, how adjustments are spread, and tax rates by place and date.
 
-**A new country is a new folder**, as long as its rules fit the same shape: who may use cash, what counts as received, how long prepayments may wait, how adjustments are spread, and tax rates by place and date.
+The backend checks the files at startup and won't start if a file is in the wrong place, if a tax has gaps or overlaps in its dates, or if the same tax is listed twice for one place and product. If there's no file for a year, you get an error instead of a report. Quietly using the previous year's rules would give you a wrong number that looks fine.
 
-The backend checks the files when it starts, and refuses to start when
+## What's left out
 
-- a file is not stored under its own country and year,
-- the rates of a tax leave out a day of the year, or cover one twice, or
-- a tax appears twice for the same place and kind of sale.
-
-A year without a file has no report. Falling back to another year's rules would look right and be wrong.
-
-## Left out
-
-- Income tax itself, and US companies with audited financial statements, which follow another rule for prepayments.
-- Tax shelters, and groups of companies that have to add up their receipts.
-- Local sales tax, registration thresholds, exemptions, and transition rules for contracts signed before a rate changed.
-- In Canada: the other provinces and territories, customers abroad, small suppliers, and Manitoba's condition that the payment was also made before 2026. Unbilled work is valued at its price.
+- Income tax itself.
+- US companies with audited financial statements, which have a different prepayment rule.
+- Tax shelters, and groups of companies that have to combine their receipts.
+- Local sales tax, registration thresholds, exemptions, and transition rules for contracts signed before a rate change.
+- In Canada: the other provinces and territories, customers abroad, small suppliers, and Manitoba's condition that payment was also made before 2026. Unbilled work is valued at its price.

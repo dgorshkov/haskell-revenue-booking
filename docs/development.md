@@ -1,10 +1,10 @@
 # Development
 
-You need GHC 9.10 and cabal (both from [GHCup](https://www.haskell.org/ghcup/)), Node 22, and Postgres with its client library (`libpq-dev` on Debian).
+You'll need GHC 9.10 and cabal (easiest with [GHCup](https://www.haskell.org/ghcup/)), Node 22, and Postgres with its client library (`libpq-dev` on Debian).
 
-## Run it without Docker
+## Running it
 
-**1. The backend**, on <http://localhost:8080>. It fills an empty database with the demo companies.
+Start the backend. It runs on port 8080 and adds the demo companies if the database is empty.
 
 ```sh
 createdb revenue_booking
@@ -13,7 +13,7 @@ cabal update
 DATABASE_URL=postgres:///revenue_booking cabal run revenue-booking
 ```
 
-**2. The frontend**, in a second terminal. Open <http://localhost:5173>. It passes requests on to the backend.
+Then start the frontend in another terminal and open <http://localhost:5173>.
 
 ```sh
 cd frontend
@@ -21,9 +21,9 @@ npm ci
 npm run dev
 ```
 
-## Tests and checks
+## Tests
 
-The integration tests create and drop databases of their own.
+The integration tests need a running Postgres. They create their own databases and drop them afterwards.
 
 ```sh
 cd backend
@@ -36,7 +36,7 @@ cd frontend
 npm run typecheck && npm run lint && npm test
 ```
 
-After changing a type in the API, generate the TypeScript types again, or CI fails:
+If you change a type in the API, regenerate the TypeScript types, or CI will fail:
 
 ```sh
 cd backend
@@ -45,8 +45,8 @@ cabal run -v0 typescript > ../frontend/src/api/types.ts
 
 ## Settings
 
-| Setting | Of the | Default |
+| Variable | Used by | Default |
 |---|---|---|
 | `DATABASE_URL` | backend | `postgres://localhost/revenue_booking` |
 | `PORT` | backend | `8080` |
-| `API_URL` | frontend, in development | `http://localhost:8080` |
+| `API_URL` | frontend dev server | `http://localhost:8080` |
