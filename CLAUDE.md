@@ -6,7 +6,7 @@ Event-sourced invoices and yearly revenue reports that follow real US and Canadi
 
 ## Commands
 
-GHC 9.10.3, cabal 3.16, Node 22, Postgres 16 and `libpq-dev`.
+GHC 9.10.3 and cabal 3.16 (from GHCup), Node 22, Postgres 16, and the Debian packages `libpq-dev` and `libgmp-dev`. Without the second one, nothing links (`cannot find -lgmp`).
 
 Backend, from `backend/` (the programs and tests read `rules/` and `db/` from the current folder):
 
