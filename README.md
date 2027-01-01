@@ -22,7 +22,7 @@ Companies don't always get to pick, either. A US corporation has to stop using c
 
 The details are in [docs/rules.md](docs/rules.md).
 
-## The app
+## The frontend
 
 <img src="docs/tour.gif" width="800" alt="A walk through the app. Quickstep Systems has to switch from cash to accrual in 2025. An invoice is written, issued and partly paid, and a sales tax rule opens to the invoices it was used on.">
 
@@ -34,7 +34,7 @@ You pick a company at the top of the sidebar. Under it are three pages:
 
 It works on a phone too, and has a dark mode.
 
-The frontend is built with React, Redux Toolkit Query and [Mantine](https://mantine.dev), and the layout and colors are modeled on [Mercury's demo](https://demo.mercury.com/dashboard). It doesn't calculate any revenue, and it even asks the API which buttons to show on an invoice. After every change it reads the numbers on the screen again. The filters and the chosen year are in the address, so you can bookmark what you're looking at.
+It is built with React, Redux Toolkit Query and [Mantine](https://mantine.dev), and the layout and colors are modeled on [Mercury's demo](https://demo.mercury.com/dashboard). It doesn't calculate any revenue, and it even asks the API which buttons to show on an invoice. After every change it reads the numbers on the screen again. The filters and the chosen year are in the address, so you can bookmark what you're looking at.
 
 ## Running it
 
