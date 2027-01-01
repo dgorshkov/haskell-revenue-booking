@@ -1,8 +1,11 @@
 module SamplesSpec (spec) where
 
 import Booking.Books
+import Booking.Calendar
 import Booking.Company
+import Booking.DemoCompanies
 import Booking.Invoice
+import Booking.Invoice.Event
 import Booking.Money
 import Booking.Recognition
 import Booking.Report

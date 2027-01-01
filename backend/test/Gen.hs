@@ -8,6 +8,7 @@ module Gen
   , usTiming
   , usWithoutDeferral
   , genTiming
+  , validBook
   , software
   , taxRule
   , terms
@@ -21,6 +22,8 @@ module Gen
   ) where
 
 import Booking.Invoice
+import Booking.Invoice.Decide
+import Booking.Invoice.Event
 import Booking.Money
 import Booking.Recognition (Timing (..))
 import Booking.Rules
@@ -54,6 +57,10 @@ usWithoutDeferral = Timing {dueCountsAsReceived = True, deferral = NoDeferral}
 -- | Accrual under any rules, those of the US and others.
 genTiming :: Gen Timing
 genTiming = Timing <$> arbitrary <*> elements [minBound ..]
+
+-- | A rule book made for a test. Mistakes in it are mistakes in the test.
+validBook :: [RuleSet] -> RuleBook
+validBook = either (error . show) id . ruleBook
 
 software :: Category
 software = Category "software"

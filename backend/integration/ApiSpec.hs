@@ -1,6 +1,8 @@
 module ApiSpec (spec) where
 
-import App.Api (Env (..), addDemo, application)
+import App.Demo (addDemo)
+import App.Env
+import App.Server (application)
 import App.Store (migrate)
 import Booking.Rules (RuleBook)
 import Control.Concurrent.Async (forConcurrently)

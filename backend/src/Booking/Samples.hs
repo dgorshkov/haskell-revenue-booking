@@ -1,20 +1,20 @@
-{-# LANGUAGE PatternSynonyms #-}
-
 -- | Invents a believable year of invoices.
 --
 -- A plan is turned into dated requests, and every request goes through
--- 'Booking.Invoice.decide' like a real one. So a sample cannot contain anything
+-- 'Booking.Invoice.Decide.decide' like a real one. So a sample cannot contain anything
 -- that could not have happened.
 module Booking.Samples
   ( SampleYear (..)
   , Business (..)
   , SampleError (..)
   , sampleYear
-  , demoCompanies
   ) where
 
+import Booking.Calendar
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Decide
+import Booking.Invoice.Event (Recorded (..))
 import Booking.Json
 import Booking.Money
 import Booking.Rules
@@ -28,16 +28,8 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.List.NonEmpty qualified as NonEmpty
 import Data.Ratio ((%))
 import Data.Text (Text)
-import Data.Time
-  ( Day
-  , UTCTime (..)
-  , addDays
-  , addGregorianMonthsClip
-  , diffDays
-  , fromGregorian
-  )
-import Data.Time.Calendar (DayPeriod (periodLastDay), Year, pattern YearMonthDay)
-import Data.Time.Calendar.Month (pattern YearMonth)
+import Data.Time (Day, UTCTime (..), addDays, addGregorianMonthsClip, diffDays)
+import Data.Time.Calendar (Year)
 import Data.Traversable (for)
 import GHC.Generics (Generic)
 import System.Random (StdGen, mkStdGen, uniformR)
@@ -89,9 +81,9 @@ sampleYear book company now today used plan = do
   setting =
     Setting
       { regions = nub [r.region | Right rules <- [rulesFor book company.jurisdiction plan.year], r <- rules.salesTax]
-      , opened = fromGregorian company.startedIn 1 1
-      , lastIssue = min today (fromGregorian plan.year 12 31)
-      , lastRuled = fromGregorian (maximum covered) 12 31
+      , opened = yearStart company.startedIn
+      , lastIssue = min today (yearEnd plan.year)
+      , lastRuled = yearEnd (maximum covered)
       }
 
   live position story = first NotPossible $ do
@@ -142,7 +134,7 @@ often = pick . (>>= \(times, a) -> a :| replicate (fromInteger times - 1) a)
 imagine :: Setting -> SampleYear -> Random [[Step]]
 imagine setting plan = do
   weights <- replicateM plan.invoices (between 40 200)
-  let firstDay = fromGregorian plan.year 1 1
+  let firstDay = yearStart plan.year
       daysOpen = diffDays setting.lastIssue firstDay
   issueDates <- sort <$> replicateM plan.invoices ((`addDays` firstDay) <$> between 0 daysOpen)
   for (zip issueDates weights) $ \(issued, weight) -> do
@@ -189,8 +181,7 @@ imagineTerms setting business issued price = do
         pure (Work (addDays (negate len) ended) ended)
         :| [ do
               -- This month's work.
-              let YearMonthDay y m _ = issued
-              pure (Work (fromGregorian y m 1) (periodLastDay (YearMonth y m)))
+              pure (Work (monthStart issued) (monthEnd issued))
            , do
               -- Billed before it starts.
               start <- (`addDays` issued) <$> between 10 50
@@ -266,48 +257,3 @@ customers =
        , "Kettle & Crumb"
        , "Lantern Travel"
        ]
-
--- | Four companies that show what the rules do, with a sample for each year up to
--- and including this one.
-demoCompanies :: Year -> [(Company, [SampleYear])]
-demoCompanies thisYear =
-  [ demo 100 studio Projects 30 [180, 150, 210, 260, 300, 340, 390, 430]
-  , demo 200 software Subscriptions 40 [600, 900, 1400, 1900, 2600, 3200, 3900, 4700]
-  , demo 300 growing ProjectsAndSubscriptions 50 [5000, 9000, 16000, 28000, 36000, 46000, 55000, 63000]
-  , demo 400 canadian LongSubscriptions 40 [500, 800, 1200, 1700, 2300, 2900, 3500, 4200]
-  ]
- where
-  demo seeds company business invoices thousands =
-    ( company
-    , [ SampleYear {year, business, sales = Money (n * 100000), invoices, seed = seeds + fromInteger year}
-      | (year, n) <- zip [company.startedIn .. thisYear] thousands
-      ]
-    )
-
-  studio =
-    Company
-      { name = "Fernhill Design"
-      , about = "A small studio. Counts income when the money arrives."
-      , jurisdiction = Jurisdiction "US"
-      , kind = Corporation
-      , startedIn = 2019
-      , wants = CashBasis
-      , prepayments = Defer
-      }
-  software =
-    studio
-      { name = "Plainsail Software"
-      , about = "Sells yearly plans paid up front. Uses accrual and defers what it has not earned."
-      , wants = AccrualBasis
-      }
-  growing =
-    studio
-      { name = "Quickstep Systems"
-      , about = "Wants the cash method, but outgrows the limit."
-      }
-  canadian =
-    studio
-      { name = "Tamarack Software"
-      , about = "Sells plans of up to three years, paid up front. Wants the cash method, which Canada does not allow."
-      , jurisdiction = Jurisdiction "CA"
-      }

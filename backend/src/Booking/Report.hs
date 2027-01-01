@@ -11,7 +11,6 @@ module Booking.Report
   , Awaiting (..)
   , Switch (..)
   , ReportError (..)
-  , InvoiceId (..)
   , yearlyReport
   , YearInShort (..)
   , yearsInShort
@@ -19,28 +18,25 @@ module Booking.Report
   ) where
 
 import Booking.Books
+import Booking.Calendar
 import Booking.Company
-import Booking.Invoice hiding (decide)
+import Booking.Invoice
+import Booking.Invoice.Event (Recorded (..))
 import Booking.Json
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules
 import Booking.SalesTax (taxCharged)
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
 import Data.List (find, inits, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
-import Data.Time (Day, UTCTime (utctDay), fromGregorian, toGregorian)
+import Data.Time (Day, UTCTime (utctDay))
 import Data.Time.Calendar (Year)
 import GHC.Generics (Generic)
-import Web.HttpApiData (FromHttpApiData)
-
-newtype InvoiceId = InvoiceId Int
-  deriving stock (Show)
-  deriving newtype (Eq, Ord, ToJSON, FromJSON, FromHttpApiData)
 
 data Report = Report
   { year :: Year
@@ -202,7 +198,7 @@ reportOn invoices this earlier =
     before = amountIn countedBefore
     here = amountIn salesHere
     adjusted = amountIn adjustedHere
-    price = priceAfterCredits i (fromGregorian this.year 12 31)
+    price = priceAfterCredits i (yearEnd this.year)
     remaining = price `minus` (before <> here <> adjusted)
     crossing =
       Crossing
@@ -221,9 +217,6 @@ reportOn invoices this earlier =
   awaited = case this.decision.method of
     Cash -> AwaitingPayment
     Accrual _ -> AwaitingWork
-
-monthOf :: Day -> Int
-monthOf d = let (_, m, _) = toGregorian d in m
 
 -- | The events we knew of at this moment, for a report on this year.
 asItStood :: UTCTime -> Year -> Map InvoiceId [Recorded] -> Either ReportError (Map InvoiceId [Recorded])

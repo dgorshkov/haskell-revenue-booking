@@ -1,6 +1,9 @@
 module InvoiceSpec (spec) where
 
 import Booking.Invoice
+import Booking.Invoice.Action
+import Booking.Invoice.Decide
+import Booking.Invoice.Event
 import Booking.Json ()
 import Booking.Money
 import Booking.Rules

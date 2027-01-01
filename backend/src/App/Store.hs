@@ -18,7 +18,7 @@ module App.Store
 
 import Booking.Company
 import Booking.Invoice
-import Booking.Report (InvoiceId (..))
+import Booking.Invoice.Event (Recorded (..))
 import Control.Exception (Exception, catch, throwIO, try)
 import Control.Monad (unless, void)
 import Data.Aeson (FromJSON, ToJSON)

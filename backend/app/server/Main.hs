@@ -1,6 +1,8 @@
 module Main (main) where
 
-import App.Api (Env (..), addDemo, application)
+import App.Demo (addDemo)
+import App.Env
+import App.Server (application)
 import App.Store (migrate)
 import Booking.RuleFiles (loadRuleBook)
 import Control.Monad (void)

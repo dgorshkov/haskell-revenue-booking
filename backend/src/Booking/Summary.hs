@@ -60,7 +60,7 @@ summarise today = \case
       , number = Just invoice.number
       , customer = invoice.terms.customer.name
       , issuedOn = Just invoice.issuedOn
-      , dueOn = Just (due invoice)
+      , dueOn = Just (dueDate invoice)
       , net = Invoice.net invoice
       , tax = Invoice.tax invoice
       , gross = Invoice.gross invoice
@@ -70,8 +70,6 @@ summarise today = \case
 
   liveStatus invoice
     | Invoice.outstanding invoice == mempty = Settled
-    | due invoice < today = Overdue
+    | dueDate invoice < today = Overdue
     | settled invoice > mempty = PartlyPaid
     | otherwise = Unpaid
-
-  due invoice = Invoice.dueOn invoice.issuedOn invoice.terms

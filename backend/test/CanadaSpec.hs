@@ -4,6 +4,7 @@ module CanadaSpec (spec) where
 import Booking.Books
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Event
 import Booking.Money
 import Booking.Recognition
 import Booking.Report
@@ -115,7 +116,7 @@ spec book = do
   -- There are no rules for 2028 yet, so those of 2027 stand in for them.
   longer = either (error . show) id $ do
     known <- traverse (rulesFor book canada) [2019 .. 2027]
-    ruleBook (known <> [r {year = 2028, salesTax = []} | r <- take 1 (reverse known)])
+    pure $ validBook (known <> [r {year = 2028, salesTax = []} | r <- take 1 (reverse known)])
 
   reports company = [either (error . show) id (yearlyReport longer company AsTheRulesSay (Map.singleton (InvoiceId 1) threeYears) y) | y <- [2025 .. 2028]]
   methodsIn company = [r.decision.method | r <- reports company]

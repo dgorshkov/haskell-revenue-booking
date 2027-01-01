@@ -10,8 +10,9 @@ module Booking.Activity
   , creditsIn
   ) where
 
-import Booking.Invoice (Recorded (..))
-import Booking.Invoice qualified as Invoice
+import Booking.Invoice.Content (Credit (..))
+import Booking.Invoice.Event (Recorded (..))
+import Booking.Invoice.Event qualified as Invoice
 import Booking.Json
 import Booking.Money
 import Data.Aeson (ToJSON)

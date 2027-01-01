@@ -1,7 +1,7 @@
 module YearsSpec (spec) where
 
 import Booking.Invoice
-import Booking.Recognition (priceAfterCredits)
+import Booking.Invoice.Decide
 import Booking.Years
 import Gen
 import Test.Hspec

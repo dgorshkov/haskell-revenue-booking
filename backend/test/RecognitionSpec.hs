@@ -1,6 +1,7 @@
 module RecognitionSpec (spec) where
 
 import Booking.Invoice
+import Booking.Invoice.Decide
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules (Deferral (..))

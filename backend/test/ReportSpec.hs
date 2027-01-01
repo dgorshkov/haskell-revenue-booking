@@ -3,6 +3,8 @@ module ReportSpec (spec) where
 import Booking.Books
 import Booking.Company
 import Booking.Invoice
+import Booking.Invoice.Decide
+import Booking.Invoice.Event
 import Booking.Recognition
 import Booking.Report
 import Booking.Rules
