@@ -20,7 +20,7 @@ With the cash method you count money when it arrives. With accrual you count it 
 
 Companies don't always get to pick, either. A US corporation has to stop using cash once its average receipts pass a limit, and that limit goes up most years. When it switches, some invoices would be counted twice and others never, so you have to work out the difference and spread it over up to four years. Add late payments, credits, corrected invoices and sales tax rates that change in July, and it gets interesting.
 
-The details are in [docs/rules.md](docs/rules.md).
+The details are in [docs/rules.md](docs/rules.md). The words used for all this are in [docs/glossary.md](docs/glossary.md).
 
 ## The frontend
 

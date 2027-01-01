@@ -57,7 +57,8 @@ A new invoice has no version yet, so `createInvoice` has the client name its req
 
 ## Things to know
 
-- Events are stored as JSON and can never be updated, not even by a migration: a trigger refuses it. Every old form has to stay readable, and `Plain` rejects unknown fields, so renaming or removing a field of an event breaks old data, as does adding one that is not `Maybe`. `LineTaxes` in `Invoice.hs` shows how an old form is read. Companies are ordinary rows and can be migrated, as in `db/002-prepayments.sql`.
+- Names follow [docs/glossary.md](docs/glossary.md): one word for each thing, in the code, the API, the pages and the docs.
+- Events are stored as JSON and can never be updated, not even by a migration: a trigger refuses it. Every old form has to stay readable, and `Plain` rejects unknown fields, so renaming or removing a field of an event breaks old data, as does adding one that is not `Maybe`. `LineTaxes` in `Invoice.hs` shows how an old form is read, and `test/stored-events.json` has one event of each kind in its stored form. Companies are ordinary rows and can be migrated, as in `db/002-prepayments.sql`.
 - Files in `backend/db` run once each, by name. Add a new one instead of changing one that exists.
 - Every event has two times: `on`, the day it applies to, and `recordedAt`, when it was entered. "As it stood on" filters by `recordedAt`.
 - The server does not know the person's day, so requests carry it (`on`). `latestToday` and `earliestToday` in `Api.hs` are for checking dates and for what nobody asked for.

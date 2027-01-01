@@ -33,6 +33,11 @@ spec = do
       bookings Cash (decemberJob [(day 2025 2 10, RecordPayment (dollars 550))])
         `shouldBe` [Booking (day 2025 2 10) (dollars 500) PaymentArrived]
 
+    it "counts all of what is left once nothing is owed, also when a credit splits at half a cent" $
+      -- 0.05 and 0.01 tax. Half of it is credited: 2.5 cents of the net total, which become 3.
+      bookings Cash (issuedWith (day 2025 1 1) (terms (day 2025 1 1) (Money 5)) [(day 2025 1 5, GiveCredit (Credit (Money 3) "late")), (day 2025 1 9, RecordPayment (Money 3))])
+        `shouldBe` [Booking (day 2025 1 9) (Money 2) PaymentArrived]
+
     it "counts nothing while nothing is paid" $
       bookings Cash (decemberJob []) `shouldBe` []
 
