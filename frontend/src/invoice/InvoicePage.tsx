@@ -3,19 +3,20 @@ import { IconArrowLeft } from "@tabler/icons-react";
 import { useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { invoicesOf } from "../address";
-import { useCompaniesQuery, useInvoiceQuery, useRulesQuery } from "../api/api";
+import { useInvoiceQuery, useRulesQuery } from "../api/api";
 import type { CompanyId, InvoiceContent, InvoiceDetail, InvoiceId, Jurisdiction, LineItem, LineTax, RecognitionByMethod, RecognitionByYear, Status } from "../api/types";
 import { date, percent } from "../format";
 import { InCurrencyOf, useMoney } from "../money";
 import { useTitle } from "../title";
 import { DataTable, Heading, Loading, LongText, Notice, NumberCell, Section, Source, Trouble } from "../ui";
+import { useCompany } from "../useCompany";
 import { Actions } from "./Actions";
 import { StatusBadge } from "./StatusBadge";
 import { activities } from "./words";
 
 export function InvoicePage({ id }: { id: InvoiceId }) {
   const { data: invoice, error, refetch } = useInvoiceQuery(id);
-  const company = useCompaniesQuery().data?.find((detail) => detail.id === invoice?.companyId)?.company;
+  const { company } = useCompany(invoice?.companyId);
   const heading = useRef<HTMLHeadingElement>(null);
   useTitle(invoice ? nameOf(invoice) : "Invoice", company?.name);
   // An invoice that was shown stays when it cannot be read again, and with it a form that is being filled in.
@@ -178,11 +179,11 @@ function WhatHappened({ invoice: { activity } }: { invoice: InvoiceDetail }) {
   return (
     <Section title="What happened">
       <Timeline role="list" active={activity.length} bulletSize={12} lineWidth={2} styles={{ itemTitle: { fontWeight: 450, fontSize: "var(--mantine-font-size-sm)" } }}>
-        {activity.map((detail, index) => (
-          <Timeline.Item key={index} role="listitem" title={activities[detail.kind] + (detail.amount === null ? "" : ` ${exact(detail.amount)}`)}>
+        {activity.map(({ kind, on, amount, note }, index) => (
+          <Timeline.Item key={index} role="listitem" title={activities[kind] + (amount === null ? "" : ` ${exact(amount)}`)}>
             <Text size="sm" c="dimmed">
-              <time dateTime={detail.on}>{date(detail.on)}</time>
-              {detail.note && ` · ${detail.note}`}
+              <time dateTime={on}>{date(on)}</time>
+              {note && ` · ${note}`}
             </Text>
           </Timeline.Item>
         ))}

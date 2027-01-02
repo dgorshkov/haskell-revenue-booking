@@ -1,7 +1,7 @@
 import { Anchor, DataList, Group, SimpleGrid, Stack, Text, TextInput } from "@mantine/core";
 import { useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useCompaniesQuery, useOverviewQuery, useReportQuery } from "../api/api";
+import { useOverviewQuery, useReportQuery } from "../api/api";
 import type { CompanyId, Day, Report } from "../api/types";
 import { date, isDay, thisYear, today, yearOf } from "../format";
 import { useMoney } from "../money";
@@ -9,6 +9,7 @@ import { RuleChanges } from "../rules/RuleChanges";
 import { useTitle } from "../title";
 import { Heading, Loading, Notice, Section, Trouble } from "../ui";
 import { YearLinks } from "../YearLinks";
+import { useCompany } from "../useCompany";
 import { CrossYearInvoices } from "./CrossYearInvoices";
 import { MethodChange } from "./MethodChange";
 import { MethodComparison } from "./MethodComparison";
@@ -32,18 +33,17 @@ function Revenue({ id, year }: Props) {
     `/companies/${companyId}/revenue/${inYear}${asOf ? `?asOf=${asOf}` : ""}`;
   const setAsOf = (day: string | undefined) => { setSearch(day ? { asOf: day } : {}, { replace: true }); };
 
-  const companies = useCompaniesQuery();
+  const { company, isLoading: companyIsLoading } = useCompany(id);
   const lastStarted = asOf ? yearOf(asOf) : Infinity;
   const report = useReportQuery({ companyId: id, year, asOf }, { skip: year > lastStarted });
   const overview = useOverviewQuery({ companyId: id });
   const years = (overview.data ?? []).map((row) => row.year).filter((next) => next <= lastStarted);
-  const company = companies.data?.find((detail) => detail.id === id)?.company;
   const unfinished = !report.error && year <= lastStarted && !isOver(year, asOf);
   useTitle(`Revenue ${year}`, company?.name);
 
   return (
     <div className={classes.page} aria-busy={report.isFetching}>
-      {!companies.isLoading && <Heading title={company?.name ?? "Revenue"} about={company?.about} />}
+      {!companyIsLoading && <Heading title={company?.name ?? "Revenue"} about={company?.about} />}
       <Group justify="space-between" align="end" mb="lg">
         <YearLinks years={years} chosen={year} pageOf={(next) => pageOf(id, next)} />
         <AsItStood asOf={asOf} change={setAsOf} />

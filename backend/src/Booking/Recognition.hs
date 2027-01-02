@@ -77,7 +77,7 @@ revenueEntries method invoice = filter ((/= mempty) . (.amount)) (concat (zipWit
    where
     soFar = maybe mempty (recognizedThrough method invoice) previous
     -- As if no credit note had been issued since.
-    beforeCreditNotes = recognizedThrough method invoice {creditNotes = [c | c <- invoice.creditNotes, Just c.on <= previous]} day
+    beforeCreditNotes = recognizedThrough method invoice {creditNotes = [c | c <- invoice.creditNotes, maybe False (c.on <=) previous]} day
 
 -- | Why more of an invoice is recognized on this day.
 causeOn :: Method -> IssuedInvoice -> Day -> Cause
@@ -97,6 +97,7 @@ recognitionDays method invoice = map (.on) invoice.payments <> map (.on) invoice
     Cash -> []
     Accrual treatment -> monthlyEarningDays invoice.content.work <> case treatment.deferral of
       NoDeferral -> dueDays treatment
+      -- A credit note counts here too: the less there is to pay, the larger the share received.
       UntilEndOfNextYear -> [yearEnd (yearOf received + 1) | received <- dueDays treatment <> map (.on) invoice.payments <> map (.on) invoice.creditNotes]
       UntilEarned -> []
   dueDays treatment = [dueDate invoice | treatment.dueCountsAsReceived]

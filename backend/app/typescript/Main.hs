@@ -9,12 +9,13 @@ import App.Api
 import App.Problem
 import App.Store
 import Booking.Activity (Activity, ActivityKind, DatedCreditNote, DatedPayment)
-import Booking.Books
 import Booking.Company
 import Booking.CrossYear
 import Booking.Invoice
 import Booking.Invoice.Action
 import Booking.Json
+import Booking.MethodChange
+import Booking.MethodDecision
 import Booking.Money
 import Booking.Recognition
 import Booking.RecognitionByYear

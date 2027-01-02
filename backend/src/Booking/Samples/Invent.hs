@@ -47,7 +47,8 @@ data Business = Projects | Subscriptions | LongSubscriptions | ProjectsAndSubscr
 
 data Setting = Setting
   { regions :: [Region]
-  , opened :: Day
+  , firstYear :: Year
+  -- ^ Of the company.
   , lastIssue :: Day
   , lastDayWithRules :: Day
   -- ^ Work must start and payment must fall due by this day, or no tax rule applies.
@@ -107,7 +108,7 @@ inventContent setting business issuedOn net = do
       , paymentDays = fromInteger (min daysToPay (diffDays setting.lastDayWithRules issuedOn))
       }
  where
-  clamp = max setting.opened . min setting.lastDayWithRules
+  clamp = max (yearStart setting.firstYear) . min setting.lastDayWithRules
 
   project = do
     description <- pick ("Website design" :| ["Brand guidelines", "Product screens", "Design workshop", "Prototype"])
@@ -176,9 +177,7 @@ inventWhatFollows issuedOn content =
 
   payRest on = Step on (RecordPayment . maybe mempty outstanding . ifIssued)
 
-  ifIssued = \case
-    Just (Issued invoice) -> Just invoice
-    _ -> Nothing
+  ifIssued current = current >>= issuedInvoice
 
 customers :: NonEmpty Text
 customers =

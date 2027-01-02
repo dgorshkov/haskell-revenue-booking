@@ -58,7 +58,7 @@ data InvoiceError
   | BeforeIssueDate Day
   | BeforeItWasSaved Day
   | BeforeLastIssue Day
-  | BeforeTheBooksOpened Year
+  | DateBeforeFirstYear Year
   | WorkEndsBeforeItStarts
   | PaymentDaysNegative
   | -- | Something would happen after this day, the last one that is allowed.
@@ -152,7 +152,7 @@ decide context on command current = do
   latest = addGregorianYearsClip 10 context.today
 
   notTooEarly date =
-    when (yearOf date < context.firstYear) $ Left (BeforeTheBooksOpened context.firstYear)
+    when (yearOf date < context.firstYear) $ Left (DateBeforeFirstYear context.firstYear)
 
   requireIssued = case current of
     Nothing -> Left NoInvoiceYet

@@ -28,4 +28,4 @@ explainRefusals app request respond = app request $ \response ->
         _ -> respond response
 
 refusal :: Status -> Text -> Response
-refusal status message = responseLBS status jsonHeaders (encode (problem Unreadable message))
+refusal status message = responseLBS status jsonHeaders (encode (Problem Unreadable message))

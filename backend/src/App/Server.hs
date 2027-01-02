@@ -10,7 +10,6 @@ import App.Store
 import App.Today
 import App.Transaction
 import Booking.Activity (DatedCreditNote (..), DatedPayment (..), activity)
-import Booking.Books (MethodSelection (..), prepaymentTreatmentFor)
 import Booking.Calendar (yearOf)
 import Booking.Company
 import Booking.Invoice
@@ -18,6 +17,7 @@ import Booking.Invoice.Action (possibleActions)
 import Booking.Invoice.Decide
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Invoice.Event qualified as Event
+import Booking.MethodDecision (MethodSelection (..), prepaymentTreatmentFor)
 import Booking.RecognitionByYear (recognitionByMethod)
 import Booking.Report
 import Booking.Rules
@@ -87,9 +87,9 @@ server env =
         (company, histories) <- companyWithHistories env companyId
         ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction year)
         current <- Map.traverseWithKey currentState histories
-        pure (salesTaxByRule ruleSet [(invoiceId, invoice) | (invoiceId, Issued invoice) <- Map.toList current])
+        pure (salesTaxByRule ruleSet (Map.toList (Map.mapMaybe issuedInvoice current)))
     , rules = \jurisdiction -> case [ruleSet | year <- yearsCovered env.ruleBook jurisdiction, Right ruleSet <- [rulesFor env.ruleBook jurisdiction year]] of
-        [] -> stop (problem NotFound "There are no rules for this place.")
+        [] -> stop (Problem NotFound "There are no rules for this place.")
         ruleSets -> pure ruleSets
     }
  where
@@ -118,7 +118,7 @@ createInvoice env companyId request = do
   sameAsBefore db invoiceId = do
     (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
     when ([(recorded.on, recorded.event) | recorded <- take 1 history] /= [(request.on, Event.Drafted request.content)]) $
-      stop (problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
+      stop (Problem Conflict "This invoice is already saved, but not with these changes. Open it from the list and change it there.")
     pure invoiceId
 
 -- | Do something to an invoice. What exactly may depend on its current state.
@@ -130,7 +130,7 @@ changeInvoice env invoiceId version on toCommand = do
     -- Read again now that nobody else can add to it.
     (_, history) <- orNotFound "invoice" (findHistory db invoiceId)
     when (length history /= version) $
-      stop (problem Conflict "Somebody else has changed this invoice. Look at it again and retry.")
+      stop (Problem Conflict "Somebody else has changed this invoice. Look at it again and retry.")
     current <- currentState invoiceId history
     event <- decideEvent env db companyId company on (toCommand current) (Just current)
     lift (appendEvent db invoiceId (length history + 1) event)
@@ -158,37 +158,28 @@ showInvoice env invoiceId = do
   (companyId, history) <- orNotFound "invoice" (withDatabase env.pool (`findHistory` invoiceId))
   company <- orNotFound "company" (withDatabase env.pool (`findCompany` companyId))
   current <- currentState invoiceId history
-  recognition <- case current of
-    Issued invoice -> do
-      ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction (yearOf invoice.issuedOn))
-      pure (Just (recognitionByMethod (prepaymentTreatmentFor company ruleSet) invoice))
-    _ -> pure Nothing
-  let detail content pendingEdit taxes payments creditNotes =
-        InvoiceDetail
-          { id = invoiceId
-          , companyId
-          , version = length history
-          , summary = summarize (earliestToday now) current
-          , content
-          , pendingEdit
-          , taxes
-          , payments
-          , creditNotes
-          , activity = activity history
-          , actions = possibleActions current
-          , recognition
-          }
-      issuedDetail invoice =
-        detail
-          invoice.content
-          ((.value) <$> invoice.pendingEdit)
-          invoice.taxes
-          [DatedPayment {on = payment.on, amount = payment.value} | payment <- invoice.payments]
-          [DatedCreditNote {on = creditNote.on, amount = creditNote.value.amount, reason = creditNote.value.reason} | creditNote <- invoice.creditNotes]
-  pure $ case current of
-    Draft (Dated _ content) -> detail content Nothing [] [] []
-    Issued invoice -> issuedDetail invoice
-    Void invoice -> issuedDetail invoice
+  let (content, issued) = case current of
+        Draft (Dated _ draft) -> (draft, Nothing)
+        Issued invoice -> (invoice.content, Just invoice)
+        Void invoice -> (invoice.content, Just invoice)
+  recognition <- for (issuedInvoice current) $ \invoice -> do
+    ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction (yearOf invoice.issuedOn))
+    pure (recognitionByMethod (prepaymentTreatmentFor company ruleSet) invoice)
+  pure
+    InvoiceDetail
+      { id = invoiceId
+      , companyId
+      , version = length history
+      , summary = summarize (earliestToday now) current
+      , content
+      , pendingEdit = (.value) <$> (issued >>= (.pendingEdit))
+      , taxes = foldMap (.taxes) issued
+      , payments = [DatedPayment {on, amount} | Dated on amount <- foldMap (.payments) issued]
+      , creditNotes = [DatedCreditNote {on, amount = creditNote.amount, reason = creditNote.reason} | Dated on creditNote <- foldMap (.creditNotes) issued]
+      , activity = activity history
+      , actions = possibleActions current
+      , recognition
+      }
 
 companyWithHistories :: Env -> CompanyId -> Handler (Company, Map InvoiceId [RecordedEvent])
 companyWithHistories env companyId = do
@@ -205,7 +196,7 @@ formatters =
   defaultErrorFormatters
     { bodyParserErrorFormatter = unreadable
     , urlParseErrorFormatter = unreadable
-    , notFoundErrorFormatter = \_ -> toServerError (problem NotFound "There is nothing at this address.")
+    , notFoundErrorFormatter = \_ -> toServerError (Problem NotFound "There is nothing at this address.")
     }
  where
-  unreadable _ _ reason = toServerError (problem Unreadable (Text.pack reason))
+  unreadable _ _ reason = toServerError (Problem Unreadable (Text.pack reason))

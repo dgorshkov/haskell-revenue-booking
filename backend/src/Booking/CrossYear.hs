@@ -9,6 +9,8 @@ import Booking.Books
 import Booking.Calendar
 import Booking.Invoice hiding (netTotal)
 import Booking.Json
+import Booking.MethodChange
+import Booking.MethodDecision
 import Booking.Money
 import Booking.Recognition
 import Data.Aeson (ToJSON)
@@ -27,6 +29,7 @@ data CrossYearInvoice = CrossYearInvoice
   , issuedOn :: Day
   , netTotal :: Money
   , recognizedBefore :: Money
+  -- ^ In earlier years, with their adjustments.
   , recognizedThisYear :: Money
   , adjustedThisYear :: Money
   -- ^ Moved into the adjustment by this year's method change.
@@ -46,10 +49,10 @@ data Awaiting = AwaitingPayment | AwaitingWork
 crossYearInvoices :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> [CrossYearInvoice]
 crossYearInvoices invoices thisYear earlierYears = mapMaybe (uncurry crossYearInvoice) (Map.toList invoices)
  where
-  recognizedPerInvoice = recognizedByInvoice thisYear.entries
-  adjustedPerInvoice = adjustedByInvoice thisYear
-  recognizedBeforePerInvoice = Map.unionsWith (<>) (concat [[recognizedByInvoice books.entries, adjustedByInvoice books] | books <- earlierYears])
-  adjustedByInvoice books = foldMap (.perInvoice) books.methodChange
+  recognizedInYear = recognizedByInvoice thisYear.entries
+  adjustedInYear = adjustedByInvoice thisYear
+  recognizedInEarlierYears = Map.unionsWith (<>) (concat [[recognizedByInvoice books.entries, adjustedByInvoice books] | books <- earlierYears])
+  adjustedByInvoice books = foldMap (.adjustmentByInvoice) books.methodChange
 
   crossYearInvoice invoiceId invoice
     | yearOf invoice.issuedOn == thisYear.year && recognizedThisYear /= netTotal = Just row
@@ -57,9 +60,9 @@ crossYearInvoices invoices thisYear earlierYears = mapMaybe (uncurry crossYearIn
     | otherwise = Nothing
    where
     amountIn = Map.findWithDefault mempty invoiceId
-    recognizedBefore = amountIn recognizedBeforePerInvoice
-    recognizedThisYear = amountIn recognizedPerInvoice
-    adjustedThisYear = amountIn adjustedPerInvoice
+    recognizedBefore = amountIn recognizedInEarlierYears
+    recognizedThisYear = amountIn recognizedInYear
+    adjustedThisYear = amountIn adjustedInYear
     netTotal = netAfterCreditNotes invoice (yearEnd thisYear.year)
     unrecognized = netTotal `minus` (recognizedBefore <> recognizedThisYear <> adjustedThisYear)
     row =

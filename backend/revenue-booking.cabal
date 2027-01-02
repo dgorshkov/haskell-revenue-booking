@@ -54,6 +54,8 @@ library
     Booking.Invoice.Decide
     Booking.Invoice.Event
     Booking.Json
+    Booking.MethodChange
+    Booking.MethodDecision
     Booking.Money
     Booking.Recognition
     Booking.RecognitionByYear

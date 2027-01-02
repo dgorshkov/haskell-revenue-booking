@@ -1,13 +1,13 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { useCompaniesQuery } from "./api/api";
 import type { CompanyId } from "./api/types";
 import { moneyIn } from "./format";
+import { useCompany } from "./useCompany";
 
 const Currency = createContext<string | undefined>(undefined);
 
 /** Everything inside shows money in the currency of this company. */
 export function InCurrencyOf({ companyId, children }: { companyId: CompanyId | undefined; children: ReactNode }) {
-  const currency = useCompaniesQuery().data?.find((detail) => detail.id === companyId)?.currency;
+  const currency = useCompany(companyId).currency;
   return <Currency value={currency}>{children}</Currency>;
 }
 

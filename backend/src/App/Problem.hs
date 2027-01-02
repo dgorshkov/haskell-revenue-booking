@@ -2,7 +2,6 @@
 module App.Problem
   ( Problem (..)
   , Reason (..)
-  , problem
   , toServerError
   , jsonHeaders
   , invoiceProblem
@@ -49,9 +48,6 @@ data Reason
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Reason
 
-problem :: Reason -> Text -> Problem
-problem = Problem
-
 toServerError :: Problem -> ServerError
 toServerError p =
   base {errBody = encode p, errHeaders = jsonHeaders}
@@ -69,7 +65,7 @@ jsonHeaders = [("Content-Type", "application/json;charset=utf-8")]
 invoiceProblem :: InvoiceError -> Problem
 invoiceProblem = \case
   RulesMissing e -> ruleProblem e
-  e -> problem Refused $ case e of
+  e -> Problem Refused $ case e of
     NotADraft -> "This invoice has already been issued."
     NotIssued -> "This invoice is still a draft. Issue it first."
     InvoiceIsVoid -> "This invoice is void and cannot change any more."
@@ -86,7 +82,7 @@ invoiceProblem = \case
     BeforeIssueDate issuedOn -> "The invoice was issued on " <> date issuedOn <> ". The date cannot be earlier."
     BeforeItWasSaved savedOn -> "This version was saved on " <> date savedOn <> ". The date cannot be earlier."
     BeforeLastIssue lastIssuedOn -> "The latest version was issued on " <> date lastIssuedOn <> ". The date cannot be earlier."
-    BeforeTheBooksOpened year -> "The company's books start in " <> shown year <> ". Dates cannot be earlier."
+    DateBeforeFirstYear year -> "The company's books start in " <> shown year <> ". Dates cannot be earlier."
     WorkEndsBeforeItStarts -> "The work cannot end before it starts."
     PaymentDaysNegative -> "The number of days to pay cannot be negative."
     TooFarAhead latest -> "Work and payment have to be over by " <> date latest <> "."
@@ -99,8 +95,8 @@ invoiceProblem = \case
 
 companyProblem :: CompanyError -> Problem
 companyProblem = \case
-  NameMissing -> problem Refused "The company needs a name."
-  CompanyTextTooLong limit -> problem Refused (tooLongFor limit)
+  NameMissing -> Problem Refused "The company needs a name."
+  CompanyTextTooLong limit -> Problem Refused (tooLongFor limit)
   NoRulesToStartWith e -> ruleProblem e
 
 tooLongFor :: Int -> Text
@@ -108,29 +104,29 @@ tooLongFor limit = "A text can have at most " <> shown limit <> " characters."
 
 sampleProblem :: SampleError -> Problem
 sampleProblem = \case
-  YearNotOpen from to -> problem Refused ("Choose a year from " <> shown from <> " to " <> shown to <> ".")
-  TooManyOrFew limit -> problem Refused ("Choose between 1 and " <> shown limit <> " invoices.")
-  NetTotalTooLow limit -> problem Refused ("The net total has to be at least " <> amount limit <> " for each invoice.")
+  YearOutOfRange from to -> Problem Refused ("Choose a year from " <> shown from <> " to " <> shown to <> ".")
+  InvoiceCountOutOfRange limit -> Problem Refused ("Choose between 1 and " <> shown limit <> " invoices.")
+  NetTotalTooLow limit -> Problem Refused ("The net total has to be at least " <> amount limit <> " for each invoice.")
   NotPossible e -> invoiceProblem e
 
 reportProblem :: ReportError -> Problem
 reportProblem = \case
   RulesProblem e -> ruleProblem e
-  BeforeTheFirstYear year -> problem Refused ("The company's books start in " <> shown year <> ".")
-  NotStartedYet year -> problem Refused (shown year <> " had not started yet on that day.")
+  YearBeforeFirst year -> Problem Refused ("The company's books start in " <> shown year <> ".")
+  NotStartedYet year -> Problem Refused (shown year <> " had not started yet on that day.")
   BrokenHistory invoice e -> historyProblem invoice e
 
 historyProblem :: InvoiceId -> ReplayError -> Problem
 historyProblem (InvoiceId invoiceId) e =
-  problem Broken ("The stored history of invoice " <> shown invoiceId <> " cannot be read: " <> shown e <> ".")
+  Problem Broken ("The stored history of invoice " <> shown invoiceId <> " cannot be read: " <> shown e <> ".")
 
 ruleProblem :: RuleError -> Problem
 ruleProblem = \case
-  NoRulesFor (Jurisdiction place) year -> problem Refused ("There are no rules for " <> place <> " in " <> shown year <> ".")
+  NoRulesFor (Jurisdiction place) year -> Problem Refused ("There are no rules for " <> place <> " in " <> shown year <> ".")
   NoSalesTaxRule (Region place) (Category category) year ->
-    problem Refused ("There is no sales tax rule for " <> category <> " in " <> place <> " in " <> shown year <> ".")
+    Problem Refused ("There is no sales tax rule for " <> category <> " in " <> place <> " in " <> shown year <> ".")
   NoMethodChangeRule (Jurisdiction place) year ->
-    problem Broken ("The rules for " <> place <> " in " <> shown year <> " do not say what happens when a company changes its method.")
+    Problem Broken ("The rules for " <> place <> " in " <> shown year <> " do not say what happens when a company changes its method.")
 
 shown :: (Show a) => a -> Text
 shown = Text.pack . show

@@ -35,8 +35,7 @@ data YearAmount = YearAmount {year :: Year, amount :: Money}
 recognitionByMethod :: PrepaymentTreatment -> IssuedInvoice -> RecognitionByMethod
 recognitionByMethod treatment invoice = RecognitionByMethod {cash = forMethod Cash, accrual = forMethod (Accrual treatment)}
  where
-  forMethod method = RecognitionByYear {years, awaitingPayment = net `minus` foldMap (.amount) years}
+  forMethod method = RecognitionByYear {years, awaitingPayment = netAfterAllCreditNotes invoice `minus` foldMap (.amount) years}
    where
     years = [YearAmount year amount | (year, amount) <- Map.toList totals, amount /= mempty]
     totals = Map.fromListWith (<>) [(yearOf entry.on, entry.amount) | entry <- revenueEntries method invoice]
-  net = netAfterCreditNotes invoice (maximum (invoice.issuedOn : map (.on) invoice.creditNotes))

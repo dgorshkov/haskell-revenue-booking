@@ -21,8 +21,11 @@ One word for each thing, the same in the code, the API, the pages and the docs.
 |---|---|
 | **Recognize** | Count an amount as revenue of a certain day. |
 | **Revenue entry** | An amount that is recognized on one day, and the reason. Not a "booking", which in SaaS is the value of a signed contract. |
+| **Earned** | The work behind it is done. Work over a period is earned evenly, day by day. |
 | **Prepayment** | Money received before the work is done. |
+| **Deferral** | Waiting to recognize a prepayment until it is earned, or for as long as the rules allow. |
 | **Gross receipts test** | Decides whether a company may use the cash method in a year. |
+| **First year** | The year in which a company's books start. Nothing can be dated before it. |
 | **Method change** | The switch from cash to accrual or back. |
 | **Adjustment** | What a method change leaves to be added or taken off, so that nothing counts twice or never. |
 | **Installment** | The part of an adjustment that is recognized in one year. Installments that count earlier than planned are accelerated. In bookkeeping, "brought forward" means something else: a balance from the period before. |

@@ -9,6 +9,7 @@ module Booking.Invoice
   , Invoice (..)
   , IssuedInvoice (..)
   , Dated (..)
+  , issuedInvoice
   , replay
   , ReplayError (..)
 
@@ -24,6 +25,7 @@ module Booking.Invoice
   , paidThrough
   , creditedThrough
   , netAfterCreditNotes
+  , netAfterAllCreditNotes
   ) where
 
 import Booking.Invoice.Content
@@ -63,6 +65,12 @@ data IssuedInvoice = IssuedInvoice
 data Dated a = Dated {on :: Day, value :: a}
   deriving stock (Eq, Show)
 
+-- | Only an issued invoice counts. A draft does not yet, and a void one no longer.
+issuedInvoice :: Invoice -> Maybe IssuedInvoice
+issuedInvoice = \case
+  Issued invoice -> Just invoice
+  _ -> Nothing
+
 netTotal, salesTaxTotal, grossTotal, paidOrCredited, outstanding :: IssuedInvoice -> Money
 netTotal invoice = lineItemsTotal invoice.content
 salesTaxTotal invoice = totalTax invoice.taxes
@@ -81,7 +89,14 @@ creditedThrough invoice day = mconcat [c.value.amount | c <- invoice.creditNotes
 --
 -- A credit note includes tax. It is split like the invoice itself.
 netAfterCreditNotes :: IssuedInvoice -> Day -> Money
-netAfterCreditNotes invoice day = netTotal invoice `minus` share (creditedThrough invoice day `ratioOf` grossTotal invoice) (netTotal invoice)
+netAfterCreditNotes invoice day = netLess (creditedThrough invoice day) invoice
+
+-- | The net total, less every credit note so far.
+netAfterAllCreditNotes :: IssuedInvoice -> Money
+netAfterAllCreditNotes invoice = netLess (foldMap (.value.amount) invoice.creditNotes) invoice
+
+netLess :: Money -> IssuedInvoice -> Money
+netLess credited invoice = netTotal invoice `minus` share (credited `ratioOf` grossTotal invoice) (netTotal invoice)
 
 -- | The stored events do not form a possible history.
 data ReplayError = ImpossibleEvent Int | NoEvents
