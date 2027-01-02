@@ -64,7 +64,7 @@ const netTotal = (content: InvoiceContent) => content.lines.reduce((total, lineI
 
 function WhatWasSold({ invoice: { summary, content, taxes } }: { invoice: InvoiceDetail }) {
   const { exact } = useMoney();
-  const isDraft = summary.number === null;
+  const { salesTaxTotal, grossTotal, outstanding } = summary;
   return (
     <Section title="What was sold">
       <Text c="dimmed" size="sm">
@@ -82,12 +82,12 @@ function WhatWasSold({ invoice: { summary, content, taxes } }: { invoice: Invoic
           <Table.Tr>
             <Table.Th scope="row">Total</Table.Th>
             <NumberCell>{exact(summary.netTotal)}</NumberCell>
-            {isDraft ? (
+            {salesTaxTotal === null ? (
               <Table.Td colSpan={4} />
             ) : (
               <>
                 <Table.Td colSpan={2} />
-                <NumberCell>{exact(summary.salesTaxTotal)}</NumberCell>
+                <NumberCell>{exact(salesTaxTotal)}</NumberCell>
                 <Table.Td />
               </>
             )}
@@ -95,9 +95,9 @@ function WhatWasSold({ invoice: { summary, content, taxes } }: { invoice: Invoic
         </Table.Tfoot>
       </DataTable>
       <Text mt="sm">
-        {isDraft
+        {grossTotal === null || outstanding === null
           ? `Without tax: ${exact(summary.netTotal)}. Tax is added when the invoice is issued.`
-          : `With tax: ${exact(summary.grossTotal)}. Left to settle: ${exact(summary.outstanding)}.`}
+          : `With tax: ${exact(grossTotal)}. Left to settle: ${exact(outstanding)}.`}
       </Text>
     </Section>
   );

@@ -128,7 +128,7 @@ There are downsides. Every report reads all of a company's events, and old event
 
 ### Haskell and React
 
-Everything about accounting is in [`backend/src/Booking`](backend/src/Booking), which never touches the database or the clock. [`backend/src/App`](backend/src/App) adds the HTTP API and storage around it. If you want to read the code, start with [`Recognition.hs`](backend/src/Booking/Recognition.hs), which works out how much of an invoice is recognized by the end of a given day, and then [`Books.hs`](backend/src/Booking/Books.hs), which picks the method each year and handles switches.
+Everything about accounting is in [`backend/src/Booking`](backend/src/Booking), which never touches the database or the clock. [`backend/src/App`](backend/src/App) adds the HTTP API and storage around it. If you want to read the code, start with [`Recognition.hs`](backend/src/Booking/Recognition.hs), which works out how much of an invoice is recognized by the end of a given day, and then [`Books.hs`](backend/src/Booking/Books.hs), which goes through a company's years one by one. [`MethodDecision.hs`](backend/src/Booking/MethodDecision.hs) picks the method of each year, and [`MethodChange.hs`](backend/src/Booking/MethodChange.hs) handles a switch.
 
 The tax rules are [JSON files](backend/rules), one per country and year, so a new year usually doesn't need any Haskell.
 

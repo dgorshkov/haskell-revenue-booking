@@ -224,7 +224,7 @@ export const draft: InvoiceDetail = {
   ...unpaid,
   id: 72,
   version: 1,
-  summary: { ...unpaid.summary, status: "Draft", number: null, customer: "Fable Toys", issuedOn: null, dueOn: null, salesTaxTotal: 0, grossTotal: 5_000_000, outstanding: 5_000_000 },
+  summary: { ...unpaid.summary, status: "Draft", number: null, customer: "Fable Toys", issuedOn: null, dueOn: null, salesTaxTotal: null, grossTotal: null, outstanding: null },
   taxes: [],
   activity: invoice70.activity.slice(0, 1),
   actions: ["Edit", "Issue"],

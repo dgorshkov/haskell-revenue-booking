@@ -22,9 +22,10 @@ data Summary = Summary
   , issuedOn :: Maybe Day
   , dueOn :: Maybe Day
   , netTotal :: Money
-  , salesTaxTotal :: Money
-  , grossTotal :: Money
-  , outstanding :: Money
+  , salesTaxTotal :: Maybe Money
+  -- ^ Tax is added when the invoice is issued. Until then, this and the next two are unknown.
+  , grossTotal :: Maybe Money
+  , outstanding :: Maybe Money
   , hasPendingEdit :: Bool
   -- ^ Edited, but not reissued yet.
   }
@@ -46,9 +47,9 @@ summarize today = \case
       , issuedOn = Nothing
       , dueOn = Nothing
       , netTotal = lineItemsTotal content
-      , salesTaxTotal = mempty
-      , grossTotal = lineItemsTotal content
-      , outstanding = lineItemsTotal content
+      , salesTaxTotal = Nothing
+      , grossTotal = Nothing
+      , outstanding = Nothing
       , hasPendingEdit = False
       }
   Invoice.Issued invoice -> row (statusOf invoice) (Invoice.outstanding invoice) invoice
@@ -62,9 +63,9 @@ summarize today = \case
       , issuedOn = Just invoice.issuedOn
       , dueOn = Just (dueDate invoice)
       , netTotal = Invoice.netTotal invoice
-      , salesTaxTotal = Invoice.salesTaxTotal invoice
-      , grossTotal = Invoice.grossTotal invoice
-      , outstanding
+      , salesTaxTotal = Just (Invoice.salesTaxTotal invoice)
+      , grossTotal = Just (Invoice.grossTotal invoice)
+      , outstanding = Just outstanding
       , hasPendingEdit = isJust invoice.pendingEdit
       }
 

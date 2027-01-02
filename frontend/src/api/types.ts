@@ -323,9 +323,9 @@ export interface ISummary {
   issuedOn: Day | null;
   dueOn: Day | null;
   netTotal: Money;
-  salesTaxTotal: Money;
-  grossTotal: Money;
-  outstanding: Money;
+  salesTaxTotal: Money | null;
+  grossTotal: Money | null;
+  outstanding: Money | null;
   hasPendingEdit: boolean;
 }
 

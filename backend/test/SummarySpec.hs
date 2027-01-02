@@ -9,7 +9,7 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
-  it "shows a draft without number, dates or tax" $
+  it "shows a draft without number or dates, and without the totals that need its tax" $
     at (day 2025 1 1) []
       `shouldBe` Summary
         { status = Draft
@@ -18,9 +18,9 @@ spec = do
         , issuedOn = Nothing
         , dueOn = Nothing
         , netTotal = dollars 1000
-        , salesTaxTotal = mempty
-        , grossTotal = dollars 1000
-        , outstanding = dollars 1000
+        , salesTaxTotal = Nothing
+        , grossTotal = Nothing
+        , outstanding = Nothing
         , hasPendingEdit = False
         }
 
@@ -33,9 +33,9 @@ spec = do
         , issuedOn = Just (day 2025 1 1)
         , dueOn = Just (day 2025 1 31)
         , netTotal = dollars 1000
-        , salesTaxTotal = dollars 100
-        , grossTotal = dollars 1100
-        , outstanding = dollars 1000
+        , salesTaxTotal = Just (dollars 100)
+        , grossTotal = Just (dollars 1100)
+        , outstanding = Just (dollars 1000)
         , hasPendingEdit = False
         }
 
@@ -50,7 +50,7 @@ spec = do
 
   it "owes nothing once it is void" $ do
     let s = at (day 2025 3 1) [issue, (day 2025 1 2, VoidInvoice "mistake")]
-    (s.status, s.outstanding) `shouldBe` (Void, mempty)
+    (s.status, s.outstanding) `shouldBe` (Void, Just mempty)
 
   it "says when an edit has not reached the customer" $
     (at (day 2025 1 5) [issue, (day 2025 1 2, Edit basic {paymentDays = 60})]).hasPendingEdit `shouldBe` True

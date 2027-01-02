@@ -135,7 +135,9 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       company <- newCompany world "CashBasis"
       invoice <- newInvoice world company "2025-01-05" (work "2025-01-05" 100000)
       (_, saved) <- saveContent world invoice 1 "2025-01-05" (work "2025-01-05" 150000)
-      (at ["summary", "grossTotal"] saved, at ["pendingEdit"] saved) `shouldBe` (Number 150000, Null)
+      map (\total -> at ["summary", total] saved) ["netTotal", "salesTaxTotal", "grossTotal", "outstanding"]
+        `shouldBe` [Number 150000, Null, Null, Null]
+      at ["pendingEdit"] saved `shouldBe` Null
       void (issue world invoice 2 "2025-01-05")
       (_, changed) <- saveContent world invoice 3 "2025-01-08" (work "2025-01-05" 200000)
       (at ["summary", "grossTotal"] changed, at ["pendingEdit"] changed) `shouldBe` (Number 150000, work "2025-01-05" 200000)

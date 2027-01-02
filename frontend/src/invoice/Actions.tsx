@@ -171,7 +171,7 @@ function DiscardEdit({ invoice: { id, version }, title, cancel, saved }: Props) 
 
 function RecordPayment({ invoice: { id, version, summary }, title, cancel, saved }: Props) {
   const [on, setOn] = useState(today());
-  const [amount, setAmount] = useState(editable(summary.outstanding));
+  const [amount, setAmount] = useState(summary.outstanding === null ? "" : editable(summary.outstanding));
   const [recordPayment, { isLoading, error }] = useRecordPaymentMutation();
   const submit = async () => {
     const money = parseMoney(amount);
