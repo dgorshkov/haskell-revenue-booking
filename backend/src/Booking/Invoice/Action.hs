@@ -11,9 +11,9 @@ import Data.Aeson (ToJSON)
 import Data.Maybe (isJust)
 import GHC.Generics (Generic)
 
--- | The names are those of the commands, except that issuing can be the first time
--- or again.
-data Action = Edit | Issue | DiscardEdit | RecordPayment | IssueCreditNote | Void
+-- | The names are those of the commands. 'Edit' is also saving a draft, and 'Issue' is
+-- also reissuing.
+data Action = Edit | Issue | DiscardEdit | RecordPayment | IssueCreditNote | VoidInvoice
   deriving stock (Eq, Show, Enum, Bounded, Generic)
   deriving (ToJSON) via Plain Action
 
@@ -25,5 +25,5 @@ possibleActions = \case
     [Edit]
       <> (if isJust invoice.pendingEdit then [Issue, DiscardEdit] else [])
       <> (if outstanding invoice > mempty then [RecordPayment, IssueCreditNote] else [])
-      <> [Void | paidOrCredited invoice == mempty]
+      <> [VoidInvoice | paidOrCredited invoice == mempty]
   Invoice.Void _ -> []

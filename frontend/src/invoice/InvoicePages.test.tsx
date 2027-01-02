@@ -436,13 +436,13 @@ describe("an invoice", () => {
 
   it("can go back to what the customer has", async () => {
     const changed: InvoiceDetail = { ...unpaid, pendingEdit: { ...unpaid.content, paymentDays: 60 }, actions: ["Issue", "DiscardEdit"] };
-    const { api, user } = open("/invoices/71", { "/invoices/71": changed, "POST /invoices/71/discard": unpaid });
+    const { api, user } = open("/invoices/71", { "/invoices/71": changed, "POST /invoices/71/discard-edit": unpaid });
     await user.click(await screen.findByRole("button", { name: "Discard the edit" }));
     expect(screen.getByText(/The customer keeps the version they have/)).toBeVisible();
     api.answers["/invoices/71"] = unpaid;
     await user.click(screen.getByRole("button", { name: "Discard" }));
     await expect.poll(() => screen.queryByText(/has not received this edit/)).toBeNull();
-    expect(api.sent).toEqual([{ to: "POST /invoices/71/discard", body: { version: 2, on: "2026-06-15" } }]);
+    expect(api.sent).toEqual([{ to: "POST /invoices/71/discard-edit", body: { version: 2, on: "2026-06-15" } }]);
   });
 
   it("shows a refusal next to the action, and keeps what was typed", async () => {

@@ -10,8 +10,8 @@ module App.Api
   , DiscardEditRequest (..)
   , RecordPaymentRequest (..)
   , SampleYearRequest (..)
-  , CreditNoteRequest (..)
-  , VoidRequest (..)
+  , IssueCreditNoteRequest (..)
+  , VoidInvoiceRequest (..)
   , SampleYearResult (..)
   , InvoiceListItem (..)
   , InvoiceDetail (..)
@@ -76,10 +76,10 @@ data Api mode = Api
   , invoice :: mode :- "invoices" :> Capture "invoice" InvoiceId :> Get '[JSON] InvoiceDetail
   , saveContent :: mode :- ChangeInvoice "content" SaveContentRequest Put
   , issue :: mode :- ChangeInvoice "issue" IssueRequest Post
-  , discard :: mode :- ChangeInvoice "discard" DiscardEditRequest Post
-  , pay :: mode :- ChangeInvoice "payments" RecordPaymentRequest PostCreated
-  , creditNote :: mode :- ChangeInvoice "credit-notes" CreditNoteRequest PostCreated
-  , void :: mode :- ChangeInvoice "void" VoidRequest Post
+  , discardEdit :: mode :- ChangeInvoice "discard-edit" DiscardEditRequest Post
+  , recordPayment :: mode :- ChangeInvoice "payments" RecordPaymentRequest PostCreated
+  , issueCreditNote :: mode :- ChangeInvoice "credit-notes" IssueCreditNoteRequest PostCreated
+  , voidInvoice :: mode :- ChangeInvoice "void" VoidInvoiceRequest Post
   , salesTax ::
       mode
         :- "companies"
@@ -132,13 +132,13 @@ data RecordPaymentRequest = RecordPaymentRequest {version :: Int, on :: Day, amo
   deriving stock (Eq, Show, Generic)
   deriving (FromJSON) via Plain RecordPaymentRequest
 
-data CreditNoteRequest = CreditNoteRequest {version :: Int, on :: Day, amount :: Money, reason :: Text}
+data IssueCreditNoteRequest = IssueCreditNoteRequest {version :: Int, on :: Day, amount :: Money, reason :: Text}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain CreditNoteRequest
+  deriving (FromJSON) via Plain IssueCreditNoteRequest
 
-data VoidRequest = VoidRequest {version :: Int, on :: Day, reason :: Text}
+data VoidInvoiceRequest = VoidInvoiceRequest {version :: Int, on :: Day, reason :: Text}
   deriving stock (Eq, Show, Generic)
-  deriving (FromJSON) via Plain VoidRequest
+  deriving (FromJSON) via Plain VoidInvoiceRequest
 
 data InvoiceListItem = InvoiceListItem {id :: InvoiceId, summary :: Summary}
   deriving stock (Eq, Show, Generic)

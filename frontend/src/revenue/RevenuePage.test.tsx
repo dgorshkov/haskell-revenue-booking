@@ -16,7 +16,7 @@ describe("the revenue page", () => {
     expect(within(totals).getByText("$175,000")).toBeVisible();
     expect(within(totals).getByText("Recognized from invoices")).toBeVisible();
     expect(within(totals).getByText("$50,000")).toBeVisible();
-    expect(within(totals).getByText("Recognized from a method change")).toBeVisible();
+    expect(within(totals).getByText("Recognized from adjustments")).toBeVisible();
     expect(within(totals).getByText("$125,000")).toBeVisible();
     expect(within(totals).getByText("$3,300")).toBeVisible();
     expect(within(totals).getByText(/not revenue/)).toBeVisible();
@@ -47,7 +47,7 @@ describe("the revenue page", () => {
     const change = await section("Method change");
     expect(change).toHaveTextContent("changed from cash to accrual");
     expect(change).toHaveTextContent("$500,000");
-    expect(change).toHaveTextContent("Part 1 of 4");
+    expect(change).toHaveTextContent("Installment 1 of 4 counts this year: $125,000.");
   });
 
   it("says why the rest of an adjustment counts at once", async () => {
@@ -57,7 +57,7 @@ describe("the revenue page", () => {
     });
     const change = await section("Method change");
     expect(change).toHaveTextContent("Back on cash, the company cannot spread the change in 2022 any longer.");
-    expect(change).toHaveTextContent("All that was left of it, from part 3 of 4 on, is corrected this year: $250,000.");
+    expect(change).toHaveTextContent("All that was left of the adjustment, from installment 3 of 4 on, counts this year: $250,000.");
     expect(within(change).getByRole("link", { name: "Rev. Proc. 2025-23" })).toHaveAttribute("href", "https://example.test/rest");
   });
 
@@ -105,6 +105,7 @@ describe("the revenue page", () => {
   it("shows invoices that belong partly to another year, and what they wait for", async () => {
     open("/companies/3/revenue/2025");
     const crossing = await section("Invoices that cross a year");
+    expect(within(crossing).getByRole("columnheader", { name: "Net after credit notes" })).toBeVisible();
     expect(within(crossing).getByRole("row", { name: /Inkwell Printing/ })).toHaveTextContent("$2,730 when the work is done");
     expect(within(crossing).getByRole("row", { name: /Fable Toys/ })).toHaveTextContent("$500,000");
   });

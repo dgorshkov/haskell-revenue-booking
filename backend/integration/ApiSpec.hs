@@ -152,7 +152,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       items (at ["actions"] changed) `shouldContain` ["DiscardEdit"]
       issue world invoice 3 "2025-01-07"
         `shouldReturn` (422, refused "This version was saved on 2025-01-08. The date cannot be earlier.")
-      (status, body) <- change world invoice "discard" 3 "2025-01-09" []
+      (status, body) <- change world invoice "discard-edit" 3 "2025-01-09" []
       (status, at ["pendingEdit"] body, at ["summary", "grossTotal"] body) `shouldBe` (200, Null, Number 100000)
       map (at ["kind"]) (items (at ["activity"] body)) `shouldBe` ["DraftSaved", "Issued", "EditSaved", "EditDiscarded"]
       items (at ["actions"] body) `shouldNotContain` ["DiscardEdit"]
@@ -248,7 +248,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
       let conflict =
             ( 409
             , object
-                [ "reason" .= ("Conflict" :: Text)
+                [ "kind" .= ("Conflict" :: Text)
                 , "message" .= ("This invoice is already saved, but not with these changes. Open it from the list and change it there." :: Text)
                 ]
             )
@@ -358,21 +358,21 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
 
     it "say when something does not exist" $ \world -> do
       (status, body) <- get world "/invoices/999"
-      (status, at ["reason"] body) `shouldBe` (404, "NotFound")
+      (status, at ["kind"] body) `shouldBe` (404, "NotFound")
       map fst <$> mapM (get world) ["/companies/999/invoices", "/companies/999/overview", "/companies/999/reports/2025", "/nowhere"]
         `shouldReturn` [404, 404, 404, 404]
 
     it "have the same shape when the request cannot be read" $ \world -> do
       (status, body) <- post world "/companies" (object ["name" .= ("x" :: Text)])
-      (status, at ["reason"] body) `shouldBe` (400, "Unreadable")
+      (status, at ["kind"] body) `shouldBe` (400, "Unreadable")
       company <- newCompany world "CashBasis"
       (reportStatus, report) <- get world ("/companies/" <> shown company <> "/reports/2025?asIfAlways=barter")
-      (reportStatus, at ["reason"] report) `shouldBe` (400, "Unreadable")
+      (reportStatus, at ["kind"] report) `shouldBe` (400, "Unreadable")
 
     it "have the same shape when the request does not fit the address" $ \world -> do
       let refusal method headers =
             answer world (srequest (SRequest (setPath defaultRequest {requestMethod = method, requestHeaders = headers} (url "/companies")) "{}"))
-          unreadable status message = (status, object ["reason" .= ("Unreadable" :: Text), "message" .= (message :: Text)])
+          unreadable status message = (status, object ["kind" .= ("Unreadable" :: Text), "message" .= (message :: Text)])
       refusal "DELETE" [] `shouldReturn` unreadable 405 "This address cannot be used with DELETE."
       refusal "POST" [("Content-Type", "text/plain")] `shouldReturn` unreadable 415 "Requests have to be JSON, with the content type application/json."
       refusal "GET" [("Accept", "text/html")] `shouldReturn` unreadable 406 "Answers are always application/json."
@@ -385,7 +385,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
           withCustomer name = case work "2025-01-05" 100000 of
             Object content -> Object (KeyMap.insert "customer" (named name) content)
             other -> other
-          unreadable = (400, object ["reason" .= ("Unreadable" :: Text), "message" .= ("Text cannot contain the null character (U+0000)." :: Text)])
+          unreadable = (400, object ["kind" .= ("Unreadable" :: Text), "message" .= ("Text cannot contain the null character (U+0000)." :: Text)])
       requestId <- newRequestId world
       create world company requestId "2025-01-05" (withCustomer "Ac\0me") `shouldReturn` unreadable
       change world invoice "void" 2 "2025-01-08" ["reason" .= ("\0" :: Text)] `shouldReturn` unreadable
@@ -400,7 +400,7 @@ spec server ruleBook = around (withWorld server ruleBook) $ do
                 bytes
           json = [("Content-Type", "application/json")]
       sized "/companies" json (encode (Text.replicate 1100000 "x"))
-        `shouldReturn` (413, object ["reason" .= ("Unreadable" :: Text), "message" .= ("A request can have at most 1 MB." :: Text)])
+        `shouldReturn` (413, object ["kind" .= ("Unreadable" :: Text), "message" .= ("A request can have at most 1 MB." :: Text)])
       fst <$> sized "/companies" json (encode (companyWith "CashBasis" 2020)) `shouldReturn` 201
 
   describe "reports" $ do
@@ -571,7 +571,7 @@ numbered :: Int -> Int -> Value
 numbered year n = String (shown year <> "-" <> Text.justifyRight 4 '0' (shown n))
 
 refused :: Text -> Value
-refused message = object ["reason" .= ("Refused" :: Text), "message" .= message]
+refused message = object ["kind" .= ("Refused" :: Text), "message" .= message]
 
 -- What comes back
 

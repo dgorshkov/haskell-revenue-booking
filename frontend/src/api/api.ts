@@ -3,12 +3,12 @@ import type {
   CompanyDetail,
   CompanyId,
   CreateInvoiceRequest,
-  CreditNoteRequest,
   Day,
   DiscardEditRequest,
   InvoiceDetail,
-  InvoiceListItem,
   InvoiceId,
+  InvoiceListItem,
+  IssueCreditNoteRequest,
   IssueRequest,
   RecordPaymentRequest,
   Report,
@@ -17,7 +17,7 @@ import type {
   SampleYearRequest,
   SampleYearResult,
   SaveContentRequest,
-  VoidRequest,
+  VoidInvoiceRequest,
   YearOverview,
 } from "./types";
 import { endOf } from "../format";
@@ -82,10 +82,10 @@ export const api = createApi({
       }),
       saveContent: change<SaveContentRequest>("content", "PUT"),
       issue: change<IssueRequest>("issue"),
-      discardEdit: change<DiscardEditRequest>("discard"),
+      discardEdit: change<DiscardEditRequest>("discard-edit"),
       recordPayment: change<RecordPaymentRequest>("payments"),
-      issueCreditNote: change<CreditNoteRequest>("credit-notes"),
-      voidInvoice: change<VoidRequest>("void"),
+      issueCreditNote: change<IssueCreditNoteRequest>("credit-notes"),
+      voidInvoice: change<VoidInvoiceRequest>("void"),
     };
   },
 });

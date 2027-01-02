@@ -28,7 +28,7 @@ const icons: Record<Action, typeof IconPencil> = {
   DiscardEdit: IconArrowBackUp,
   RecordPayment: IconCash,
   IssueCreditNote: IconReceiptRefund,
-  Void: IconBan,
+  VoidInvoice: IconBan,
 };
 
 /** The backend says what is possible now. Each button opens its own form at the side. */
@@ -50,7 +50,7 @@ export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
     DiscardEdit: "Discard the edit",
     RecordPayment: "Record a payment",
     IssueCreditNote: "Issue a credit note",
-    Void: "Void",
+    VoidInvoice: "Void",
   };
   const next = (["Issue", "RecordPayment"] as const).find((action) => invoice.actions.includes(action));
   const action = chosen?.action;
@@ -95,7 +95,7 @@ export function Actions({ invoice, jurisdiction, onSaved }: ActionsProps) {
         {props && action === "DiscardEdit" && <DiscardEdit {...props} />}
         {props && action === "RecordPayment" && <RecordPayment {...props} />}
         {props && action === "IssueCreditNote" && <IssueCreditNote {...props} />}
-        {props && action === "Void" && <VoidInvoice {...props} />}
+        {props && action === "VoidInvoice" && <VoidInvoice {...props} />}
       </Drawer>
     </>
   );
