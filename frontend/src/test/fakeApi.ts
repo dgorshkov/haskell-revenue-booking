@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Problem, Reason } from "../api/types";
+import type { Problem, ProblemKind } from "../api/types";
 
 /** An answer that says no. */
 export class Refusal {
@@ -9,7 +9,7 @@ export class Refusal {
   ) {}
 }
 
-export const refusal = (status: number, reason: Reason, message: string) => new Refusal(status, { reason, message });
+export const refusal = (status: number, kind: ProblemKind, message: string) => new Refusal(status, { kind, message });
 
 /** An answer that does not come. */
 export const nothingYet = new Promise<never>(() => undefined);

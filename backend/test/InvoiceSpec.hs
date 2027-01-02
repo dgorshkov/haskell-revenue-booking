@@ -136,9 +136,9 @@ spec = do
 
     it "offer to reissue only when there is a pending edit" $ do
       (possibleActions <$> history [saveDraft basic, issue])
-        `shouldBe` Right [Action.Edit, Action.RecordPayment, Action.IssueCreditNote, Action.Void]
+        `shouldBe` Right [Action.Edit, Action.RecordPayment, Action.IssueCreditNote, Action.VoidInvoice]
       (possibleActions <$> history [saveDraft basic, issue, edit bigger])
-        `shouldBe` Right [Action.Edit, Action.Issue, Action.DiscardEdit, Action.RecordPayment, Action.IssueCreditNote, Action.Void]
+        `shouldBe` Right [Action.Edit, Action.Issue, Action.DiscardEdit, Action.RecordPayment, Action.IssueCreditNote, Action.VoidInvoice]
 
     it "are none on a void invoice" $
       (possibleActions <$> history [saveDraft basic, issue, voided]) `shouldBe` Right []
@@ -256,7 +256,7 @@ spec = do
     (Action.DiscardEdit, _) -> DiscardEdit
     (Action.RecordPayment, _) -> RecordPayment (Money 1)
     (Action.IssueCreditNote, _) -> IssueCreditNote (CreditNote (Money 1) "discount")
-    (Action.Void, _) -> VoidInvoice "mistake"
+    (Action.VoidInvoice, _) -> VoidInvoice "mistake"
 
   drafted t = Draft (Dated (day 2025 1 1) t)
   saveDraft t = (day 2025 1 1, SaveDraft t)
