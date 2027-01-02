@@ -112,7 +112,7 @@ function OpenByStatus({ invoices, chosen, choose }: { invoices: InvoiceListItem[
     <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md" mb="lg">
       {open.map((status) => {
         const these = invoices.filter(({ summary }) => summary.status === status);
-        const left = whole(these.reduce((total, { summary }) => total + summary.outstanding, 0));
+        const left = whole(these.reduce((total, { summary }) => total + (summary.outstanding ?? summary.netTotal), 0));
         const isDraft = status === "Draft";
         return (
           <UnstyledButton
@@ -164,8 +164,8 @@ function InvoiceTable({ invoices }: { invoices: InvoiceListItem[] }) {
             <Table.Td><LongText>{summary.customer}</LongText></Table.Td>
             <Table.Td>{summary.issuedOn ? date(summary.issuedOn) : "–"}</Table.Td>
             <Table.Td>{summary.dueOn ? date(summary.dueOn) : "–"}</Table.Td>
-            <NumberCell>{summary.number === null ? `${exact(summary.netTotal)} + tax` : exact(summary.grossTotal)}</NumberCell>
-            <NumberCell>{summary.number === null || summary.outstanding === 0 ? "–" : exact(summary.outstanding)}</NumberCell>
+            <NumberCell>{summary.grossTotal === null ? `${exact(summary.netTotal)} + tax` : exact(summary.grossTotal)}</NumberCell>
+            <NumberCell>{summary.outstanding ? exact(summary.outstanding) : "–"}</NumberCell>
             <Table.Td>
               <Group gap="xs" wrap="nowrap">
                 <StatusBadge status={summary.status} />
