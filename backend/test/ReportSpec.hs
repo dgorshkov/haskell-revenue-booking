@@ -1,11 +1,12 @@
 module ReportSpec (spec) where
 
-import Booking.Books
 import Booking.Company
 import Booking.CrossYear
 import Booking.Invoice
 import Booking.Invoice.Decide
 import Booking.Invoice.Event (RecordedEvent (..))
+import Booking.MethodChange
+import Booking.MethodDecision
 import Booking.Recognition
 import Booking.Report
 import Booking.Rules
@@ -124,7 +125,7 @@ spec ruleBook = do
       yearlyReport ruleBook studio AsTheRulesSay (numbered [paidJob]) 2031
         `shouldBe` Left (RulesProblem (NoRulesFor us 2028))
     it "are reported for a year before the company existed" $
-      yearlyReport ruleBook studio AsTheRulesSay Map.empty 2018 `shouldBe` Left (BeforeTheFirstYear 2019)
+      yearlyReport ruleBook studio AsTheRulesSay Map.empty 2018 `shouldBe` Left (YearBeforeFirst 2019)
     it "are reported for an impossible history, with the invoice" $
       yearlyReport ruleBook studio AsTheRulesSay (numbered [[]]) 2025
         `shouldBe` Left (BrokenHistory (InvoiceId 1) NoEvents)

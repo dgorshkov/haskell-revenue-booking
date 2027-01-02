@@ -5,6 +5,8 @@ import Booking.Company
 import Booking.Company qualified as Company
 import Booking.Invoice
 import Booking.Invoice.Decide
+import Booking.MethodChange
+import Booking.MethodDecision
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules
@@ -66,13 +68,14 @@ spec ruleBook = do
       [(y, amount) | y <- [2024, 2025], ("straddling", RevenueEntry _ amount _) <- (booksIn y).entries] `shouldBe` []
 
     it "adjusts for it by $125,000 a year for four years" $ do
+      fmap (.previousMethod) (booksIn 2025).methodChange `shouldBe` Just Cash
       fmap (.adjustment) (booksIn 2025).methodChange `shouldBe` Just (dollars 500000)
       fmap (.schedule) (booksIn 2025).methodChange `shouldBe` Just [(y, dollars 125000) | y <- [2025 .. 2028]]
       map (.installments) [booksIn 2025, booksIn 2026]
         `shouldBe` [[Installment 2025 1 4 (dollars 125000) Nothing], [Installment 2025 2 4 (dollars 125000) Nothing]]
 
     it "names the invoice behind the adjustment" $
-      fmap (.perInvoice) (booksIn 2025).methodChange `shouldBe` Just (Map.singleton "straddling" (dollars 500000))
+      fmap (.adjustmentByInvoice) (booksIn 2025).methodChange `shouldBe` Just (Map.singleton "straddling" (dollars 500000))
 
     it "does not happen when comparing as if cash had always been used" $
       fmap (map (isJust . (.methodChange))) (keepBooks ruleBook testCompany (AsIfAlways CashBasis) invoices 2027)
@@ -202,7 +205,7 @@ instance Show SmallLimits where
 genInvoices :: Gen (Map Int IssuedInvoice)
 genInvoices = do
   n <- choose (1, 12)
-  Map.fromList . zip [1 ..] <$> vectorOf n (settle <$> genLive `suchThat` fits)
+  Map.fromList . zip [1 ..] <$> vectorOf n (settle <$> genIssued `suchThat` fits)
  where
   lastDay = day 2027 12 31
   fits i = i.content.work.to <= lastDay && all (<= day 2027 6 1) (map (.on) i.payments <> map (.on) i.creditNotes)

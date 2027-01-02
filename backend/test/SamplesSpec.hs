@@ -1,6 +1,5 @@
 module SamplesSpec (spec) where
 
-import Booking.Books
 import Booking.Calendar
 import Booking.Company
 import Booking.Company qualified as Company
@@ -9,6 +8,7 @@ import Booking.DemoCompanies
 import Booking.Invoice
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Invoice.Event qualified as Event
+import Booking.MethodDecision
 import Booking.Money
 import Booking.Recognition
 import Booking.Report
@@ -51,9 +51,9 @@ spec ruleBook = do
               priced >= share (8 / 10) p.netTotal && priced <= share (12 / 10) p.netTotal
 
     it "refuses a year that has not started, a year before the company, and silly sizes" $ do
-      invent (planFor 2027 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
-      invent (planFor 2018 (dollars 200000)) `shouldBe` Left (YearNotOpen 2019 2026)
-      map (\n -> invent plan {invoices = n}) [0, 501] `shouldBe` replicate 2 (Left (TooManyOrFew 500))
+      invent (planFor 2027 (dollars 200000)) `shouldBe` Left (YearOutOfRange 2019 2026)
+      invent (planFor 2018 (dollars 200000)) `shouldBe` Left (YearOutOfRange 2019 2026)
+      map (\n -> invent plan {invoices = n}) [0, 501] `shouldBe` replicate 2 (Left (InvoiceCountOutOfRange 500))
 
     it "refuses a net total that is too low for so many invoices" $ do
       map (invent . planFor 2024 . Money) [-100, 0, 14999] `shouldBe` replicate 3 (Left (NetTotalTooLow (dollars 5)))

@@ -38,7 +38,7 @@ spec ruleBook = do
       `shouldBe` [("Federal", dollars 50, 1), ("Provincial", Money 9975, 1)]
 
   it "finds every line item of every invoice exactly once" $
-    forAll (listOf genLive) $ \invoices ->
+    forAll (listOf genIssued) $ \invoices ->
       let found = concat [u.lineItems | year <- [2019 .. 2027], u <- uses year (zip (map InvoiceId [1 ..]) invoices)]
        in length found === length [t | i <- invoices, LineTaxes taxes <- i.taxes, t <- taxes]
  where
