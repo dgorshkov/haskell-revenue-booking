@@ -25,7 +25,7 @@ export function CrossYearInvoices({ report }: { report: Report }) {
             "Invoice",
             "Customer",
             "Issued",
-            { number: "Net total" },
+            { number: "Net after credit notes" },
             { number: `Before ${report.year}` },
             { number: `In ${report.year}` },
             ...(changed ? [{ number: "In the adjustment" }] : []),
@@ -38,7 +38,7 @@ export function CrossYearInvoices({ report }: { report: Report }) {
                 <Table.Td><Anchor inherit component={Link} to={`/invoices/${invoice.invoiceId}`}>{invoice.number}</Anchor></Table.Td>
                 <Table.Td><LongText>{invoice.customer}</LongText></Table.Td>
                 <Table.Td>{date(invoice.issuedOn)}</Table.Td>
-                <NumberCell>{whole(invoice.netTotal)}</NumberCell>
+                <NumberCell>{whole(invoice.netAfterCreditNotes)}</NumberCell>
                 <NumberCell>{orDash(invoice.recognizedBefore)}</NumberCell>
                 <NumberCell>{orDash(invoice.recognizedThisYear)}</NumberCell>
                 {changed && <NumberCell>{orDash(invoice.adjustedThisYear)}</NumberCell>}

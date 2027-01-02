@@ -1,7 +1,7 @@
 -- | What the client is told when something is not possible.
 module App.Problem
   ( Problem (..)
-  , Reason (..)
+  , ProblemKind (..)
   , toServerError
   , jsonHeaders
   , invoiceProblem
@@ -29,13 +29,13 @@ import Network.HTTP.Types (Header)
 import Servant (ServerError (..), err400, err404, err409, err422, err500)
 
 data Problem = Problem
-  { reason :: Reason
+  { kind :: ProblemKind
   , message :: Text
   }
   deriving stock (Eq, Show, Generic)
   deriving (ToJSON) via Plain Problem
 
-data Reason
+data ProblemKind
   = -- | The request itself cannot be read.
     Unreadable
   | NotFound
@@ -46,13 +46,13 @@ data Reason
   | -- | Something is wrong on our side.
     Broken
   deriving stock (Eq, Show, Generic)
-  deriving (ToJSON) via Plain Reason
+  deriving (ToJSON) via Plain ProblemKind
 
 toServerError :: Problem -> ServerError
 toServerError p =
   base {errBody = encode p, errHeaders = jsonHeaders}
  where
-  base = case p.reason of
+  base = case p.kind of
     Unreadable -> err400
     NotFound -> err404
     Conflict -> err409

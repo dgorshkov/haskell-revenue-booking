@@ -7,7 +7,8 @@
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 .table th, .table td { white-space: nowrap; }
 .table th { font-weight: 450; }
-.table thead th { font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
+/* A heading takes more than one line where the table would be too wide for the page. */
+.table thead th { white-space: normal; vertical-align: bottom; font-size: var(--mantine-font-size-xs); color: var(--mantine-color-dimmed); }
 .table tr { border-color: var(--hairline); }
 .table tr:not([data-continues]) > :first-child { padding-left: 0; }
 .table tr > :last-child { padding-right: 0; }

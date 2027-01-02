@@ -7,7 +7,8 @@ module Booking.CrossYear
 
 import Booking.Books
 import Booking.Calendar
-import Booking.Invoice hiding (netTotal)
+import Booking.Invoice hiding (netAfterCreditNotes)
+import Booking.Invoice qualified as Invoice
 import Booking.Json
 import Booking.MethodChange
 import Booking.MethodDecision
@@ -27,7 +28,8 @@ data CrossYearInvoice = CrossYearInvoice
   , number :: InvoiceNumber
   , customer :: Text
   , issuedOn :: Day
-  , netTotal :: Money
+  , netAfterCreditNotes :: Money
+  -- ^ By the end of this year.
   , recognizedBefore :: Money
   -- ^ In earlier years, with their adjustments.
   , recognizedThisYear :: Money
@@ -55,7 +57,7 @@ crossYearInvoices invoices thisYear earlierYears = mapMaybe (uncurry crossYearIn
   adjustedByInvoice books = foldMap (.adjustmentByInvoice) books.methodChange
 
   crossYearInvoice invoiceId invoice
-    | yearOf invoice.issuedOn == thisYear.year && recognizedThisYear /= netTotal = Just row
+    | yearOf invoice.issuedOn == thisYear.year && recognizedThisYear /= netAfterCreditNotes = Just row
     | yearOf invoice.issuedOn /= thisYear.year && any (/= mempty) [recognizedThisYear, adjustedThisYear] = Just row
     | otherwise = Nothing
    where
@@ -63,15 +65,15 @@ crossYearInvoices invoices thisYear earlierYears = mapMaybe (uncurry crossYearIn
     recognizedBefore = amountIn recognizedInEarlierYears
     recognizedThisYear = amountIn recognizedInYear
     adjustedThisYear = amountIn adjustedInYear
-    netTotal = netAfterCreditNotes invoice (yearEnd thisYear.year)
-    unrecognized = netTotal `minus` (recognizedBefore <> recognizedThisYear <> adjustedThisYear)
+    netAfterCreditNotes = Invoice.netAfterCreditNotes invoice (yearEnd thisYear.year)
+    unrecognized = netAfterCreditNotes `minus` (recognizedBefore <> recognizedThisYear <> adjustedThisYear)
     row =
       CrossYearInvoice
         { invoiceId
         , number = invoice.number
         , customer = invoice.content.customer.name
         , issuedOn = invoice.issuedOn
-        , netTotal
+        , netAfterCreditNotes
         , recognizedBefore
         , recognizedThisYear
         , adjustedThisYear

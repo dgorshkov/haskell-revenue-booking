@@ -28,14 +28,14 @@ export function MethodChange({ report }: { report: Report }) {
 type Write = (money: Money) => string;
 
 function effect(adjustment: number, whole: Write) {
-  if (adjustment > 0) return `Without a correction, ${whole(adjustment)} of revenue would never be counted.`;
-  if (adjustment < 0) return `Without a correction, ${whole(-adjustment)} of revenue would be counted twice.`;
-  return "No revenue is missed or counted twice, so there is nothing to correct.";
+  if (adjustment > 0) return `Without an adjustment, ${whole(adjustment)} of revenue would never be counted.`;
+  if (adjustment < 0) return `Without an adjustment, ${whole(-adjustment)} of revenue would be counted twice.`;
+  return "No revenue is missed or counted twice, so there is nothing to adjust.";
 }
 
 function share({ changedIn, part, parts, amount, acceleratedBy }: Installment, whole: Write) {
   if (acceleratedBy)
-    return `Back on cash, the company cannot spread the change in ${changedIn} any longer. All that was left of it, from part ${part} of ${parts} on, is corrected this year: ${whole(amount)}.`;
-  const which = parts === 1 ? "All of it is corrected" : `Part ${part} of ${parts} is corrected`;
+    return `Back on cash, the company cannot spread the change in ${changedIn} any longer. All that was left of the adjustment, from installment ${part} of ${parts} on, counts this year: ${whole(amount)}.`;
+  const which = parts === 1 ? "All of it counts" : `Installment ${part} of ${parts} counts`;
   return `${which} this year: ${whole(amount)}${part > 1 ? `, from the change in ${changedIn}` : ""}.`;
 }

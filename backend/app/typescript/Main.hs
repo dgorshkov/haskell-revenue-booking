@@ -134,8 +134,8 @@ concat
     , ''IssueRequest
     , ''DiscardEditRequest
     , ''RecordPaymentRequest
-    , ''CreditNoteRequest
-    , ''VoidRequest
+    , ''IssueCreditNoteRequest
+    , ''VoidInvoiceRequest
     , ''Business
     , ''SampleYear
     , ''SampleYearRequest
@@ -160,7 +160,7 @@ concat
     , ''YearOverview
     , ''TaxedLineItem
     , ''SalesTaxByRule
-    , ''Reason
+    , ''ProblemKind
     , ''Problem
     ]
 
@@ -179,8 +179,8 @@ main = do
       , getTypeScriptDeclarationsRecursively (Proxy @IssueRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @DiscardEditRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @RecordPaymentRequest)
-      , getTypeScriptDeclarationsRecursively (Proxy @CreditNoteRequest)
-      , getTypeScriptDeclarationsRecursively (Proxy @VoidRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @IssueCreditNoteRequest)
+      , getTypeScriptDeclarationsRecursively (Proxy @VoidInvoiceRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @SampleYearRequest)
       , getTypeScriptDeclarationsRecursively (Proxy @SampleYearResult)
       , getTypeScriptDeclarationsRecursively (Proxy @InvoiceListItem)

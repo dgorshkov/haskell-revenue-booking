@@ -103,7 +103,7 @@ function Totals({ report: { year, totals } }: { report: Report }) {
   const { whole } = useMoney();
   const rows = [
     ["Recognized from invoices", totals.fromInvoices],
-    ["Recognized from a method change", totals.fromAdjustments],
+    ["Recognized from adjustments", totals.fromAdjustments],
     ["Sales tax charged, which is not revenue", totals.salesTax],
   ] as const;
   return (

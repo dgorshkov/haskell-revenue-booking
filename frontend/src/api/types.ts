@@ -58,19 +58,12 @@ export interface ICreateInvoiceRequest {
   content: InvoiceContent;
 }
 
-export interface ICreditNoteRequest {
-  version: number;
-  on: Day;
-  amount: Money;
-  reason: string;
-}
-
 export interface ICrossYearInvoice {
   invoiceId: InvoiceId;
   number: InvoiceNumber;
   customer: string;
   issuedOn: Day;
-  netTotal: Money;
+  netAfterCreditNotes: Money;
   recognizedBefore: Money;
   recognizedThisYear: Money;
   adjustedThisYear: Money;
@@ -155,6 +148,13 @@ export interface IInvoiceListItem {
   summary: Summary;
 }
 
+export interface IIssueCreditNoteRequest {
+  version: number;
+  on: Day;
+  amount: Money;
+  reason: string;
+}
+
 export interface IIssueRequest {
   version: number;
   on: Day;
@@ -215,7 +215,7 @@ export interface IPrepaymentTreatment {
 }
 
 export interface IProblem {
-  reason: Reason;
+  kind: ProblemKind;
   message: string;
 }
 
@@ -351,7 +351,7 @@ export interface IUpTo {
   value: GrossReceiptsTest;
 }
 
-export interface IVoidRequest {
+export interface IVoidInvoiceRequest {
   version: number;
   on: Day;
   reason: string;
@@ -375,7 +375,7 @@ export interface IYearOverview {
 
 export type AccrualRule = IAccrualRule;
 
-export type Action = "Edit" | "Issue" | "DiscardEdit" | "RecordPayment" | "IssueCreditNote" | "Void";
+export type Action = "Edit" | "Issue" | "DiscardEdit" | "RecordPayment" | "IssueCreditNote" | "VoidInvoice";
 
 export type Activity = IActivity;
 
@@ -400,8 +400,6 @@ export type Company = ICompany;
 export type CompanyDetail = ICompanyDetail;
 
 export type CreateInvoiceRequest = ICreateInvoiceRequest;
-
-export type CreditNoteRequest = ICreditNoteRequest;
 
 export type CrossYearInvoice = ICrossYearInvoice;
 
@@ -433,6 +431,8 @@ export type InvoiceDetail = IInvoiceDetail;
 
 export type InvoiceListItem = IInvoiceListItem;
 
+export type IssueCreditNoteRequest = IIssueCreditNoteRequest;
+
 export type IssueRequest = IIssueRequest;
 
 export type LineItem = ILineItem;
@@ -457,9 +457,9 @@ export type Prepayments = "IncludeOnReceipt" | "Defer";
 
 export type Problem = IProblem;
 
-export type RatePeriod = IRatePeriod;
+export type ProblemKind = "Unreadable" | "NotFound" | "Conflict" | "Refused" | "Broken";
 
-export type Reason = "Unreadable" | "NotFound" | "Conflict" | "Refused" | "Broken";
+export type RatePeriod = IRatePeriod;
 
 export type RecognitionByMethod = IRecognitionByMethod;
 
@@ -495,7 +495,7 @@ export type TaxedLineItem = ITaxedLineItem;
 
 export type Totals = ITotals;
 
-export type VoidRequest = IVoidRequest;
+export type VoidInvoiceRequest = IVoidInvoiceRequest;
 
 export type Work = IWork;
 

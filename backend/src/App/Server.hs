@@ -79,10 +79,10 @@ server env =
     , issue = \invoiceId request -> changeInvoice env invoiceId request.version request.on $ \case
         Draft _ -> Issue
         _ -> Reissue
-    , discard = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const DiscardEdit)
-    , pay = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (RecordPayment request.amount))
-    , creditNote = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (IssueCreditNote CreditNote {amount = request.amount, reason = request.reason}))
-    , void = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (VoidInvoice request.reason))
+    , discardEdit = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const DiscardEdit)
+    , recordPayment = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (RecordPayment request.amount))
+    , issueCreditNote = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (IssueCreditNote CreditNote {amount = request.amount, reason = request.reason}))
+    , voidInvoice = \invoiceId request -> changeInvoice env invoiceId request.version request.on (const (VoidInvoice request.reason))
     , salesTax = \companyId year -> do
         (company, histories) <- companyWithHistories env companyId
         ruleSet <- orProblem ruleProblem (rulesFor env.ruleBook company.jurisdiction year)
