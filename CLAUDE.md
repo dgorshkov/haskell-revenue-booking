@@ -47,7 +47,7 @@ Everything together: `docker compose up` (port 3000), `nix flake check` (all tes
 
 A new invoice has no version yet, so `createInvoice` has the client send a UUID with its request instead (`requestId`). The same request again gets the invoice from the first time. With other contents it is a conflict, and the form (`useNewInvoice.ts`) repeats the first request before it saves what was changed.
 
-**A report** is worked out from all events of a company each time. `Recognition.hs` says how much of one invoice is recognized by the end of a day (`recognizedThrough`). `Books.hs` goes through the years from the company's first, because the method of each year depends on the receipts of earlier ones, and a switch leaves an adjustment that is spread over later years. `Report.hs` puts that into the form the API returns. No total is stored.
+**A report** is worked out from all events of a company each time. `Recognition.hs` says how much of one invoice is recognized by the end of a day (`recognizedThrough`). `Books.hs` goes through the years from the company's first, because the method of each year depends on the receipts of earlier ones (`MethodDecision.hs`), and a switch leaves an adjustment that is spread over later years (`MethodChange.hs`). `Report.hs` puts that into the form the API returns. No total is stored.
 
 **Rules are data**: `backend/rules/<jurisdiction>/<year>.json`, checked at startup. A year without a file is an error and never falls back to another year. Haskell code never asks which country it is; a difference between countries is a field in `Booking/Rules.hs`. Sales tax is the exception to "worked out each time": it is fixed in the event when the invoice is issued.
 

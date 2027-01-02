@@ -36,7 +36,7 @@ orProblem :: (Stops m) => (e -> Problem) -> Either e a -> m a
 orProblem explain = either (stop . explain) pure
 
 orNotFound :: (Stops m) => Text -> IO (Maybe a) -> m a
-orNotFound what look = liftIO look >>= maybe (stop (problem NotFound ("There is no such " <> what <> "."))) pure
+orNotFound what look = liftIO look >>= maybe (stop (Problem NotFound ("There is no such " <> what <> "."))) pure
 
 onDatabase :: Env -> (Connection -> IO a) -> Handler a
 onDatabase env = liftIO . withDatabase env.pool

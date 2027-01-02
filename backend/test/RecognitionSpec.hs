@@ -123,7 +123,7 @@ spec = do
       byYear Cash paidUpFront `shouldBe` [(2021, dollars 7300)]
 
     it "never count later than one year after inclusion on receipt would, and never earlier" $
-      forAll genLive $ \i -> forAll (choose (2020, 2035)) $ \y ->
+      forAll genIssued $ \i -> forAll (choose (2020, 2035)) $ \y ->
         let end n = day n 12 31
             withoutCredits = i {creditNotes = []}
             deferred n = recognizedThrough deferral withoutCredits (end n)
@@ -174,21 +174,21 @@ spec = do
 
   describe "every invoice" $ do
     it "is counted completely, to the cent, once it is settled" $
-      forAll genLive $ \i -> forAll genMethod $ \method ->
+      forAll genIssued $ \i -> forAll genMethod $ \method ->
         let paid = settleOn (day 2039 1 1) i
          in counted method paid === netAfterCreditNotes paid farFuture
 
     it "is counted completely under accrual even if it is never paid" $
-      forAll genLive $ \i -> forAll (Accrual <$> genTreatment) $ \method ->
+      forAll genIssued $ \i -> forAll (Accrual <$> genTreatment) $ \method ->
         counted method i === netAfterCreditNotes i farFuture
 
     it "has entries that agree with the amount counted by any day" $
-      forAll genLive $ \i -> forAll genMethod $ \method -> forAll (choose (0, 4000)) $ \n ->
+      forAll genIssued $ \i -> forAll genMethod $ \method -> forAll (choose (0, 4000)) $ \n ->
         let d = addDays n (day 2020 1 1)
          in mconcat [b.amount | b <- revenueEntries method i, b.on <= d] === recognizedThrough method i d
 
     it "has entries that match what happened that day" $
-      forAll genLive $ \i -> forAll genMethod $ \method ->
+      forAll genIssued $ \i -> forAll genMethod $ \method ->
         let happened b = case b.cause of
               PaymentReceived -> b.on `elem` map (.on) i.payments
               CreditNoteIssued -> b.on `elem` map (.on) i.creditNotes
@@ -198,7 +198,7 @@ spec = do
          in conjoin [counterexample (show b) (happened b) | b <- revenueEntries method i]
 
     it "never has an empty entry" $
-      forAll genLive $ \i -> forAll genMethod $ \method ->
+      forAll genIssued $ \i -> forAll genMethod $ \method ->
         all ((/= mempty) . (.amount)) (revenueEntries method i)
  where
   decemberJob = issuedWith (day 2024 12 20) (content (day 2024 12 15) (dollars 1000))

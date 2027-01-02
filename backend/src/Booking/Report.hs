@@ -22,6 +22,8 @@ import Booking.CrossYear
 import Booking.Invoice
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Json
+import Booking.MethodChange
+import Booking.MethodDecision
 import Booking.Money
 import Booking.Recognition
 import Booking.Rules
@@ -31,7 +33,6 @@ import Data.Bifunctor (first)
 import Data.List (find, inits, sortOn)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 import Data.Time (Day, UTCTime (utctDay))
 import Data.Time.Calendar (Year)
@@ -99,7 +100,7 @@ data YearOverview = YearOverview
 data ReportError
   = RulesProblem RuleError
   | BrokenHistory InvoiceId ReplayError
-  | BeforeTheFirstYear Year
+  | YearBeforeFirst Year
   | -- | Asked for as it stood on a day before this year.
     NotStartedYet Year
   deriving stock (Eq, Show)
@@ -107,19 +108,15 @@ data ReportError
 yearlyReport :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError Report
 yearlyReport ruleBook company selection histories year = do
   reports <- reportsThrough ruleBook company selection histories year
-  maybe (Left (BeforeTheFirstYear company.startedIn)) Right (find ((== year) . (.year)) reports)
+  maybe (Left (YearBeforeFirst company.startedIn)) Right (find ((== year) . (.year)) reports)
 
 -- | One report for each year. The books are kept from the start in any case,
 -- because every year depends on the ones before it.
 reportsThrough :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [Report]
 reportsThrough ruleBook company selection histories lastYear = do
-  invoices <- Map.mapMaybe live <$> Map.traverseWithKey (\invoiceId -> first (BrokenHistory invoiceId) . replay) histories
+  invoices <- Map.mapMaybe issuedInvoice <$> Map.traverseWithKey (\invoiceId -> first (BrokenHistory invoiceId) . replay) histories
   books <- first RulesProblem (keepBooks ruleBook company selection invoices lastYear)
-  pure (zipWith (yearReport invoices) books (map reverse (inits books)))
- where
-  live = \case
-    Issued invoice -> Just invoice
-    _ -> Nothing
+  pure (zipWith (reportFromBooks invoices) books (inits books))
 
 -- | Every year from the company's first up to and including this one.
 yearOverviews :: RuleBook -> Company -> MethodSelection -> Map InvoiceId [RecordedEvent] -> Year -> Either ReportError [YearOverview]
@@ -127,9 +124,9 @@ yearOverviews ruleBook company selection histories lastYear =
   map (\report -> YearOverview {year = report.year, decision = report.decision, totals = report.totals})
     <$> reportsThrough ruleBook company selection histories lastYear
 
--- | Put one year's books into a report. Earlier years come latest first.
-yearReport :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
-yearReport invoices thisYear earlierYears =
+-- | Put the books of one year, and of the years before it, into a report.
+reportFromBooks :: Map InvoiceId IssuedInvoice -> YearBooks InvoiceId -> [YearBooks InvoiceId] -> Report
+reportFromBooks invoices thisYear earlierYears =
   Report
     { year = thisYear.year
     , decision = thisYear.decision
@@ -138,8 +135,7 @@ yearReport invoices thisYear earlierYears =
     , entries = sortOn (\entry -> (entry.on, entry.number)) (concatMap reportEntry thisYear.entries)
     , methodChange = do
         change <- thisYear.methodChange
-        yearBefore <- listToMaybe earlierYears
-        Just MethodChangeSummary {previousMethod = yearBefore.decision.method, adjustment = change.adjustment, citation = change.citation}
+        Just MethodChangeSummary {previousMethod = change.previousMethod, adjustment = change.adjustment, citation = change.citation}
     , installments = thisYear.installments
     , crossYearInvoices = crossYearInvoices invoices thisYear earlierYears
     }

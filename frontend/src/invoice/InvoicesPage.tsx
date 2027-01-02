@@ -2,12 +2,13 @@ import { Anchor, Button, EmptyState, Group, SimpleGrid, Table, Text, TextInput, 
 import { IconFileInvoice, IconSearch } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
-import { useCompaniesQuery, useInvoicesQuery } from "../api/api";
+import { useInvoicesQuery } from "../api/api";
 import type { CompanyId, InvoiceListItem, Status } from "../api/types";
 import { date, yearOf } from "../format";
 import { useMoney } from "../money";
 import { useTitle } from "../title";
 import { Choice, DataTable, Fields, Heading, Loading, LongText, NumberCell, Trouble } from "../ui";
+import { useCompany } from "../useCompany";
 import { GenerateYear } from "./GenerateYear";
 import classes from "./InvoicesPage.module.css";
 import { StatusBadge } from "./StatusBadge";
@@ -19,7 +20,7 @@ const pageSize = 50;
 const formerNames: Partial<Record<string, Status>> = { NotSent: "Draft", PartlyPaid: "PartlySettled", Cancelled: "Void" };
 
 export function InvoicesPage({ id }: { id: CompanyId }) {
-  const company = useCompaniesQuery().data?.find((detail) => detail.id === id)?.company;
+  const { company } = useCompany(id);
   const invoices = useInvoicesQuery(id);
   useTitle("Invoices", company?.name);
   return (

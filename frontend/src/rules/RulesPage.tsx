@@ -1,24 +1,24 @@
 import { Stack, Table } from "@mantine/core";
 import type { ReactNode } from "react";
 import { prepaymentRule } from "../accrual";
-import { useCompaniesQuery, useRulesQuery } from "../api/api";
+import { useRulesQuery } from "../api/api";
 import type { CashAccess, Citation, CompanyId, EntityKind, IncomeRules, Jurisdiction, Money } from "../api/types";
 import { useMoney } from "../money";
 import { useTitle } from "../title";
 import { Heading, Loading, Section, Source, Trouble } from "../ui";
 import { YearLinks } from "../YearLinks";
+import { useCompany } from "../useCompany";
 import { RuleChanges } from "./RuleChanges";
 import { SalesTaxRules } from "./SalesTaxRules";
 
 export function RulesPage({ id, year }: { id: CompanyId; year: number }) {
-  const companies = useCompaniesQuery();
-  const company = companies.data?.find((detail) => detail.id === id)?.company;
+  const { company, isLoading, error, refetch } = useCompany(id);
   useTitle(`Rules ${year}`, company?.name);
   return (
     <>
       <Heading title={`Rules for ${year}`} />
-      {companies.error && <Trouble error={companies.error} retry={companies.refetch} />}
-      {companies.data && !company && <p>There is no such company.</p>}
+      {error && <Trouble error={error} retry={refetch} />}
+      {!isLoading && !error && !company && <p>There is no such company.</p>}
       {company && <Rules jurisdiction={company.jurisdiction} companyId={id} year={year} />}
     </>
   );

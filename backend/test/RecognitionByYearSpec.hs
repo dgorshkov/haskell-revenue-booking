@@ -26,7 +26,7 @@ spec = do
       `shouldBe` RecognitionByMethod {cash = RecognitionByYear [] mempty, accrual = RecognitionByYear [] mempty}
 
   it "accounts for the whole net total, and nothing waits under accrual" $
-    forAll genLive $ \i -> forAll genTreatment $ \treatment ->
+    forAll genIssued $ \i -> forAll genTreatment $ \treatment ->
       let both = recognitionByMethod treatment i
           whole byYear = foldMap (.amount) byYear.years <> byYear.awaitingPayment
           net = netAfterCreditNotes i (day 2060 1 1)

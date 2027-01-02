@@ -3,7 +3,7 @@ module Gen
   ( genTreatment
   , genContent
   , genLife
-  , genLive
+  , genIssued
   ) where
 
 import Booking.Invoice
@@ -70,7 +70,7 @@ genLife = do
       ]
 
 -- | A random invoice that has been issued and not voided.
-genLive :: Gen IssuedInvoice
-genLive = (replay <$> genLife) `suchThatMap` \case
+genIssued :: Gen IssuedInvoice
+genIssued = (replay <$> genLife) `suchThatMap` \case
   Right (Issued i) -> Just i
   _ -> Nothing

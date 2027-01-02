@@ -1,11 +1,11 @@
 -- | The Canadian rule files, tried out on the cases that were hard to get right.
 module CanadaSpec (spec) where
 
-import Booking.Books
 import Booking.Company
 import Booking.Invoice
 import Booking.Invoice.Event (RecordedEvent (..))
 import Booking.Invoice.Event qualified as Event
+import Booking.MethodDecision
 import Booking.Money
 import Booking.Recognition
 import Booking.Report

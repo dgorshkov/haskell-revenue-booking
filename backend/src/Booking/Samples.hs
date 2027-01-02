@@ -26,8 +26,10 @@ import Data.Time (Day, UTCTime (..))
 import Data.Time.Calendar (Year)
 
 data SampleError
-  = YearNotOpen Year Year
-  | TooManyOrFew Int
+  = -- | The first and the last that can be chosen.
+    YearOutOfRange Year Year
+  | -- | The most there can be.
+    InvoiceCountOutOfRange Int
   | -- | The least for each invoice, on average.
     NetTotalTooLow Money
   | NotPossible InvoiceError
@@ -55,7 +57,7 @@ generateSampleYear ruleBook company now today lastNumberUsed plan = do
   setting =
     Setting
       { regions = nub [r.region | Right rules <- [rulesFor ruleBook company.jurisdiction plan.year], r <- rules.salesTax]
-      , opened = yearStart company.startedIn
+      , firstYear = company.startedIn
       , lastIssue = min today (yearEnd plan.year)
       , lastDayWithRules = yearEnd (maximum covered)
       }
@@ -83,6 +85,6 @@ generateSampleYear ruleBook company now today lastNumberUsed plan = do
 
 checkPlan :: Year -> Year -> SampleYear -> Either SampleError ()
 checkPlan firstYear lastYear plan = do
-  when (plan.year < firstYear || plan.year > lastYear) $ Left (YearNotOpen firstYear lastYear)
-  when (plan.invoices < 1 || plan.invoices > maxInvoices) $ Left (TooManyOrFew maxInvoices)
-  when (plan.netTotal < foldMap (const minNetTotalPerInvoice) [1 .. plan.invoices]) $ Left (NetTotalTooLow minNetTotalPerInvoice)
+  when (plan.year < firstYear || plan.year > lastYear) $ Left (YearOutOfRange firstYear lastYear)
+  when (plan.invoices < 1 || plan.invoices > maxInvoices) $ Left (InvoiceCountOutOfRange maxInvoices)
+  when (plan.netTotal < share (fromIntegral plan.invoices) minNetTotalPerInvoice) $ Left (NetTotalTooLow minNetTotalPerInvoice)
